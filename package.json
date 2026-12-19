@@ -1,0 +1,9 @@
+{
+  "name": "farbank",
+  "private": true,
+  "type": "module",
+  "description": "FarBank: Hex in a pixel-art 3D gorge. Static site; no build step.",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

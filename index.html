@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>FarBank</title>
+<meta name="claude:search" content="FarBank is a game of Hex, the connection board game, set on a pixel-art frontier gorge. One player builds a timber bridge across a river of basalt columns while the other raises a stone wall from the upper falls to the lower falls, playing against a computer opponent or a friend on the same device, or watching two computer players of any skill play each other. Isometric 3D pixel art with waterfalls, campfires, changing daylight and two little builders who celebrate the win.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1c120b">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="view" tabindex="0" aria-label="The board. Use the arrow keys to choose a column and Enter to build on it."></canvas>
+
+<div id="loading" class="loading" role="status">
+  <p class="loading-title">FarBank</p>
+  <p id="loading-text">Felling timber and quarrying stone…</p>
+</div>
+
+<div id="hud" class="hud" hidden>
+  <header class="bar">
+    <button id="btn-menu" class="wbtn sq" type="button" aria-label="Game menu" title="Game menu (Esc)" data-icon="home"></button>
+    <div class="brand"><canvas id="emblem" aria-hidden="true"></canvas><span>FarBank</span></div>
+    <button id="btn-settings" class="wbtn sq" type="button" aria-label="Settings" title="Settings" data-icon="gear"></button>
+  </header>
+
+  <div class="sign-wrap"><div id="sign" class="sign"><span id="sign-mark" class="sign-mark"></span><span id="sign-text">Ready</span></div></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <section id="card-1" class="card wood" aria-label="Woodsman">
+    <div class="portrait-frame"><canvas class="portrait" aria-hidden="true"></canvas></div>
+    <div class="who">
+      <b class="name">Woodsman</b>
+      <span class="role">Bridge from bank to bank</span>
+    </div>
+    <div class="clock" hidden>10:00</div>
+  </section>
+  <section id="card-2" class="card stone" aria-label="Mason">
+    <div class="portrait-frame"><canvas class="portrait" aria-hidden="true"></canvas></div>
+    <div class="who">
+      <b class="name">Mason</b>
+      <span class="role">Wall from falls to falls</span>
+    </div>
+    <div class="clock" hidden>10:00</div>
+  </section>
+
+  <div id="result" class="result" hidden>
+    <div class="result-head">
+      <canvas id="result-portrait" class="portrait" aria-hidden="true"></canvas>
+      <div>
+        <p id="result-title" class="result-title">The bridge is built!</p>
+        <p id="result-sub" class="result-sub"></p>
+      </div>
+    </div>
+    <div class="result-actions">
+      <button id="res-again" class="wbtn primary" type="button">Play again</button>
+      <button id="res-switch" class="wbtn" type="button">Switch sides</button>
+      <button id="res-review" class="wbtn" type="button">Review moves</button>
+    </div>
+  </div>
+
+  <nav class="tools" aria-label="Game actions">
+    <button id="act-pause" class="wbtn tool" type="button" data-icon="pause" data-state="false" title="Pause (P)" aria-pressed="false" hidden><span>Pause</span></button>
+    <button id="act-speed" class="wbtn tool" type="button" data-icon="pace-normal" data-pace="normal" title="Pace between moves (F)" hidden><span>Normal</span></button>
+    <button id="act-swap" class="wbtn tool" type="button" data-icon="swap" title="Claim the opening (S)"><span>Swap</span></button>
+    <button id="act-undo" class="wbtn tool" type="button" data-icon="undo" title="Take back (U)"><span>Undo</span></button>
+    <button id="act-hint" class="wbtn tool" type="button" data-icon="hint" title="Ask for a hint (H)"><span>Hint</span></button>
+    <button id="act-build" class="wbtn tool primary" type="button" data-icon="play" title="Build on the chosen column (Enter)" hidden><span>Build</span></button>
+    <button id="act-resign" class="wbtn tool" type="button" data-icon="flag" title="Resign"><span>Resign</span></button>
+    <button id="act-moves" class="wbtn tool" type="button" data-icon="ledger" title="Moves (M)" aria-expanded="false"><span>Moves</span></button>
+    <button id="act-coords" class="wbtn tool" type="button" data-icon="eye" title="Coordinates (C)" aria-pressed="false"><span>Labels</span></button>
+  </nav>
+
+  <aside id="ledger" class="ledger" hidden aria-label="Moves">
+    <div class="ledger-head">
+      <b>Moves</b>
+      <button id="ledger-close" class="wbtn sq small" type="button" aria-label="Close moves" data-icon="close"></button>
+    </div>
+    <div id="review-bar" class="review-bar" hidden>
+      <button id="rv-first" class="wbtn sq small" type="button" aria-label="First move" data-icon="first"></button>
+      <button id="rv-prev" class="wbtn sq small" type="button" aria-label="Previous move" data-icon="prev"></button>
+      <span id="rv-pos" class="rv-pos">0 / 0</span>
+      <button id="rv-next" class="wbtn sq small" type="button" aria-label="Next move" data-icon="next"></button>
+      <button id="rv-last" class="wbtn sq small" type="button" aria-label="Last move" data-icon="last"></button>
+    </div>
+    <ol id="ledger-list" class="ledger-list"></ol>
+  </aside>
+</div>
+
+<dialog id="menu" class="sheet menu" aria-labelledby="menu-title">
+  <form method="dialog" id="setup-form">
+    <div class="menu-head">
+      <canvas id="menu-emblem" aria-hidden="true"></canvas>
+      <h1 id="menu-title">FarBank</h1>
+      <p class="tagline">Hex on the frontier. Bridge the gorge, or wall it off.</p>
+    </div>
+
+    <fieldset class="seg" id="f-mode">
+      <legend>Game</legend>
+      <div class="opts">
+        <label title="You against the computer"><input type="radio" name="mode" value="cpu" checked aria-label="One player, against the computer"><span>1 player</span></label>
+        <label title="Two players taking turns on this device"><input type="radio" name="mode" value="local" aria-label="Two players on this device"><span>2 players</span></label>
+        <label title="Watch two computers play each other"><input type="radio" name="mode" value="watch" aria-label="Watch two computers play each other"><span>Watch</span></label>
+      </div>
+    </fieldset>
+    <fieldset class="seg" id="f-side">
+      <legend>You play</legend>
+      <div class="opts">
+        <label><input type="radio" name="side" value="wood" checked><span>Woodsman</span></label>
+        <label><input type="radio" name="side" value="stone"><span>Mason</span></label>
+        <label><input type="radio" name="side" value="random"><span>Either</span></label>
+      </div>
+    </fieldset>
+    <fieldset class="seg" id="f-level-wood" hidden>
+      <legend>Woodsman</legend>
+      <div class="opts">
+        <label><input type="radio" name="levelw" value="apprentice"><span>Apprentice</span></label>
+        <label><input type="radio" name="levelw" value="journeyman"><span>Journeyman</span></label>
+        <label><input type="radio" name="levelw" value="master" checked><span>Master</span></label>
+      </div>
+    </fieldset>
+    <fieldset class="seg" id="f-level">
+      <legend id="f-level-legend">Computer's skill</legend>
+      <div class="opts">
+        <label><input type="radio" name="level" value="apprentice"><span>Apprentice</span></label>
+        <label><input type="radio" name="level" value="journeyman" checked><span>Journeyman</span></label>
+        <label><input type="radio" name="level" value="master"><span>Master</span></label>
+      </div>
+    </fieldset>
+    <fieldset class="seg" id="f-size">
+      <legend>Board</legend>
+      <div class="opts">
+        <label><input type="radio" name="n" value="7"><span>7×7</span></label>
+        <label><input type="radio" name="n" value="9"><span>9×9</span></label>
+        <label><input type="radio" name="n" value="11" checked><span>11×11</span></label>
+        <label><input type="radio" name="n" value="13"><span>13×13</span></label>
+      </div>
+    </fieldset>
+    <fieldset class="seg" id="f-clock">
+      <legend>Clock</legend>
+      <div class="opts">
+        <label><input type="radio" name="clock" value="0" checked><span>None</span></label>
+        <label><input type="radio" name="clock" value="5"><span>5 min</span></label>
+        <label><input type="radio" name="clock" value="10"><span>10 min</span></label>
+        <label><input type="radio" name="clock" value="20"><span>20 min</span></label>
+      </div>
+    </fieldset>
+    <label class="check"><input type="checkbox" name="swap" id="opt-swap" checked><span><b>Swap rule.</b> After the Woodsman's first build, the Mason may claim it.</span></label>
+
+    <div class="menu-actions">
+      <button id="menu-continue" class="wbtn" type="button" hidden>Continue game</button>
+      <button id="menu-start" class="wbtn primary big" type="submit" value="start" autofocus>New game</button>
+    </div>
+    <div class="menu-links">
+      <button id="menu-rules" class="link" type="button">How to play</button>
+      <button id="menu-settings" class="link" type="button">Settings</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="settings" class="sheet" aria-labelledby="settings-title">
+  <form method="dialog">
+    <div class="sheet-head"><h2 id="settings-title">Settings</h2><button class="wbtn sq small" value="close" aria-label="Close settings" data-icon="close"></button></div>
+    <label class="check"><input type="checkbox" id="set-sound" checked><span>Sound effects</span></label>
+    <label class="check"><input type="checkbox" id="set-ambience" checked><span>River, birds and campfire</span></label>
+    <label class="range"><span>Volume</span><input type="range" id="set-volume" min="0" max="1" step="0.05" value="0.8"></label>
+    <fieldset class="seg" id="f-light">
+      <legend>Light</legend>
+      <div class="opts">
+        <label><input type="radio" name="light" value="passing" checked><span>Passing day</span></label>
+        <label><input type="radio" name="light" value="morning"><span>Morning</span></label>
+        <label><input type="radio" name="light" value="day"><span>Midday</span></label>
+        <label><input type="radio" name="light" value="golden"><span>Golden hour</span></label>
+        <label><input type="radio" name="light" value="dusk"><span>Dusk</span></label>
+        <label><input type="radio" name="light" value="night"><span>Night</span></label>
+      </div>
+    </fieldset>
+    <fieldset class="seg" id="f-pixel">
+      <legend>Pixels</legend>
+      <div class="opts">
+        <label><input type="radio" name="pixel" value="chunky"><span>Chunky</span></label>
+        <label><input type="radio" name="pixel" value="medium" checked><span>Medium</span></label>
+        <label><input type="radio" name="pixel" value="fine"><span>Fine</span></label>
+      </div>
+    </fieldset>
+    <fieldset class="seg" id="f-confirm">
+      <legend>Tap twice to build</legend>
+      <div class="opts">
+        <label><input type="radio" name="confirm" value="touch" checked><span>On touch screens</span></label>
+        <label><input type="radio" name="confirm" value="always"><span>Always</span></label>
+        <label><input type="radio" name="confirm" value="never"><span>Never</span></label>
+      </div>
+    </fieldset>
+    <fieldset class="seg" id="f-motion">
+      <legend>Motion</legend>
+      <div class="opts">
+        <label><input type="radio" name="motion" value="system" checked><span>As the system</span></label>
+        <label><input type="radio" name="motion" value="full"><span>Full</span></label>
+        <label><input type="radio" name="motion" value="reduced"><span>Reduced</span></label>
+      </div>
+    </fieldset>
+    <label class="check"><input type="checkbox" id="set-coords"><span>Show column labels</span></label>
+  </form>
+</dialog>
+
+<dialog id="rules" class="sheet rules" aria-labelledby="rules-title">
+  <form method="dialog">
+    <div class="sheet-head"><h2 id="rules-title">How to play</h2><button class="wbtn sq small" value="close" aria-label="Close" data-icon="close"></button></div>
+    <p>A river runs through the gorge, and its bed is packed with flat-topped basalt columns. Two builders take turns claiming them, one column per turn.</p>
+    <div class="rule-row wood"><span class="rule-mark" data-mark="wood"></span><p><b>The Woodsman</b> builds timber decks, and wins with an unbroken chain of decks from the <b>near bank to the far bank</b>, the two sides edged with red logs.</p></div>
+    <div class="rule-row stone"><span class="rule-mark" data-mark="stone"></span><p><b>The Mason</b> raises stone towers, and wins with an unbroken chain of towers from the <b>upper falls to the lower falls</b>, the two ends lined with blue stone walls.</p></div>
+    <p>Pieces on neighbouring columns link up on their own. Each column has six neighbours.</p>
+    <p><b>Someone always wins.</b> A finished wall blocks every bridge, and a finished bridge breaks every wall, so a game can never end in a draw. This is the game of Hex, invented by Piet Hein in 1942 and, independently, by John Nash in 1948.</p>
+    <p><b>Swap rule.</b> Building first is a big advantage. With the swap rule on, after the Woodsman's first deck the Mason may claim it: it becomes a tower on the mirrored column, and the Woodsman builds again. So the Woodsman's best opening is one that is neither too strong nor too weak.</p>
+    <h3>Tips</h3>
+    <ul>
+      <li>Two pieces with two shared empty neighbours form a <b>bridge</b>: if the opponent takes one, take the other.</li>
+      <li>Blocking from a distance works better than blocking up close.</li>
+      <li>The centre is strong early on; the corners are weak.</li>
+    </ul>
+    <h3>Controls</h3>
+    <ul>
+      <li>Click or tap a column to build. On touch screens, tap once to preview and again to build.</li>
+      <li>Keyboard: arrow keys move the cursor, Enter builds, U takes back, H gives a hint, S swaps, M lists the moves, C shows labels, Esc opens the menu.</li>
+      <li>Watching two computers: P pauses and resumes, F changes the pace between moves. While paused, open Moves to step back through the game.</li>
+    </ul>
+  </form>
+</dialog>
+
+<dialog id="confirm" class="sheet small-sheet" aria-labelledby="confirm-title">
+  <form method="dialog">
+    <h2 id="confirm-title">Resign?</h2>
+    <p id="confirm-text">The other side will be declared the winner.</p>
+    <div class="menu-actions">
+      <button class="wbtn" value="cancel">Keep playing</button>
+      <button class="wbtn danger" value="ok" id="confirm-ok">Resign</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="sr" class="sr-only" aria-live="polite"></div>
+
+<div id="fail" class="loading" hidden role="alert">
+  <p class="loading-title">FarBank</p>
+  <p id="fail-text">The 3D engine could not be loaded. Check your connection and reload the page.</p>
+</div>
+
+<script>
+  // If the game never starts (no WebGL, or the engine could not be downloaded), say so instead of hanging.
+  (function () {
+    var show = function (msg, force) {
+      if (window.__farbankStarted && !force) return;
+      var f = document.getElementById('fail'), l = document.getElementById('loading');
+      if (msg) document.getElementById('fail-text').textContent = msg;
+      if (f) f.hidden = false;
+      if (l) l.hidden = true;
+    };
+    window.__farbankFail = show;
+    addEventListener('error', function (e) { if (!window.__farbankStarted && e && e.message) show(); });
+    addEventListener('unhandledrejection', function () { if (!window.__farbankStarted) show(); });
+    setTimeout(function () { if (!window.__farbankStarted) show(); }, 25000);
+  })();
+</script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
