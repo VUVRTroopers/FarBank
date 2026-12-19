@@ -13,6 +13,11 @@ import { WOOD, STONE, DIRS } from './hex.js';
 
 const T = { dark: 0x3e2414, wood: 0x6e4526, light: 0xe0bb80, iron: 0x2e2b2a, crate: 0xd2a35a, band: 0x7a4c24, weight: 0x7a746d };
 const S = { block: 0xb7c1d0, blockSide: 0x8e9aac };
+// The crews, who only come out when the view is close enough to make them out.
+const F = { boot: 0x2a1c12, trouser: 0x3a4250, belt: 0x2a1c12, plaid: 0xb53b2b, plaidDark: 0x7e2419, skin: 0xe2a77f, beard: 0x7a4422, toque: 0x8e2a1c,
+            smock: 0x6f8098, smockDark: 0x56667e, apron: 0xcdbd9c, hood: 0x45536a, grey: 0xd5d7d4 };
+const CREW_SIZE = 1.3;                 // the figures below are drawn about 0.17 tall; shown a little larger
+const CREW_SHOW = 36, CREW_HIDE = 31;   // art pixels per world unit: out from here, back in below (a little lower, so it never flickers)
 
 // Timber crane, in the mast's own frame (foot at the origin, on the deck).
 const MAST = 0.4, REACH = 0.26, ROPE = 0.14, DIP = 0.06;
@@ -69,6 +74,7 @@ function craneGeometries(K) {
   const fl = feet[1], wf = 0.34;
   const wp = [fl[0] + (A[0] - fl[0]) * wf, fl[1] + (A[1] - fl[1]) * wf, fl[2] + (A[2] - fl[2]) * wf];
   g.winchAt = wp;
+  g.K = K;
   g.frame = merge([
     ...feet.map(f => strut(f, A, 0.05, T.wood)),
     part(box(0.075, 0.055, 0.075), { color: T.iron, at: A }),                        // head binding
@@ -89,6 +95,45 @@ function craneGeometries(K) {
     part(box(0.105, 0.012, 0.025), { color: T.light, at: [0, -0.03, 0] }),           // rope sling
     part(box(0.025, 0.012, 0.105), { color: T.light, at: [0, -0.03, 0] }),
   ]);
+  // ---- the crews: a figure about 0.17 tall, facing +z, feet at the origin; head and arms move ----
+  const legs = (trouser, boot) => [
+    part(box(0.03, 0.02, 0.04), { color: boot, at: [-0.019, 0.01, 0.005] }),
+    part(box(0.03, 0.02, 0.04), { color: boot, at: [0.019, 0.01, 0.005] }),
+    part(box(0.028, 0.046, 0.03), { color: trouser, at: [-0.017, 0.043, 0] }),
+    part(box(0.028, 0.046, 0.03), { color: trouser, at: [0.017, 0.043, 0] }),
+  ];
+  g.woodBody = merge([
+    ...legs(F.trouser, F.boot),
+    part(box(0.074, 0.012, 0.047), { color: F.belt, at: [0, 0.071, 0] }),
+    part(box(0.072, 0.052, 0.045), { color: F.plaid, at: [0, 0.103, 0] }),
+    part(box(0.074, 0.011, 0.047), { color: F.plaidDark, at: [0, 0.094, 0] }),       // the plaid's bands
+    part(box(0.074, 0.009, 0.047), { color: F.plaidDark, at: [0, 0.115, 0] }),
+  ]);
+  g.woodHead = merge([                                                                // pivot at the neck
+    part(box(0.046, 0.044, 0.044), { color: F.skin, at: [0, 0.024, 0] }),
+    part(box(0.05, 0.024, 0.014), { color: F.beard, at: [0, 0.012, 0.022] }),
+    part(box(0.054, 0.022, 0.052), { color: F.toque, at: [0, 0.054, -0.002] }),
+    part(box(0.022, 0.014, 0.022), { color: F.toque, at: [0, 0.071, -0.004] }),
+  ]);
+  const arm = (sleeve) => merge([                                                    // pivot at the shoulder
+    part(box(0.022, 0.046, 0.026), { color: sleeve, at: [0, -0.021, 0] }),
+    part(box(0.02, 0.016, 0.022), { color: F.skin, at: [0, -0.05, 0] }),
+  ]);
+  g.woodArm = arm(F.plaid);
+  g.stoneBody = merge([
+    ...legs(F.smockDark, F.boot),
+    part(box(0.076, 0.04, 0.05), { color: F.smock, at: [0, 0.07, 0] }),              // the smock's skirt
+    part(box(0.07, 0.05, 0.045), { color: F.smock, at: [0, 0.105, 0] }),
+    part(box(0.05, 0.07, 0.008), { color: F.apron, at: [0, 0.075, 0.027] }),         // leather apron
+  ]);
+  g.stoneHead = merge([
+    part(box(0.044, 0.042, 0.042), { color: F.skin, at: [0, 0.023, 0.002] }),
+    part(box(0.05, 0.03, 0.014), { color: F.grey, at: [0, 0.008, 0.022] }),          // a long grey beard
+    part(box(0.054, 0.05, 0.03), { color: F.hood, at: [0, 0.03, -0.014] }),          // the hood, back
+    part(box(0.054, 0.014, 0.05), { color: F.hood, at: [0, 0.05, 0] }),              // and over the brow
+  ]);
+  g.stoneArm = arm(F.smock);
+
   // shade the block's sides a touch darker so it reads as a cut stone
   const col = g.block.attributes.color, nor = g.block.attributes.normal;
   const side = new THREE.Color(S.blockSide), base = new THREE.Color(S.block);
@@ -120,6 +165,30 @@ class Crane {
       this.rope = mesh(geo.rope, this.hang);
       this.block = mesh(geo.block, this.hang);
     }
+    // the crew: the Woodsman's hand stands on the deck by the mast and hauls; the Mason's turns the winch
+    this.crew = new THREE.Group(); this.crew.visible = false; this.root.add(this.crew);
+    const w = kind === WOOD;
+    this.body = mesh(w ? geo.woodBody : geo.stoneBody, this.crew);
+    this.head = new THREE.Group(); this.head.position.y = 0.128; this.crew.add(this.head);
+    mesh(w ? geo.woodHead : geo.stoneHead, this.head);
+    this.arms = [-1, 1].map(side => {
+      const a = new THREE.Group(); a.position.set(side * 0.047, 0.124, 0); this.crew.add(a);
+      mesh(w ? geo.woodArm : geo.stoneArm, a);
+      return a;
+    });
+    if (w) {
+      // to the right of the mast (as the camera first sees it) and a little in front, so the boom never
+      // hides them, turned side-on to it
+      this.crew.position.set(0.15, 0, 0.06);
+      this.crew.rotation.y = Math.atan2(-0.15, -0.02);
+    } else {
+      // on the roof by the winch, facing it, the crank in both hands
+      // (in front of the tripod's legs, as the camera sees it, so none of them hides the figure)
+      const wp = geo.winchAt, x = wp[0] - 0.06, z = wp[2] + 0.12, r = Math.hypot(x, z);
+      this.crew.position.set(x, (1 - r / (0.33 * geo.K)) * 0.13 * geo.K - 0.004, z);
+      this.crew.rotation.y = Math.atan2(wp[0] + 0.03 - x, wp[2] - z);
+    }
+    this.crewS = 0;           // how far the crew has popped up (they come out when the view is close)
     this.seed = seed;
     this.hub = -1; this.on = false; this.s = 0; this.rate = 1.6; this.delay = 0;
     this.yaw = seed * 2.4; this.loop = null; this.wait = 2 + seed * 1.7;
@@ -246,6 +315,8 @@ export class Cranes {
   update(dt, time) {
     if (!this.n) return;
     const b = this.board, reduced = !!b.reduced;
+    this.close = b.closeness >= (this.close ? CREW_HIDE : CREW_SHOW);
+    const close = this.close;
     if (b.winner && this.frozen) this.mat[this.frozen].color.setScalar(b.dim);
     for (const p of [WOOD, STONE]) for (const c of this.pool[p]) {
       if (!c.on && c.s === 0) { c.root.visible = false; continue; }
@@ -258,7 +329,36 @@ export class Cranes {
       // idle loop, once standing (not while the loser's cranes stand idle, nor with reduced motion)
       if (c.on && c.s === 1 && !reduced && this.frozen !== p) this.idle(c, dt);
       this.pose(c, dt, time);
+      this.crewPose(c, dt, time, close && c.on && c.s === 1);
     }
+  }
+
+  // The crew pops up once the view is close enough to make them out, and works with the crane.
+  crewPose(c, dt, time, show) {
+    const reduced = !!this.board.reduced;
+    c.crewS = reduced ? (show ? 1 : 0) : clamp(c.crewS + (show ? dt / 0.3 : -dt / 0.15), 0, 1);
+    c.crew.visible = c.crewS > 0;
+    if (!c.crew.visible) return;
+    const e = easeOut(c.crewS) * CREW_SIZE;
+    c.crew.scale.set(e, e, e);
+    const [l, r] = c.arms, idle = reduced || this.frozen === c.kind;
+    const ph = time * 0.7 + c.seed * 9;
+    let la = 0.06 * Math.sin(ph), ra = -0.06 * Math.sin(ph), bob = 0, look = 0.35 * Math.sin(time * 0.23 + c.seed * 5) * (Math.sin(time * 0.11 + c.seed) > 0.4 ? 1 : 0);
+    if (!idle && c.kind === WOOD && c.loop) {
+      const t = c.loop.t;
+      if (t < 2.6) { la = ra = -1.25; bob = 0; look = 0; }            // leaning on the guide rope as the boom swings
+      else if (t < 4.4) {                                               // then hand over hand as the crate dips and rises
+        const h = (t - 2.6) * 7.5;
+        la = -1.5 - 0.7 * Math.sin(h); ra = -1.5 + 0.7 * Math.sin(h); bob = 0.003 * Math.abs(Math.sin(h)); look = 0;
+      }
+    } else if (!idle && c.kind === STONE && c.loop) {
+      // both hands on the crank, going round with it
+      la = ra = -1.35 + 0.35 * Math.sin(c.crank); bob = 0.003 * (1 + Math.cos(c.crank)); look = -0.25;
+    } else if (c.kind === STONE) { la = ra = -0.2 + 0.04 * Math.sin(ph); }   // resting a hand on the winch
+    l.rotation.x = la; r.rotation.x = ra;
+    l.rotation.z = -0.08; r.rotation.z = 0.08;
+    c.body.position.y = bob; c.head.position.y = 0.128 + bob; l.position.y = r.position.y = 0.124 + bob;
+    c.head.rotation.y += (look - c.head.rotation.y) * Math.min(1, dt * 3);
   }
 
   idle(c, dt) {

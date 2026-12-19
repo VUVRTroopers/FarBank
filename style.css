@@ -187,6 +187,12 @@ button, input, select { font: inherit; color: inherit; }
   background: rgba(30, 18, 10, 0.82);
   box-shadow: 0 0 0 3px var(--timber-0), inset 0 2px 0 var(--timber-3);
 }
+/* zoom: a little stack in the bottom left corner; with a fine pointer, in and out as well as "whole board" */
+.zoom { position: absolute; left: 12px; bottom: 12px; display: flex; flex-direction: column; gap: 8px; }
+.zoom:not(.zoomed) #zoom-fit, .hud.ended .zoom { display: none; }
+#zoom-out:disabled, #zoom-in:disabled { opacity: 0.45; cursor: default; }
+@media (pointer: coarse) { #zoom-in, #zoom-out { display: none; } }
+#view.panning { cursor: grabbing; }
 .wbtn.tool { flex-direction: column; gap: 2px; width: 64px; min-height: 58px; padding: 6px 4px 5px; font-size: 13px; font-weight: 500; }
 .wbtn.tool span { line-height: 1.1; }
 
@@ -305,6 +311,7 @@ fieldset.seg:disabled { opacity: 0.45; }
   .sign::before, .sign::after { top: -13px; height: 10px; }
   .toast { top: calc(var(--bar-h) + 120px); }
   .tools { bottom: 8px; gap: 6px; padding: 6px; max-width: calc(100vw - 12px); }
+  .zoom { left: 8px; bottom: 80px; }
   .wbtn.tool { width: 46px; min-height: 46px; padding: 4px; }
   .wbtn.tool span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .result { bottom: 12px; padding: 10px 12px 12px; }

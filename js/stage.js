@@ -10,6 +10,8 @@ import { Cast } from './characters.js';
 
 const DIST = 60;                                   // camera distance from the board centre
 export const PIXEL_TARGETS = { chunky: 13, medium: 17, fine: 23 };   // art pixels per cell
+const ZOOM_MAX = 5;                                // at most this much closer than the whole-board view
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 export class Stage {
   constructor(canvas, sound) {
@@ -34,10 +36,20 @@ export class Stage {
     this.reduced = false;
     this.labelsOn = false;
     this.n = 0;
+    // Zoom sits on top of the fitted view. The art pixel stays the same size on screen, so coming
+    // closer gives everything more pixels: the small things resolve instead of growing chunkier.
+    this.base = null;                              // the fitted (whole-board) view, see layout()
+    this.baseTween = null;
+    this.zoom = { z: 1, ox: 0, oy: 0 };            // magnification, and the view centre's offset from the board's (view units)
+    this.zoomGoal = null;                          // eased towards: { z, ox, oy } or { z, anchor }
+    this.onZoom = null;                            // told when the view goes from whole-board to zoomed in, or back
+    this.wasZoomed = false;
   }
 
   build(n) {
     this.n = n;
+    this.zoom = { z: 1, ox: 0, oy: 0 };
+    this.zoomGoal = null;
     this.world.build(n);
     this.board.build(n);
     this.setYaw(this.yaw);                         // also places the camera, which layout() only moves on a turn
@@ -83,28 +95,139 @@ export class Stage {
     // Prefer the composed (landscape) view unless turning gives clearly bigger cells. While a panel
     // squeezes the board for a moment (smooth changes), keep the current turn.
     const auto = this.yawMode === 'auto' && tall.s < land.s / 1.18 ? tall : land;
-    const pick = smooth && this.view ? (this.yaw === PORTRAIT_YAW ? tall : land) : auto;
+    const pick = smooth && this.base ? (this.yaw === PORTRAIT_YAW ? tall : land) : auto;
     const turned = pick.yaw !== this.yaw;
-    if (turned) this.setYaw(pick.yaw);
+    if (turned) {                                  // a new turn: the zoom's offsets mean nothing in it
+      this.setYaw(pick.yaw);
+      this.zoom = { z: 1, ox: 0, oy: 0 }; this.zoomGoal = null;
+    }
     const s = pick.s * 1.02;
-    // The art-pixel size follows the board's natural fit, so easing the view never changes it.
-    const P = Math.max(1, Math.round(dpr / ((smooth && this.view ? this.view.s0 : s) * this.pxTarget)));
+    // The art-pixel size follows the board's natural fit, so easing or zooming the view never changes it.
+    const s0 = smooth && this.base ? this.base.s0 : s;
+    const P = Math.max(1, Math.round(dpr / (s0 * this.pxTarget)));
     this.pr.setSize(W, H, dpr, P);
-    const e = pick.e, cx = ins.left + availW / 2, cy = ins.top + availH / 2;
-    const to = { s, x: e.cx - cx * s, y: e.cy - (H - cy) * s, s0: smooth && this.view ? this.view.s0 : s };
-    if (smooth && !turned && this.view && !this.reduced) this.viewTween = { from: { ...this.view }, to, t: 0, dur: 0.65 };
-    else { this.viewTween = null; this.view = to; }
+    const e = pick.e;
+    // the fitted view: scale, the board's centre in view units and the free area's centre on screen
+    const to = { s, cx: e.cx, cy: e.cy, scx: ins.left + availW / 2, scy: ins.top + availH / 2, aw: availW, ah: availH, ew: e.w, eh: e.h, s0 };
+    if (smooth && !turned && this.base && !this.reduced) this.baseTween = { from: { ...this.base }, to, t: 0, dur: 0.65 };
+    else { this.baseTween = null; this.base = to; }
     this.applyView();
   }
 
+  // The deepest zoom: no closer than about two cells across the free area, and never more than ZOOM_MAX.
+  maxZoom() {
+    const b = this.base;
+    return b ? clamp(Math.min(b.aw, b.ah) * b.s / 2.1, 1.5, ZOOM_MAX) : 1;
+  }
+
+  // The board's cells as half-planes in view units (n·p <= d): the hull of the corner cells' centres.
+  cellHull() {
+    const key = `${this.n}:${this.yaw}`;
+    if (this._hull && this._hull.key === key) return this._hull.planes;
+    const n = this.n, L = this.board.layout, yaw = this.yaw;
+    const cy = Math.cos(yaw), sy = Math.sin(yaw), se = Math.sin(CAMERA_ELEVATION);
+    const pts = [L.pos(0, 0), L.pos(0, n - 1), L.pos(n - 1, n - 1), L.pos(n - 1, 0)]
+      .map(p => ({ x: p.x * cy - p.z * sy, y: -(p.x * sy + p.z * cy) * se }));
+    const mx = pts.reduce((a, p) => a + p.x, 0) / 4, my = pts.reduce((a, p) => a + p.y, 0) / 4;
+    const planes = [];
+    for (let i = 0; i < 4; i++) {
+      const a = pts[i], b = pts[(i + 1) % 4];
+      let nx = b.y - a.y, ny = a.x - b.x;
+      const len = Math.hypot(nx, ny) || 1; nx /= len; ny /= len;
+      if (nx * (mx - a.x) + ny * (my - a.y) > 0) { nx = -nx; ny = -ny; }   // point away from the middle
+      planes.push({ nx, ny, d: nx * a.x + ny * a.y });
+    }
+    this._hull = { key, planes };
+    return planes;
+  }
+
+  // Keep a zoom inside its limits and the view over the board. Zoomed out, the view can barely move;
+  // zoomed in, its centre stays over the cells (or a little past the outer ones), so a pan never
+  // leaves the screen empty.
+  clampZoom(zm) {
+    const b = this.base;
+    zm.z = clamp(zm.z, 1, this.maxZoom());
+    const s = b.s / zm.z, slack = Math.min(1, (zm.z - 1) * 2) * 0.6;
+    const mx = Math.max(0, b.ew / 2 - (b.aw * s) / 2) + slack, my = Math.max(0, b.eh / 2 - (b.ah * s) / 2) + slack;
+    const planes = this.n ? this.cellHull() : [];
+    let x = b.cx + zm.ox, y = b.cy + zm.oy;
+    for (let pass = 0; pass < 6; pass++) {         // alternate the two limits until both hold
+      x = clamp(x, b.cx - mx, b.cx + mx); y = clamp(y, b.cy - my, b.cy + my);
+      for (const h of planes) {
+        const over = h.nx * x + h.ny * y - (h.d + slack);
+        if (over > 0) { x -= over * h.nx; y -= over * h.ny; }
+      }
+    }
+    zm.ox = x - b.cx; zm.oy = y - b.cy;
+    return zm;
+  }
+
+  // Offsets that keep the view point (ax, ay) under the screen point (px, py) at magnification z.
+  anchored(z, { px, py, ax, ay }) {
+    const b = this.base, s = b.s / z;
+    return { z, ox: ax - b.cx + (b.scx - px) * s, oy: ay - b.cy + (py - b.scy) * s };
+  }
+
+  // Zoom by `factor` about a screen point (CSS px), which stays over the same spot of the board.
+  zoomAt(factor, px, py, { smooth = true } = {}) {
+    if (!this.base) return;
+    const v = this.view, H = this.cssH;
+    const from = this.zoomGoal && this.zoomGoal.z ? this.zoomGoal.z : this.zoom.z;
+    const z = clamp(from * factor, 1, this.maxZoom());
+    const anchor = { px, py, ax: v.x + px * v.s, ay: v.y + (H - py) * v.s };
+    if (smooth && !this.reduced) this.zoomGoal = { z, anchor };
+    else { this.zoomGoal = null; this.zoom = this.anchored(z, anchor); this.applyView(); }
+  }
+
+  // Slide the view with the pointer: dx, dy in CSS px.
+  panBy(dx, dy) {
+    if (!this.base) return;
+    this.zoomGoal = null;
+    const s = this.view.s;
+    this.zoom.ox -= dx * s; this.zoom.oy += dy * s;
+    this.applyView();
+  }
+
+  // Back to the whole board.
+  resetZoom({ smooth = true } = {}) {
+    if (smooth && !this.reduced && this.base) this.zoomGoal = { z: 1, ox: 0, oy: 0 };
+    else { this.zoomGoal = null; this.zoom = { z: 1, ox: 0, oy: 0 }; if (this.base) this.applyView(); }
+  }
+
+  get zoomed() { return this.zoom.z > 1.01 || !!(this.zoomGoal && this.zoomGoal.z > 1.01); }
+
+  // Bring a board point into the free area if it lies outside it (keyboard cursor, a new move).
+  ensureVisible(x, y, z, margin = 40) {
+    if (!this.base || this.zoom.z <= 1.01) return;
+    const b = this.base, p = this.toScreen(x, y, z), s = this.view.s;
+    const x0 = b.scx - b.aw / 2 + margin, x1 = b.scx + b.aw / 2 - margin, y0 = b.scy - b.ah / 2 + margin, y1 = b.scy + b.ah / 2 - margin;
+    const dx = p.x < x0 ? x0 - p.x : p.x > x1 ? x1 - p.x : 0, dy = p.y < y0 ? y0 - p.y : p.y > y1 ? y1 - p.y : 0;
+    if (!dx && !dy) return;
+    const g = this.clampZoom({ z: this.zoom.z, ox: this.zoom.ox - dx * s, oy: this.zoom.oy + dy * s });
+    if (this.reduced) { this.zoom = g; this.applyView(); } else this.zoomGoal = g;
+  }
+
   applyView() {
-    const v = this.view, cam = this.camera, P = this.pr.pixel, dpr = this.dpr;
-    this.s = v.s;
-    cam.left = v.x; cam.right = v.x + (this.pr.artW * P / dpr) * v.s;
-    cam.bottom = v.y; cam.top = v.y + (this.pr.artH * P / dpr) * v.s;
+    const b = this.base;
+    if (!b) return;
+    this.clampZoom(this.zoom);
+    const zm = this.zoom, s = b.s / zm.z, H = this.cssH;
+    const v = this.view = { s, x: b.cx + zm.ox - b.scx * s, y: b.cy + zm.oy - (H - b.scy) * s, s0: b.s0 };
+    const cam = this.camera, P = this.pr.pixel, dpr = this.dpr;
+    // The camera moves in whole art pixels, so the picture holds steady as it slides; the scale-up
+    // takes up the part-pixel that is left, so the motion itself stays smooth.
+    const u = s * P / dpr;
+    const sx = Math.round(v.x / u) * u, sy = Math.round(v.y / u) * u;
+    this.sub = { x: (v.x - sx) / u, y: (v.y - sy) / u };
+    cam.left = sx; cam.right = sx + this.pr.artW * u;
+    cam.bottom = sy; cam.top = sy + this.pr.artH * u;
     cam.updateProjectionMatrix();
-    this.unitsPerArtPixel = v.s * P / dpr;
-    if (!this.viewTween) this.board.showLabels(this.labelsOn, this.unitsPerArtPixel);
+    this.s = s;
+    this.unitsPerArtPixel = u;
+    this.board.showLabels(this.labelsOn, u);
+    this.board.setDetail(1 / u);
+    const zoomed = this.zoomed;
+    if (zoomed !== this.wasZoomed) { this.wasZoomed = zoomed; if (this.onZoom) this.onZoom(zoomed); }
   }
 
   setYaw(yaw) {
@@ -125,8 +248,8 @@ export class Stage {
 
   // Ground point under a screen position (CSS px from the canvas's top left), on the plane y = h.
   groundAt(px, py, h = 0) {
-    const cam = this.camera, s = this.s;
-    const vx = cam.left + px * s, vy = cam.bottom + (this.cssH - py) * s;
+    const cam = this.camera, v = this.view, s = v.s;
+    const vx = v.x + px * s, vy = v.y + (this.cssH - py) * s;
     const e = cam.matrixWorld.elements;
     const ox = e[12] + e[0] * vx + e[4] * vy, oy = e[13] + e[1] * vx + e[5] * vy, oz = e[14] + e[2] * vx + e[6] * vy;
     const dx = -e[8], dy = -e[9], dz = -e[10];
@@ -142,21 +265,33 @@ export class Stage {
 
   // Screen position (CSS px) of a world point.
   toScreen(x, y, z) {
-    const cam = this.camera, s = this.s;
+    const cam = this.camera, w = this.view, s = w.s;
     const v = new THREE.Vector3(x, y, z).applyMatrix4(cam.matrixWorldInverse);
-    return { x: (v.x - cam.left) / s, y: this.cssH - (v.y - cam.bottom) / s };
+    return { x: (v.x - w.x) / s, y: this.cssH - (v.y - w.y) / s };
   }
 
   frame(dt, time) {
-    if (this.viewTween) {
-      const vt = this.viewTween;
+    let moved = false;
+    if (this.baseTween) {                          // a panel opened or closed: the fitted view eases over
+      const vt = this.baseTween;
       vt.t += dt;
       const k = vt.t >= vt.dur ? 1 : 1 - Math.pow(1 - vt.t / vt.dur, 3);
-      const a = vt.from, b = vt.to;
-      this.view = k >= 1 ? b : { s: a.s + (b.s - a.s) * k, x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, s0: b.s0 };
-      if (k >= 1) this.viewTween = null;
-      this.applyView();
+      const a = vt.from, b = vt.to, mix = {};
+      for (const key of Object.keys(b)) mix[key] = key === 's0' ? b.s0 : a[key] + (b[key] - a[key]) * k;
+      this.base = k >= 1 ? b : mix;
+      if (k >= 1) this.baseTween = null;
+      moved = true;
     }
+    if (this.zoomGoal) {                           // easing towards a zoom (wheel, keys, the fit button)
+      const g = this.zoomGoal, zm = this.zoom, k = 1 - Math.exp(-dt * 14);
+      const z = Math.exp(Math.log(zm.z) + (Math.log(g.z) - Math.log(zm.z)) * k);
+      if (g.anchor) Object.assign(zm, this.anchored(z, g.anchor));
+      else { zm.z = z; zm.ox += (g.ox - zm.ox) * k; zm.oy += (g.oy - zm.oy) * k; }
+      const done = Math.abs(Math.log(g.z / zm.z)) < 0.002 && (g.anchor || Math.abs(g.ox - zm.ox) + Math.abs(g.oy - zm.oy) < this.view.s * 0.4);   // within half a pixel
+      if (done) { if (g.anchor) Object.assign(zm, this.anchored(g.z, g.anchor)); else this.zoom = { z: g.z, ox: g.ox, oy: g.oy }; this.zoomGoal = null; }
+      moved = true;
+    }
+    if (moved) this.applyView();
     this.world.update(dt, this.camera);
     this.board.reduced = this.reduced;
     this.board.update(dt, time);
@@ -168,10 +303,11 @@ export class Stage {
     const sh = Math.max(this.board.shake || 0, this.shake);
     this.board.shake = (this.board.shake || 0) * Math.exp(-dt * 14);
     this.shake *= Math.exp(-dt * 14);
-    let ox = 0, oy = 0;
+    const sub = this.sub || { x: 0, y: 0 };
+    let ox = sub.x / this.pr.artW, oy = sub.y / this.pr.artH;
     if (sh > 0.02 && !this.reduced) {
-      ox = Math.round((Math.random() - 0.5) * sh * 16) / this.pr.artW;
-      oy = Math.round((Math.random() - 0.5) * sh * 16) / this.pr.artH;
+      ox += Math.round((Math.random() - 0.5) * sh * 16) / this.pr.artW;
+      oy += Math.round((Math.random() - 0.5) * sh * 16) / this.pr.artH;
     }
     this.pr.render(this.scene, this.camera, { offsetX: ox, offsetY: oy });
   }

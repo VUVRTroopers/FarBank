@@ -298,6 +298,7 @@ async function newGame(setup) {
   brain.cancel();
   if (app.cancelCelebration) app.cancelCelebration();
   app.thinking = false; app.hinting = false; app.celebrating = false; app.skipCelebration = null;
+  stage.resetZoom();                               // every game opens on the whole board
   app.watchPaused = false;
   app.phase = 'idle';
   clearPending();
@@ -349,6 +350,7 @@ function resume(saved) {
   app.saved = null;
   app.watchPaused = false;
   if (stage.n !== g.n) stage.build(g.n);
+  stage.resetZoom({ smooth: false });
   showHud();
   app.game = g;
   stage.board.clearVictory();
@@ -444,6 +446,8 @@ function playMove(cell) {
   board.place(cell, p, { fast: reducedMotion() });
   board.setLastMove(cell);
   if (app.cursor === cell) board.setHover(-1, p, false);
+  if (app.seats[p] === 'cpu') stage.ensureVisible(...board.cellPos(cell), 70);   // zoomed in elsewhere: look over
+  maybeTellZoom();
   announce(`${NAME[p]} builds on ${cellName(g.n, cell)}.`);
   afterMove();
   return true;
@@ -541,27 +545,115 @@ function showCursor() {
   if (!g) return;
   if (app.cursor < 0) app.cursor = g.lastCell >= 0 ? g.lastCell : Math.floor(g.size / 2);
   stage.board.setHover(app.cursor, g.toMove, humanCanAct(), { ring: humanCanAct() });
+  stage.ensureVisible(...stage.board.cellPos(app.cursor));
+}
+
+// ---- zoom --------------------------------------------------------------------------------------
+
+const ZOOM_STEP = 1.45;
+const ZOOM_TOLD_KEY = 'farbank-zoom-told';
+function zoomUsed() { try { localStorage.setItem(ZOOM_TOLD_KEY, '1'); } catch { /* fine */ } }
+// Zoom by a step about the keyboard cursor, if it's showing, or the middle of the free area.
+function zoomStep(factor) {
+  if (!stage || !stage.base || !app.game) return;
+  let px = stage.base.scx, py = stage.base.scy;
+  if (app.cursor >= 0 && document.activeElement === $('view')) { const [x, y, z] = stage.board.cellPos(app.cursor); ({ x: px, y: py } = stage.toScreen(x, y, z)); }
+  stage.zoomAt(factor, px, py);
+  zoomUsed();
+}
+function updateZoomTools(zoomed = stage && stage.zoomed) {
+  $('zoom').classList.toggle('zoomed', !!zoomed);
+  if (!stage || !stage.base) return;
+  const z = stage.zoomGoal ? stage.zoomGoal.z : stage.zoom.z;
+  $('zoom-in').disabled = z >= stage.maxZoom() - 0.01;
+  $('zoom-out').disabled = z <= 1.01;
+}
+// Once, a few moves into the first game: say how to zoom (unless they already found it).
+function maybeTellZoom() {
+  let told = true;
+  try { told = !!localStorage.getItem(ZOOM_TOLD_KEY); } catch { /* fine */ }
+  if (told || !app.game || app.game.moves.length !== 3) return;
+  zoomUsed();
+  toast(matchMedia('(pointer: coarse)').matches ? 'Pinch the board to zoom in for a closer look.' : 'Scroll over the board to zoom in for a closer look.', 3600);
+}
+function bindZoomTools() {
+  $('zoom-in').addEventListener('click', () => zoomStep(ZOOM_STEP));
+  $('zoom-out').addEventListener('click', () => zoomStep(1 / ZOOM_STEP));
+  $('zoom-fit').addEventListener('click', () => stage.resetZoom());
 }
 
 function bindBoardInput() {
   const canvas = $('view');
-  let down = null;
+  const pts = new Map();      // pointers down on the board: id → { x, y }
+  let down = null;            // the pointer that may yet be a tap
+  let pinch = null;           // two fingers: their spread and midpoint last time
+  let drag = null;            // one pointer sliding the zoomed-in view: where it was last time
+  const PAN_FROM = { mouse: 5, pen: 9, touch: 9 };   // px of travel before a press becomes a drag
+  const spread = () => {
+    const [a, b] = [...pts.values()];
+    return { d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  };
+  const endDrag = () => { drag = null; canvas.classList.remove('panning'); };
+  let pressedAt = -Infinity;
   canvas.addEventListener('pointerdown', e => {
     sound.unlock();
-    down = { x: e.clientX, y: e.clientY, id: e.pointerId, type: e.pointerType };
+    pressedAt = performance.now();            // a press focuses the board: that is no call for the keyboard cursor
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    try { canvas.setPointerCapture(e.pointerId); } catch { /* fine */ }
+    if (pts.size >= 2) {                      // a second finger: pinch, and nothing gets built
+      down = null; endDrag();
+      if (pts.size === 2) pinch = spread();
+      return;
+    }
+    down = { x: e.clientX, y: e.clientY, id: e.pointerId, type: e.pointerType, button: e.button };
     if (e.pointerType === 'mouse') canvas.focus({ preventScroll: true });
   });
   canvas.addEventListener('pointermove', e => {
-    if (e.pointerType === 'mouse') { app.cursor = -1; hoverAt(e.clientX, e.clientY); }
+    const p = pts.get(e.pointerId);
+    if (p) { p.x = e.clientX; p.y = e.clientY; }
+    if (pinch && pts.size === 2) {
+      const now = spread();
+      stage.zoomAt(now.d / pinch.d, pinch.x, pinch.y, { smooth: false });
+      stage.panBy(now.x - pinch.x, now.y - pinch.y);
+      pinch = now;
+      zoomUsed();
+      return;
+    }
+    if (down && down.id === e.pointerId) {
+      if (!drag && stage.zoomed && Math.hypot(e.clientX - down.x, e.clientY - down.y) > PAN_FROM[down.type || 'mouse']) {
+        drag = { x: e.clientX, y: e.clientY };
+        canvas.classList.add('panning');
+        if (e.pointerType === 'mouse') stage.board.setHover(-1, WOOD, false);
+      }
+      if (drag) { stage.panBy(e.clientX - drag.x, e.clientY - drag.y); drag.x = e.clientX; drag.y = e.clientY; return; }
+    }
+    if (e.pointerType === 'mouse' && !drag && pts.size <= 1) { app.cursor = -1; hoverAt(e.clientX, e.clientY); }
   });
+  // a tap focuses the board from the mouse event that follows it, a moment later
+  canvas.addEventListener('mousedown', () => { pressedAt = performance.now(); });
   canvas.addEventListener('pointerleave', e => {
-    if (e.pointerType === 'mouse') { lastPointer.x = -1; refreshHover(); }
+    if (e.pointerType === 'mouse' && !pts.size) { lastPointer.x = -1; refreshHover(); }
   });
-  canvas.addEventListener('pointercancel', () => { down = null; });
+  // A finger lifted mid-pinch leaves the other one sliding the view, never building.
+  const lift = e => {
+    pts.delete(e.pointerId);
+    if (pinch && pts.size < 2) {
+      pinch = null;
+      const rest = [...pts.entries()][0];
+      if (rest) { down = { id: rest[0], x: rest[1].x, y: rest[1].y, type: 'touch', noTap: true }; drag = { x: rest[1].x, y: rest[1].y }; }
+      return null;
+    }
+    if (!down || down.id !== e.pointerId) return null;
+    const d = down, dragged = !!drag;
+    down = null; endDrag();
+    return dragged || d.noTap ? null : d;
+  };
+  canvas.addEventListener('pointercancel', e => { lift(e); down = null; });
+  canvas.addEventListener('contextmenu', e => e.preventDefault());   // the right button drags the view
   canvas.addEventListener('pointerup', e => {
-    if (!down || down.id !== e.pointerId) return;
-    const d = down;
-    down = null;
+    const d = lift(e);
+    if (!d) return;
+    if (d.type === 'mouse' && d.button !== 0) return;
     if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 14) return;
     if (app.celebrating) { if (app.skipCelebration) app.skipCelebration(); return; }
     const cell = stage.cellAt(e.clientX, e.clientY);
@@ -598,10 +690,28 @@ function bindBoardInput() {
     }
   });
   canvas.addEventListener('focus', () => {
-    if (lastPointer.type === 'mouse' && lastPointer.x >= 0) return;
+    if (performance.now() - pressedAt < 500 || (lastPointer.type === 'mouse' && lastPointer.x >= 0)) return;
     if (app.game && app.phase === 'play' && !watching()) { showCursor(); toast('Arrow keys move, Enter builds.', 2200); }
   });
   canvas.addEventListener('blur', () => { if (app.cursor >= 0) { stage.board.setHover(-1, WOOD, false); } });
+  // The wheel zooms about the pointer. A trackpad pinch comes as a wheel with Ctrl held, in small steps.
+  canvas.addEventListener('wheel', e => {
+    e.preventDefault();
+    if (!app.game || !stage.base) return;
+    const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 100 : 1);
+    stage.zoomAt(Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.0018)), e.clientX, e.clientY, { smooth: !e.ctrlKey });
+    zoomUsed();
+  }, { passive: false });
+  // Safari's trackpad pinch (when no fingers are being followed as pointers)
+  let gesture = 1;
+  canvas.addEventListener('gesturestart', e => { e.preventDefault(); gesture = 1; });
+  canvas.addEventListener('gesturechange', e => {
+    e.preventDefault();
+    if (pts.size >= 2 || !app.game || !stage.base) return;
+    stage.zoomAt(e.scale / gesture, e.clientX, e.clientY, { smooth: false });
+    gesture = e.scale;
+    zoomUsed();
+  });
 }
 
 function bindKeys() {
@@ -624,6 +734,9 @@ function bindKeys() {
     else if (k === 's') { if (humanCanAct() && app.game.canSwap()) doSwap(); }
     else if (k === 'm') toggleLedger();
     else if (k === 'c') toggleCoords();
+    else if (k === '+' || k === '=') zoomStep(ZOOM_STEP);
+    else if (k === '-' || k === '_') zoomStep(1 / ZOOM_STEP);
+    else if (k === '0' && stage) stage.resetZoom();
     else if (k === '?') $('rules').showModal();
   });
   addEventListener('pointerdown', () => sound.unlock(), { capture: true });
@@ -967,6 +1080,7 @@ function celebrate(w, path, youLost) {
     const finale = () => sound.play(youLost ? 'lose' : 'fanfare', { winner: w });
     if (!path) { board.victoryBegin(w); hero.goHome(); hero.cheer(); finale(); setTimeout(resolve, 1200); return; }
     const route = heroRoute(path, w), cells = route.path, len = cells.length;
+    stage.resetZoom();                    // the whole run, bank to bank, in view
     board.victoryBegin(w, cells);
     if (reducedMotion()) {
       cells.forEach(c => board.waveCell(c, { instant: true }));
@@ -1282,7 +1396,8 @@ async function boot(data) {
   }
   window.__farbankStarted = true;
   decorate();
-  bindSettings(); bindMenu(); bindTools(); bindBoardInput(); bindKeys();
+  bindSettings(); bindMenu(); bindTools(); bindBoardInput(); bindKeys(); bindZoomTools();
+  stage.onZoom = zoomed => updateZoomTools(zoomed);
   await fontsReady();
   const n = current && !current.over ? current.n : app.setup.n;
   stage.build(n);
@@ -1330,11 +1445,19 @@ function frame(now) {
   }
   tickClock(Math.min(1, real));
   stage.frame(dt, now / 1000);
+  // the view moved under a still mouse (zooming, sliding): the cell beneath it has changed
+  const v = stage.view;
+  if (v && (v.x !== lastView.x || v.y !== lastView.y || v.s !== lastView.s)) {
+    lastView = { x: v.x, y: v.y, s: v.s };
+    if (lastPointer.type === 'mouse' && lastPointer.x >= 0 && !$('view').classList.contains('panning')) refreshHover();
+    updateZoomTools();
+  }
   nightTimer -= dt;
   if (nightTimer <= 0) { nightTimer = 2; sound.setNight(stage.world.nightness); }
   requestAnimationFrame(frame);
 }
 let nightTimer = 0;
+let lastView = { x: 0, y: 0, s: 0 };
 
 const start = data => { boot(data || {}).catch(err => { console.error(err); window.__farbankFail && window.__farbankFail('Something went wrong while starting FarBank. Reload the page to try again.', true); }); };
 window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});

@@ -73,6 +73,12 @@
     <button id="act-coords" class="wbtn tool" type="button" data-icon="eye" title="Coordinates (C)" aria-pressed="false"><span>Labels</span></button>
   </nav>
 
+  <div id="zoom" class="zoom" role="group" aria-label="Zoom">
+    <button id="zoom-in" class="wbtn sq small" type="button" data-icon="zoom-in" title="Zoom in (+)" aria-label="Zoom in"></button>
+    <button id="zoom-out" class="wbtn sq small" type="button" data-icon="zoom-out" title="Zoom out (−)" aria-label="Zoom out"></button>
+    <button id="zoom-fit" class="wbtn sq small" type="button" data-icon="fit" title="Whole board (0)" aria-label="Show the whole board"></button>
+  </div>
+
   <aside id="ledger" class="ledger" hidden aria-label="Moves">
     <div class="ledger-head">
       <b>Moves</b>
@@ -223,7 +229,8 @@
     <h3>Controls</h3>
     <ul>
       <li>Click or tap a column to build. On touch screens, tap once to preview and again to build.</li>
-      <li>Keyboard: arrow keys move the cursor, Enter builds, U takes back, H gives a hint, S swaps, M lists the moves, C shows labels, Esc opens the menu.</li>
+      <li>Zoom in to see the building up close: pinch the board, or scroll over it with a mouse or trackpad. Drag to look around while zoomed in; the corner button, or 0, shows the whole board again.</li>
+      <li>Keyboard: arrow keys move the cursor, Enter builds, U takes back, H gives a hint, S swaps, M lists the moves, C shows labels, + and − zoom, Esc opens the menu.</li>
       <li>Watching two computers: P pauses and resumes, F changes the pace between moves. While paused, open Moves to step back through the game.</li>
     </ul>
   </form>

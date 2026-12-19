@@ -4,7 +4,7 @@
 
 import THREE from './three.js';
 import { Layout, SQ3, HEX_R, hexPrism, part, merge, box, cyl, cone, dodeca, lerp, clamp } from './geo.js';
-import { basaltTopTexture, basaltSideTexture, masonryTexture, labelTexture, rng } from './textures.js';
+import { basaltTopTexture, basaltSideTexture, masonryTexture, labelTexture, detailMaterial, rng } from './textures.js';
 import { WOOD, STONE, EMPTY, DIRS, letters, geometry } from './hex.js';
 import { WATER_Y } from './world.js';
 import * as P from './props.js';
@@ -139,11 +139,14 @@ export class Board3D {
     scene.add(this.root);
     this.tweens = new Tweens();
     this.geo = pieceGeometries();
+    // Which of the stone textures' hand-drawn levels to show (0 = finest), set from the zoom.
+    this.detail = { top: { value: 2 }, side: { value: 2 }, masonry: { value: 2 } };
+    this.closeness = 0;                   // art pixels per world unit, for details that only show up close
     this.mat = {
       piece: new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }),
-      top: new THREE.MeshLambertMaterial({ map: basaltTopTexture(3) }),
-      side: new THREE.MeshLambertMaterial({ map: basaltSideTexture(5) }),
-      masonry: new THREE.MeshLambertMaterial({ map: masonryTexture(9) }),
+      top: detailMaterial(new THREE.MeshLambertMaterial({ map: basaltTopTexture(3) }), this.detail.top, 'top'),
+      side: detailMaterial(new THREE.MeshLambertMaterial({ map: basaltSideTexture(5) }), this.detail.side, 'side'),
+      masonry: detailMaterial(new THREE.MeshLambertMaterial({ map: masonryTexture(9) }), this.detail.masonry, 'masonry'),
       redLog: new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }),
       glass: new THREE.MeshBasicMaterial({ color: 0xffd27a }),
       ring: { [WOOD]: new THREE.MeshBasicMaterial({ color: 0xff8a52, transparent: true, opacity: 0.95, depthWrite: false }), [STONE]: new THREE.MeshBasicMaterial({ color: 0x8cc4ff, transparent: true, opacity: 0.95, depthWrite: false }) },
@@ -390,6 +393,17 @@ export class Board3D {
     const [ux, uz] = this.outward.up, [nx, nz] = this.outward.near;
     for (let c = 0; c < n; c++) { const p = L.pos(0, c); make(letters(c), p.x + ux * 1.05, p.z + uz * 1.05); }
     for (let r = 0; r < n; r++) { const p = L.pos(r, 0); make(String(r + 1), p.x + nx * 1.15, p.z + nz * 1.15); }
+  }
+
+  // How close the view is, in art pixels per world unit. Each stone texture shows the finest of its
+  // levels whose texels are still no smaller than an art pixel (a little leeway, so the whole-board
+  // view keeps its 16-texel look), and the cranes' crews come out once they would be big enough to read.
+  setDetail(pxPerUnit) {
+    this.closeness = pxPerUnit;
+    const pick = texelsPerUnit => { for (let L = 0; L < 2; L++) if (texelsPerUnit * (4 >> L) <= pxPerUnit * 1.1) return L; return 2; };
+    this.detail.top.value = pick(16 / (2 * HEX_R * 0.955));     // a column's top: 16 texels across it
+    this.detail.side.value = pick(1.6 * 16 * 0.8);             // its sides repeat 1.6 times a unit, seen at a slant
+    this.detail.masonry.value = pick(16);                       // walls: 16 texels a unit
   }
 
   showLabels(on, unitsPerArtPixel) {
