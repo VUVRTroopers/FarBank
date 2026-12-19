@@ -230,6 +230,18 @@ export class Sound {
       case 'lose':
         [[7, 0], [5, 0.25], [2, 0.5], [0, 0.85]].forEach(([s, d]) => this.pluck(t + d, s - 3, { gain: 0.22, bright: 0.4 }));
         break;
+      // Visitors to the board, on the ambience channel (quiet, short, off with the ambience)
+      case 'chirp':     // a bird landing: a few soft notes
+        if (this.ambienceOn) this.bird(t);
+        break;
+      case 'caw':       // a crow landing: one soft, husky call
+        if (!this.ambienceOn) break;
+        this.hit(t, { freq: 900, q: 2.2, gain: 0.11, attack: 0.015, decay: 0.16, dest: this.amb });
+        this.tone(t, { freq: 520, to: 430, type: 'triangle', gain: 0.045, attack: 0.015, decay: 0.15, dest: this.amb });
+        break;
+      case 'whistle':   // a marmot's alarm: one short falling whistle
+        if (this.ambienceOn) this.tone(t, { freq: 2100, to: 1750, type: 'sine', gain: 0.05, attack: 0.01, decay: 0.16, dest: this.amb });
+        break;
       case 'start':
         [[0, 0], [7, 0.1], [12, 0.2]].forEach(([s, d]) => this.pluck(t + d, s + 2, { gain: 0.2, bright: 0.6 }));
         break;

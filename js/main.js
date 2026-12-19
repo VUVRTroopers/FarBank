@@ -1444,6 +1444,7 @@ function frame(now) {
     if (k >= 1) { app.fade = null; f.resolve(); }
   }
   tickClock(Math.min(1, real));
+  updateAges();
   stage.frame(dt, now / 1000);
   // the view moved under a still mouse (zooming, sliding): the cell beneath it has changed
   const v = stage.view;
@@ -1458,6 +1459,25 @@ function frame(now) {
 }
 let nightTimer = 0;
 let lastView = { x: 0, y: 0, s: 0 };
+
+// How long each piece on the board has stood (the move that placed it, by cell), for the moss, ferns
+// and nests that gather on old pieces. Worked out again only when the position shown changes.
+const ages = { game: null, k: -1, n: 0 };
+function updateAges() {
+  const g = app.game, wild = stage.board.wild;
+  if (!g || stage.board.n !== g.n) {
+    if (ages.game) { ages.game = null; ages.k = -1; wild.setAges(null, -1); }
+    return;
+  }
+  const k = app.review >= 0 ? app.review : g.moves.length;
+  if (ages.game === g && ages.k === k && ages.len === g.moves.length) return;
+  ages.game = g; ages.k = k; ages.len = g.moves.length;
+  const born = new Int32Array(g.n * g.n).fill(-1);
+  g.moves.slice(0, k).forEach((m, j) => {
+    if (m.kind === 'swap') { born[m.from] = -1; born[m.to] = j; } else born[m.cell] = j;
+  });
+  wild.setAges(born, k);
+}
 
 const start = data => { boot(data || {}).catch(err => { console.error(err); window.__farbankFail && window.__farbankFail('Something went wrong while starting FarBank. Reload the page to try again.', true); }); };
 window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
