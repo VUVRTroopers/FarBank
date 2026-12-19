@@ -55,6 +55,7 @@ const app = {
   fade: null,
   swapNudged: false,
   tapTold: false,
+  signBottom: 0,         // where the turn sign rested when the board was last framed
 };
 
 // ---- small helpers ---------------------------------------------------------------------------
@@ -1190,6 +1191,15 @@ function showHud() {
   if (hud.hidden) { hud.hidden = false; measureAndLayout(); }
 }
 
+// Where an element rests when nothing is moving it: its layout box, ignoring transforms. The sign and the
+// toolbar slide away when a game ends and slide back when the next begins; measured mid-slide, the board
+// would be framed into space the sign is about to take back.
+function restingBox(el) {
+  let top = 0, left = 0;
+  for (let e = el; e; e = e.offsetParent) { top += e.offsetTop; left += e.offsetLeft; }
+  return { top, left, bottom: top + el.offsetHeight, right: left + el.offsetWidth, width: el.offsetWidth, height: el.offsetHeight };
+}
+
 // Fit the board in the space between the HUD's panels.
 // With `smooth`, the camera eases to the new framing (a panel opened or closed).
 function measureAndLayout(smooth = false) {
@@ -1199,7 +1209,8 @@ function measureAndLayout(smooth = false) {
   let ins = { top: 24, bottom: 24, left: 12, right: 12 };
   if (!hud.hidden) {
     const r = el => el.getBoundingClientRect();
-    const sign = r($('sign')), tools = r(hud.querySelector('.tools'));
+    const sign = restingBox($('sign')), tools = restingBox(hud.querySelector('.tools'));
+    app.signBottom = sign.bottom;
     ins.top = sign.bottom + 10;
     ins.bottom = H - tools.top + 10;
     const ledger = $('ledger');
@@ -1283,6 +1294,8 @@ async function boot(data) {
 
   addEventListener('resize', () => measureAndLayout());
   new ResizeObserver(() => measureAndLayout()).observe(document.body);
+  // a longer message can wrap the sign onto a second line: make room for it
+  new ResizeObserver(() => { if (!$('hud').hidden && restingBox($('sign')).bottom !== app.signBottom) measureAndLayout(true); }).observe($('sign'));
   document.addEventListener('visibilitychange', () => { if (!document.hidden) last = performance.now(); });
   matchMedia('(prefers-reduced-motion: reduce)').addEventListener?.('change', applySettings);
   window.claude?.hot?.snapshot?.(() => snapshot());

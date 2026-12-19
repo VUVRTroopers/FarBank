@@ -99,24 +99,34 @@ const TOWER = Object.fromEntries(Object.entries(TOWER0).map(([k, v]) => [k, v * 
 // Where a figure stands on top of a piece.
 export const STAND = { wood: (0.295 + 0.025) * K, stone: (0.37 + 0.17) * K };
 
-// A tiny timeline of tweens.
+// A tiny timeline of tweens. A tween may name an owner: cancel(owner) stops all of that owner's tweens
+// at once, so an animation that has been overtaken (a piece taken back while it is still being built,
+// a link pulled while it is still growing) can never write over what replaced it.
 class Tweens {
   constructor() { this.list = []; this.now = 0; }
-  add(delay, dur, fn, done) { this.list.push({ t0: this.now + delay, dur, fn, done, started: false }); }
+  add(delay, dur, fn, done, owner = null) {
+    const tw = { t0: this.now + delay, dur, fn, done, owner, started: false, dead: false };
+    this.list.push(tw);
+    return tw;
+  }
   update(dt) {
     this.now += dt;
-    const keep = [];
-    for (const tw of this.list) {
+    const list = this.list, keep = [];
+    for (const tw of list) {              // live: a tween added by a callback runs this frame too
+      if (tw.dead) continue;
       if (this.now < tw.t0) { keep.push(tw); continue; }
       const t = tw.dur > 0 ? clamp((this.now - tw.t0) / tw.dur, 0, 1) : 1;
       tw.fn(t, !tw.started);
       tw.started = true;
-      if (t >= 1) { if (tw.done) tw.done(); } else keep.push(tw);
+      if (tw.dead) continue;              // its own step cancelled it
+      if (t >= 1) { tw.dead = true; if (tw.done) tw.done(); } else keep.push(tw);
     }
-    this.list = keep;
+    // cleared from a callback: keep what was added since, drop the rest
+    this.list = this.list === list ? keep : this.list.concat(keep.filter(tw => !tw.dead));
   }
-  clear() { this.list = []; }
-  get busy() { return this.list.length > 0; }
+  cancel(owner) { if (owner) for (const tw of this.list) if (tw.owner === owner) tw.dead = true; }
+  clear() { for (const tw of this.list) tw.dead = true; this.list = []; }
+  get busy() { return this.list.some(tw => !tw.dead); }
 }
 
 export class Board3D {
@@ -138,7 +148,7 @@ export class Board3D {
       glass: new THREE.MeshBasicMaterial({ color: 0xffd27a }),
       ring: { [WOOD]: new THREE.MeshBasicMaterial({ color: 0xff8a52, transparent: true, opacity: 0.95, depthWrite: false }), [STONE]: new THREE.MeshBasicMaterial({ color: 0x8cc4ff, transparent: true, opacity: 0.95, depthWrite: false }) },
       ghost: { [WOOD]: ghostMaterial(0xffb07a), [STONE]: ghostMaterial(0xa8d4ff) },
-      ghostDepth: new THREE.MeshBasicMaterial({ colorWrite: false }),
+      ghostDepth: ghostMaterial(0, true),
       hint: new THREE.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.9, depthWrite: false }),
       last: new THREE.MeshBasicMaterial({ color: 0xfff2c8, transparent: true, opacity: 0.6, depthWrite: false }),
       label: new Map(),
@@ -165,6 +175,8 @@ export class Board3D {
     this.active = new Set();
     this.lit = new Float32Array(N);     // victory glow per cell
     this.locked = new Set();            // cells of the winning path, settled into place
+    this.cellTok = new Array(N).fill(null);   // owner of each cell's running build or removal
+    this.slotLink = new Map();          // instance slot → the link drawing it (a dying link may share it)
     this.dim = 1;
 
     // Columns: one per cell, then a skirt of lower columns stepping down to the water.
@@ -251,31 +263,31 @@ export class Board3D {
       m.rotation.y = -Math.atan2(0.5, SQ3 / 2) + (side === 'far' ? Math.PI : 0);
       this.edgeMeshes[side] = [m];
     }
-    // Mason's ends: a crenellated stone parapet along each face, the columns dropping to the river beneath.
+    // Mason's ends: a crenellated parapet crowning a stone wall that rises sheer from the river. A paved
+    // ledge, a step below the cells, runs from the wall in to the edge cells and fills the notches between
+    // them, so the wall is built onto the board rather than standing off it.
     for (const side of ['up', 'down']) {
       const r = side === 'up' ? 0 : n - 1;
-      const a = L.pos(r, -0.5), b = L.pos(r, n - 0.5);
-      const [ox, oz] = outward[side], off = R + 0.1;
-      const mx = (a.x + b.x) / 2 + ox * off, mz = (a.z + b.z) / 2 + oz * off;
+      const mid = L.pos(r, (n - 1) / 2);
+      const sgn = side === 'down' ? 1 : -1;            // local +z is the 'down' side's outward
       const len = n + 0.3;
-      const g = new THREE.BoxGeometry(len, 0.36, 0.3);
-      // uv in world units so the masonry repeats evenly
-      const uv = g.attributes.uv;
-      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (i < 8 || (i >= 16 && i < 24) ? 0.3 : len), uv.getY(i) * 0.36);
-      g.translate(0, 0.08, 0);
-      const m = add(g, this.mat.masonry);
-      m.position.set(mx, 0, mz);
-      m.rotation.y = -Math.atan2(-0.5, SQ3 / 2);
-      const caps = [part(box(len + 0.08, 0.06, 0.36), { color: 0x9fb0c8, at: [0, 0.29, 0] })];
+      const inner = R * 0.48, wallIn = R, outer = R + PARAPET.depth;   // distances out from the edge cells' centres
+      // the wall and its ledge, down below the water (uv in world units: the courses run on unbroken)
+      const ledge = worldBox(len, PARAPET.ledge + 7, outer - inner, [0, (PARAPET.ledge - 7) / 2, sgn * (inner + outer) / 2]);
+      const wall = worldBox(len, PARAPET.top - PARAPET.ledge, outer - wallIn, [0, (PARAPET.top + PARAPET.ledge) / 2, sgn * (wallIn + outer) / 2]);
+      const rotY = -Math.atan2(-0.5, SQ3 / 2);
+      const meshes = [ledge, wall].map(g => { const m = add(g, this.mat.masonry); m.position.set(mid.x, 0, mid.z); m.rotation.y = rotY; return m; });
+      const cz = sgn * (wallIn + outer) / 2;
+      const caps = [part(box(len + 0.08, 0.06, PARAPET.depth + 0.06), { color: 0x9fb0c8, at: [0, PARAPET.top + 0.03, cz] })];
       const merlons = Math.round(len / 0.75);
-      for (let k = 0; k < merlons; k++) caps.push(part(box(0.26, 0.11, 0.3), { color: k % 2 ? 0x8a9bb5 : 0x95a6bf, at: [lerp(-len / 2 + 0.25, len / 2 - 0.25, k / (merlons - 1)), 0.375, 0] }));
+      for (let k = 0; k < merlons; k++) caps.push(part(box(0.26, 0.11, PARAPET.depth), { color: k % 2 ? 0x8a9bb5 : 0x95a6bf, at: [lerp(-len / 2 + 0.25, len / 2 - 0.25, k / (merlons - 1)), PARAPET.top + 0.115, cz] }));
       const cap = add(merge(caps), this.mat.piece);
-      cap.position.copy(m.position); cap.rotation.y = m.rotation.y;
-      this.edgeMeshes[side] = [m, cap];
+      cap.position.set(mid.x, 0, mid.z); cap.rotation.y = rotY;
+      this.edgeMeshes[side] = [...meshes, cap];
     }
     this.edgeLine = side => {
       const fixed = side === 'near' ? ['c', 0] : side === 'far' ? ['c', n - 1] : side === 'up' ? ['r', 0] : ['r', n - 1];
-      const [ox, oz] = outward[side], off = R + (side === 'near' || side === 'far' ? 0.17 : 0.1);
+      const [ox, oz] = outward[side], off = R + (side === 'near' || side === 'far' ? 0.17 : PARAPET.depth / 2);
       return t => { const v = -0.5 + t * n; const p = fixed[0] === 'c' ? L.pos(v, fixed[1]) : L.pos(fixed[1], v); return [p.x + ox * off, p.z + oz * off]; };
     };
   }
@@ -319,8 +331,8 @@ export class Board3D {
     for (const f of [0.18, 0.5, 0.82]) {
       const pf = L.pos((n - 1) * f, n - 1), [fx, fz] = this.outward.far;
       banner(pf.x + fx * (R + 0.48), pf.z + fz * (R + 0.48), 'red', Math.PI * 0.85, 'far');
-      const pu = L.pos(0, (n - 1) * f), [ux, uz] = this.outward.up;
-      banner(pu.x + ux * (R + 0.44), pu.z + uz * (R + 0.44), 'blue', Math.PI * 0.15, 'up');
+      const pu = L.pos(0, (n - 1) * f), [ux, uz] = this.outward.up;     // planted in the parapet
+      banner(pu.x + ux * (R + PARAPET.depth / 2), pu.z + uz * (R + PARAPET.depth / 2), 'blue', Math.PI * 0.15, 'up');
     }
 
     // Hover ring, hint ring, last-move ring: flat hexagonal outlines.
@@ -340,9 +352,11 @@ export class Board3D {
     };
     for (const g of Object.values(this.ghost)) {
       g.visible = false; g.layers.set(1); g.renderOrder = 5; this.root.add(g);
-      // depth first, so only the ghost's front surface is blended (no inner faces showing through)
+      // Depth first, so only the ghost's front surface is blended (no inner faces showing through).
+      // That shape sits on layer 0 like a real piece, so the outline pass sees its surfaces as well as its
+      // depth and traces it as it would a built piece: a clean silhouette, nothing in it to shimmer.
       const d = new THREE.Mesh(g.geometry, this.mat.ghostDepth);
-      d.layers.set(1); d.renderOrder = 5;
+      d.renderOrder = 5;
       g.add(d);
     }
   }
@@ -439,9 +453,16 @@ export class Board3D {
       m.instanceMatrix.needsUpdate = true;
     }
     this.links.clear();
+    this.slotLink.clear();
     this.railDirty.clear();
     this.refreshLinks(true);
     this.setHover(-1, WOOD, false);
+  }
+
+  // A cell's content is changing: stop whatever was animating it, and hand back an owner for what comes next.
+  renew(i) {
+    this.tweens.cancel(this.cellTok[i]);
+    return (this.cellTok[i] = {});
   }
 
   clearPiece(i) {
@@ -491,11 +512,12 @@ export class Board3D {
 
   // Animated placement. Returns the time (s) until it has settled.
   place(i, player, { fast = false } = {}) {
+    const tok = this.renew(i);
     this.clearPiece(i);
     this.cells[i] = player;
     if (this.hover === i) this.setHover(i, player, false);
     const parts = this.makePiece(i, player, 0);
-    const T = this.tweens;
+    const T = { add: (delay, dur, fn, done) => this.tweens.add(delay, dur, fn, done, tok) };
     const speed = fast ? 0.55 : 1;
     const [x, , z] = this.cellPos(i);
     if (player === WOOD) {
@@ -513,7 +535,7 @@ export class Board3D {
           if (k === 0 || k === 4) this.dust(x, z, 5, 0x9a7a5a);
         });
       });
-      this.tweens.add(0.55 * speed, 0, () => this.refreshLinks(false, i));
+      T.add(0.55 * speed, 0, () => this.refreshLinks(false, i));
       this.sparkle(x, z, WOOD, 0.5 * speed);
       return 0.8 * speed;
     } else {
@@ -535,33 +557,41 @@ export class Board3D {
   }
 
   // Animated removal (undo).
+  // Parts still on their way in (a piece taken back while it is being built) lift off from where they are.
   remove(i, { fast = false, silent = false } = {}) {
+    const tok = this.renew(i);
     const st = this.pieceState[i];
     this.cells[i] = EMPTY;
     this.refreshLinks(false);
     if (!st) return 0;
     const speed = fast ? 0.6 : 1;
     st.parts.forEach((p, k) => {
-      this.tweens.add(k * 0.025 * speed, 0.22 * speed, t => { p.drop = easeIn(t) * 0.6; this.writePart(p, 1 - easeIn(t)); });
+      const s0 = p.s ?? 1, d0 = p.drop || 0;
+      p.squash = 0;
+      this.tweens.add(k * 0.025 * speed, 0.22 * speed, t => { p.drop = d0 + easeIn(t) * 0.6; this.writePart(p, s0 * (1 - easeIn(t))); }, null, tok);
     });
-    this.tweens.add(0.36 * speed, 0, () => { if (this.cells[i] === EMPTY && this.pieceState[i] === st) this.clearPiece(i); });
+    this.tweens.add(0.36 * speed, 0, () => { if (this.cells[i] === EMPTY && this.pieceState[i] === st) this.clearPiece(i); }, null, tok);
     if (!silent) this.sound('lift');
     return 0.4 * speed;
   }
 
   // The Mason claims the opening: the deck comes apart and a tower rises at the mirrored cell.
   swap(from, to) {
+    const tok = this.renew(from);
     const st = this.pieceState[from];
     this.cells[from] = EMPTY;
     this.refreshLinks(false);
     if (st) {
       const [x, , z] = this.cellPos(from);
-      st.parts.forEach((p, k) => this.tweens.add(k * 0.03, 0.35, t => { p.drop = easeOut(t) * 0.9; this.writePart(p, 1 - t); }));
-      this.tweens.add(0.45, 0, () => { if (this.pieceState[from] === st) this.clearPiece(from); });
+      st.parts.forEach((p, k) => {
+        const s0 = p.s ?? 1, d0 = p.drop || 0;
+        this.tweens.add(k * 0.03, 0.35, t => { p.drop = d0 + easeOut(t) * 0.9; this.writePart(p, s0 * (1 - t)); }, null, tok);
+      });
+      this.tweens.add(0.45, 0, () => { if (this.pieceState[from] === st) this.clearPiece(from); }, null, tok);
       this.fx.burst(16, x, 0.3, z, () => ({ dx: (Math.random() - 0.5) * 0.4, dz: (Math.random() - 0.5) * 0.4, vx: (Math.random() - 0.5) * 0.8, vy: 1 + Math.random(), vz: (Math.random() - 0.5) * 0.8, color: Math.random() < 0.5 ? 0xc46636 : 0xffd9a0, size: 2, life: 0.8, gravity: 2.5 }));
     }
     this.sound('swap');
-    this.tweens.add(0.4, 0, () => this.place(to, STONE));
+    this.tweens.add(0.4, 0, () => this.place(to, STONE), null, this.renew(to));
     return 1.2;
   }
 
@@ -594,13 +624,18 @@ export class Board3D {
       if (want.has(key)) continue;
       this.links.delete(key);
       this.railDirty.delete(l);
-      if (instant) this.writeLink(l, 0);
-      else this.tweens.add(0, 0.18, t => this.writeLink(l, 1 - t));
+      this.tweens.cancel(l);                       // it may still be growing
+      const s0 = Math.max(0, l.s ?? 1);
+      if (instant || s0 <= 0) this.writeLink(l, 0);
+      else this.tweens.add(0, 0.18, t => this.writeLink(l, s0 * (1 - t)), null, l);
     }
     // add new
     for (const [key, l] of want) {
       if (this.links.has(key)) continue;
       this.links.set(key, l);
+      const slotKey = `${l.mesh.id}:${l.slot}`, dying = this.slotLink.get(slotKey);
+      if (dying) this.tweens.cancel(dying);        // still shrinking out of this slot: it stops here
+      this.slotLink.set(slotKey, l);
       const [ax, , az] = this.cellPos(l.a);
       if (l.edge) { const [ox, oz] = this.outward[l.edge]; l.dir = [ox, oz]; }
       else { const d = L.dir(l.a, l.b); l.dir = [d.x, d.z]; }
@@ -612,7 +647,7 @@ export class Board3D {
       else {
         this.writeLink(l, 0);
         this.tweens.add(0.02, l.p === WOOD ? 0.22 : 0.26, t => this.writeLink(l, l.p === WOOD ? backOut(t) : easeOut(t)),
-          () => { const [mx, mz] = [l.origin[0] + l.dir[0] * 0.5 * l.len, l.origin[1] + l.dir[1] * 0.5 * l.len]; this.dust(mx, mz, l.p === WOOD ? 3 : 7, l.p === WOOD ? 0x9a7a5a : 0x9a958c); });
+          () => { const [mx, mz] = [l.origin[0] + l.dir[0] * 0.5 * l.len, l.origin[1] + l.dir[1] * 0.5 * l.len]; this.dust(mx, mz, l.p === WOOD ? 3 : 7, l.p === WOOD ? 0x9a7a5a : 0x9a958c); }, l);
         this.sound(l.p === WOOD ? 'creak' : 'grind', { delay: 0.02 });
       }
     }
@@ -839,10 +874,9 @@ export class Board3D {
     if (this.hoverRing.visible && this.hover >= 0) {
       const [x, y, z] = this.cellPos(this.hover);
       this.hoverRing.position.set(x, y + 0.012, z);
-      const pulse = 0.75 + 0.25 * Math.sin(time * 6);
-      this.hoverRing.material.opacity = pulse;
-      const g = this.ghost[this.hoverPlayer];
-      g.position.set(x, y + 0.02 + Math.sin(time * 4) * 0.015, z);
+      // a slow breath in the ring; the ghost itself holds still (a bob of less than a pixel only shimmers)
+      this.hoverRing.material.opacity = 0.84 + 0.14 * Math.sin(time * 3.2);
+      this.ghost[this.hoverPlayer].position.set(x, y + 0.02, z);
     }
     if (this.hintRing.visible && this.hint >= 0) {
       const [x, y, z] = this.cellPos(this.hint);
@@ -869,6 +903,23 @@ export class Board3D {
 
 const _o = new THREE.Object3D(), _col = new THREE.Color(), _col2 = new THREE.Color(), _zeroM = new THREE.Matrix4().makeScale(0, 0, 0);
 const LOCK = -0.035;                    // how far a piece of the winning path settles when it locks in
+// The Mason's end walls: the ledge's height, the parapet's top (below its coping) and its thickness.
+const PARAPET = { ledge: -0.05, top: 0.26, depth: 0.28 };
+
+// A box, optionally moved, whose texture coordinates are in world units on every face, so a repeating
+// texture keeps one scale all round and lines up across boxes that share a frame.
+function worldBox(w, h, d, [cx, cy, cz] = [0, 0, 0]) {
+  const g = new THREE.BoxGeometry(w, h, d);
+  g.translate(cx, cy, cz);
+  const p = g.attributes.position, nrm = g.attributes.normal, uv = g.attributes.uv;
+  for (let i = 0; i < uv.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    if (Math.abs(nrm.getX(i)) > 0.5) uv.setXY(i, z, y);
+    else if (Math.abs(nrm.getY(i)) > 0.5) uv.setXY(i, x, z);
+    else uv.setXY(i, x, y);
+  }
+  return g;
+}
 
 function hexRing(R1, R2) {
   const pos = [];
@@ -885,11 +936,15 @@ function hexRing(R1, R2) {
   return g;
 }
 
-// A see-through preview: flat colour, blended over the board.
-function ghostMaterial(color) {
+// A see-through preview: flat colour, blended over the board. With `depthOnly`, the depth-only twin drawn
+// first: the same vertex code, so both land on exactly the same depths, nudged back a hair so the colour
+// pass always wins on the front surface (otherwise the two fight and the preview speckles).
+function ghostMaterial(color, depthOnly = false) {
   return new THREE.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
+    transparent: !depthOnly,
+    depthWrite: depthOnly,
+    colorWrite: !depthOnly,
+    polygonOffset: depthOnly, polygonOffsetFactor: 1, polygonOffsetUnits: 2,
     uniforms: { color: { value: new THREE.Color(color) } },
     vertexShader: /* glsl */`
       attribute vec3 color;
