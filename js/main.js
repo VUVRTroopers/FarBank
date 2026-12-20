@@ -10,6 +10,8 @@ import { timeAt } from './world.js';
 import { analyse, progressOf, LAMPS } from './analysis.js';
 import { STAND } from './board.js';
 import { HEX_R, clamp } from './geo.js';
+import { Online } from './online.js';
+import { encodeMoves } from './netplay.js';
 
 const $ = id => document.getElementById(id);
 const STORE_KEY = 'farbank.v1';
@@ -29,6 +31,7 @@ const SAMPLE = 'f6 e7 g5 f7 h4 c8 g4 d7 e5 d6 c5 c6 i3 g8';
 
 const sound = new Sound();
 const brain = new Brain();
+const online = new Online();
 let stage = null;
 
 const app = {
@@ -56,6 +59,10 @@ const app = {
   swapNudged: false,
   tapTold: false,
   signBottom: 0,         // where the turn sign rested when the board was last framed
+  instantEnd: false,
+  starting: false,       // a new game is being set up on the board
+  startTok: 0,     // a finished game picked up after a reload: no second celebration
+  net: { clockAt: 0, clockSaved: 0, awaySince: 0, claimTold: false, asked: null },
 };
 
 // ---- small helpers ---------------------------------------------------------------------------
@@ -66,6 +73,10 @@ const fmtClock = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${
 const fmtDuration = ms => { const s = Math.round(ms / 1000); return s < 60 ? `${s}s` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const reducedMotion = () => app.settings.motion === 'reduced' || (app.settings.motion === 'system' && matchMedia('(prefers-reduced-motion: reduce)').matches);
 const vsCpu = () => app.used ? app.used.mode === 'cpu' : app.setup.mode === 'cpu';
+const onlineGame = () => !!app.used && app.used.mode === 'online';
+// The other player online: their name as the platform gives it, or else their side.
+const oppName = () => online.oppName || NAME[online.oppSeat];
+const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const watching = () => (app.used ? app.used.mode : app.setup.mode) === 'watch';
 const levelOf = p => { const u = app.used || app.setup; const l = watching() && p === WOOD ? u.levelw : u.level; return LEVEL_NAME[l] ? l : 'journeyman'; };
 const humanSide = () => (app.seats[WOOD] === 'human' && app.seats[STONE] !== 'human' ? WOOD : app.seats[STONE] === 'human' && app.seats[WOOD] !== 'human' ? STONE : 0);
@@ -93,7 +104,7 @@ function snapshot() {
     v: 1,
     settings: { ...app.settings },
     setup: { ...app.setup },
-    current: g && app.phase === 'play' && app.used ? { game: g.toJSON(), seats: { ...app.seats }, used: { ...app.used }, clock: app.clock ? { ...app.clock } : null, elapsed: Date.now() - app.started } : null,
+    current: g && app.phase === 'play' && app.used && !onlineGame() ? { game: g.toJSON(), seats: { ...app.seats }, used: { ...app.used }, clock: app.clock ? { ...app.clock } : null, elapsed: Date.now() - app.started } : null,
   };
 }
 function save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(snapshot())); } catch { /* private mode or full: play on */ } }
@@ -194,7 +205,7 @@ function readSetupForm() {
   const f = $('setup-form');
   const val = name => f.querySelector(`input[name=${name}]:checked`)?.value;
   return {
-    mode: ['local', 'watch'].includes(val('mode')) ? val('mode') : 'cpu',
+    mode: ['local', 'watch', 'online'].includes(val('mode')) ? val('mode') : 'cpu',
     side: ['wood', 'stone', 'random'].includes(val('side')) ? val('side') : 'wood',
     level: LEVEL_NAME[val('level')] ? val('level') : 'journeyman',
     levelw: LEVEL_NAME[val('levelw')] ? val('levelw') : 'master',
@@ -206,24 +217,57 @@ function readSetupForm() {
 
 // Two computers: the side picker gives way to the Woodsman's skill, the computer's skill becomes the
 // Mason's, and the clock rests (each computer keeps to its own thinking time).
+// Online: the open games appear above the settings, which become the ones to host with.
 function setupFormState() {
-  const mode = readSetupForm().mode, local = mode === 'local', watch = mode === 'watch';
+  const mode = readSetupForm().mode, local = mode === 'local', watch = mode === 'watch', net = mode === 'online';
   $('f-side').hidden = watch;
   $('f-level-wood').hidden = !watch;
   $('f-side').disabled = local;
   $('f-level').disabled = local;
+  $('f-level').hidden = net;
   $('f-level-legend').textContent = watch ? 'Mason' : 'Computer\'s skill';
   $('f-clock').disabled = watch;
-  $('menu-start').textContent = watch ? 'Start watching' : 'New game';
+  $('f-online').hidden = $('host-head').hidden = !net;
+  $('menu-start').textContent = watch ? 'Start watching' : net ? 'Host a game' : 'New game';
+  $('menu-start').disabled = net && !online.usable;
+  if (net) { online.connect(); renderLobby(); }
+}
+
+// The open games, as rows to join. Rebuilt only when what it shows changes, so a click is never lost
+// to a redraw.
+let lobbyShown = [], lobbyHtml = '';
+function renderLobby() {
+  if ($('f-online').hidden) return;
+  const st = online.status;
+  $('lobby-here').textContent = st === 'ready' && online.here ? `${online.here} ${online.here === 1 ? 'other' : 'others'} here now` : '';
+  $('menu-start').disabled = !online.usable;
+  let html;
+  if (st !== 'ready') {
+    lobbyShown = [];
+    html = `<li class="lobby-empty">${st === 'unavailable' ? 'Online play works when FarBank is opened on Claude while you are signed in.' : 'Connecting…'}</li>`;
+  } else {
+    lobbyShown = online.lobby;
+    html = !lobbyShown.length
+      ? '<li class="lobby-empty">No open games right now. Host one, and anyone who opens FarBank will see it here.</li>'
+      : lobbyShown.map((e, k) => {
+        const s = e.settings, yours = other(s.hs), name = online.nameOf(e.by);
+        const title = e.mine ? 'Your game, in another tab' : name ? `${name}'s game` : `Game ${e.code}`;
+        const meta = `${s.n}×${s.n} · ${s.clock ? `${s.clock} min` : 'no clock'} · ${s.swap ? 'swap rule' : 'no swap'} · you play the ${NAME[yours]}`;
+        return `<li><span class="lobby-mark" aria-hidden="true">${mark(KIND[yours])}</span><div class="lobby-game"><b>${esc(title)}</b><span>${esc(meta)}</span></div>` +
+          `<button type="button" class="wbtn primary" data-join="${k}" aria-label="Join ${esc(title)}">Join</button></li>`;
+      }).join('');
+  }
+  if (html !== lobbyHtml) { lobbyHtml = html; $('lobby-list').innerHTML = html; }
+  $('lobby-note').textContent = st === 'ready' ? 'To invite someone new, share this page with them from the Share button at the top. They need to be signed in to Claude.' : '';
 }
 
 function openMenu() {
   if (!stage) return;
   syncSetupForm();
-  const inGame = app.phase === 'play' && app.game;
+  const inGame = (app.phase === 'play' && app.game) || app.phase === 'over' || !!online.m;
   const cont = $('menu-continue');
-  cont.hidden = !(inGame || app.saved || app.phase === 'over');
-  cont.textContent = inGame || app.phase === 'over' ? 'Back to the game' : 'Continue game';
+  cont.hidden = !(inGame || app.saved || online.offered);
+  cont.textContent = inGame ? 'Back to the game' : app.saved ? 'Continue game' : 'Continue online game';
   clearPending();
   if (!$('menu').open) $('menu').showModal();
 }
@@ -235,19 +279,34 @@ function bindMenu() {
     e.preventDefault();
     sound.unlock();
     app.setup = readSetupForm();
-    const start = () => { menu.close(); newGame(app.setup); };
-    if (app.phase === 'play' && app.game && app.game.moves.length > 0 && !watching()) {   // a watched game is no one's to lose
+    const net = app.setup.mode === 'online';
+    if (net && !online.usable) return;
+    const start = () => { menu.close(); if (net) hostOnline(app.setup); else newGame(app.setup); };
+    if (onlineGame() && app.phase === 'play' && online.phase === 'playing' && app.game && !app.game.over) {
+      ask({ title: 'Leave the online game?', text: `Leaving counts as resigning: ${oppName()} wins.`, ok: 'Leave' }, () => { leaveOnline(true); start(); });
+    } else if (app.phase === 'play' && app.game && app.game.moves.length > 0 && !watching() && !onlineGame()) {   // a watched game is no one's to lose
       ask({ title: 'Start a new game?', text: 'The game in progress will be abandoned.', ok: 'New game', danger: false }, start);
-    } else start();
+    } else { leaveOnline(false); start(); }
+  });
+  $('lobby-list').addEventListener('click', e => {
+    const b = e.target.closest('button[data-join]');
+    const entry = b && lobbyShown[Number(b.dataset.join)];
+    if (!entry || !online.usable) return;
+    sound.unlock(); sound.play('click');
+    const go = () => { leaveOnline(true); menu.close(); online.join(entry); showWaiting(); };
+    if (onlineGame() && app.phase === 'play' && online.phase === 'playing' && app.game && !app.game.over) {
+      ask({ title: 'Leave the online game?', text: `Leaving counts as resigning: ${oppName()} wins.`, ok: 'Leave' }, go);
+    } else go();
   });
   $('menu-continue').addEventListener('click', () => {
     sound.unlock();
     menu.close();
-    if (app.phase === 'play' || app.phase === 'over') return;
+    if (app.phase === 'play' || app.phase === 'over' || online.m) return;
     if (app.saved && resume(app.saved)) return;
+    if (online.offered && online.adopt(online.offered)) { online.offered = null; resumeOnline(); return; }
     openMenu();
   });
-  menu.addEventListener('cancel', e => { if (!(app.phase === 'play' || app.phase === 'over')) e.preventDefault(); });
+  menu.addEventListener('cancel', e => { if (!(app.phase === 'play' || app.phase === 'over' || online.m)) e.preventDefault(); });
   menu.addEventListener('close', () => { refreshHover(); updateTools(); });
   $('menu-rules').addEventListener('click', () => $('rules').showModal());
   $('menu-settings').addEventListener('click', () => { syncSettingsForm(); $('settings').showModal(); });
@@ -256,15 +315,16 @@ function bindMenu() {
 }
 
 // A yes/no question in a built-in dialog (the page cannot use confirm()).
-function ask({ title, text, ok, danger = true }, onOk) {
+function ask({ title, text, ok, no = 'Keep playing', danger = true }, onOk, onNo) {
   const d = $('confirm');
   $('confirm-title').textContent = title;
   $('confirm-text').textContent = text;
   const btn = $('confirm-ok');
   btn.textContent = ok;
   btn.className = 'wbtn ' + (danger ? 'danger' : 'primary');
+  $('confirm-no').textContent = no;
   d.returnValue = '';
-  const done = () => { d.removeEventListener('close', done); if (d.returnValue === 'ok') onOk(); };
+  const done = () => { d.removeEventListener('close', done); if (d.returnValue === 'ok') onOk(); else if (onNo) onNo(); };
   d.addEventListener('close', done);
   d.showModal();
 }
@@ -293,7 +353,17 @@ function fadeTo(v, dur) {
   });
 }
 
-async function newGame(setup) {
+async function newGame(setup, opts = {}) {
+  const startTok = ++app.startTok;
+  app.starting = true;
+  try { await setUpGame(setup, opts); } finally { if (app.startTok === startTok) app.starting = false; }
+  if (setup.mode === 'online' && app.startTok === startTok && onlineGame()) {
+    syncFromOnline();
+    if (online.opp && online.opp.m) takeClock(online.opp.m.tm);
+  }
+}
+
+async function setUpGame(setup, opts) {
   app.token++;
   brain.cancel();
   if (app.cancelCelebration) app.cancelCelebration();
@@ -305,18 +375,20 @@ async function newGame(setup) {
   exitReview(false);
   hideResult();
   if (!$('ledger').hidden) toggleLedger(false);
-  const { side, seats } = seatsFor(setup);
+  const net = setup.mode === 'online';
+  if (!net) leaveOnline(true);   // any other kind of game ends an online match
+  const { side, seats } = net ? { side: online.seat, seats: { [online.seat]: 'human', [other(online.seat)]: 'remote' } } : seatsFor(setup);
   app.seats = seats;
   app.used = { ...setup, human: side };
   app.saved = null;
   const old = app.game;
   showHud();
   await fadeRebuild(setup.n);
-  const g = app.game = new HexGame({ n: setup.n, swap: setup.swap });
+  const g = app.game = opts.game || new HexGame({ n: setup.n, swap: setup.swap });
   const board = stage.board;
   board.clearVictory();
   // clear the old pieces off the board with a quick flourish
-  if (old && old.n === g.n) {
+  if (old && old.n === g.n && !opts.resumed) {
     let k = 0;
     for (let i = 0; i < old.cells.length; i++) if (board.cells[i] !== EMPTY) { const cell = i; setTimeout(() => board.cells[cell] !== EMPTY && app.game === g && board.remove(cell, { fast: true, silent: true }), k++ * 14); }
     if (k) sound.play('swap');
@@ -324,19 +396,22 @@ async function newGame(setup) {
     if (app.game !== g) return;
   }
   board.sync(g.cells);
-  board.setLastMove(-1); board.setHint(-1);
+  board.setLastMove(g.lastCell); board.setHint(-1);
   stage.cast.wood.goHome(); stage.cast.stone.goHome();
-  app.clock = setup.clock > 0 && setup.mode !== 'watch' ? { [WOOD]: setup.clock * 60000, [STONE]: setup.clock * 60000 } : null;
+  app.clock = opts.clock !== undefined ? opts.clock : setup.clock > 0 && setup.mode !== 'watch' ? { [WOOD]: setup.clock * 60000, [STONE]: setup.clock * 60000 } : null;
+  app.net.clockAt = Date.now(); app.net.clockSaved = 0; app.net.claimTold = false;   // the mover reports its clock at once
   app.phase = 'play';
   app.started = Date.now();
   app.swapNudged = false;
   app.cursor = -1;
   updateLight();
   updateCards(); updateLedger(); renderClocks(true);
-  sound.play('start');
-  const you = vsCpu() ? ` You are the ${NAME[side]}.` : watching() ? ` The ${LEVEL_NAME[levelOf(WOOD)]} Woodsman plays the ${LEVEL_NAME[levelOf(STONE)]} Mason.` : '';
-  announce(`New game on ${g.n} by ${g.n}.${you}`);
+  if (!opts.resumed) sound.play('start');
+  const you = vsCpu() || net ? ` You are the ${NAME[side]}.` : watching() ? ` The ${LEVEL_NAME[levelOf(WOOD)]} Woodsman plays the ${LEVEL_NAME[levelOf(STONE)]} Mason.` : '';
+  announce(`${opts.resumed ? 'Game resumed' : net ? 'New game online' : 'New game'} on ${g.n} by ${g.n}.${you}`);
+  if (net && g.over) app.instantEnd = true;
   save();
+  app.starting = false;
   nextTurn();
 }
 
@@ -372,6 +447,7 @@ function resume(saved) {
 
 function humanCanAct() {
   const g = app.game;
+  if (onlineGame() && (online.phase !== 'playing' || online.asking)) return false;
   return !!g && app.phase === 'play' && !g.over && app.review < 0 && app.seats[g.toMove] === 'human' && !app.thinking && !anyDialogOpen();
 }
 
@@ -380,6 +456,13 @@ function turnSign() {
   if (!g || app.phase !== 'play') return;
   const p = g.toMove;
   if (watching() && app.watchPaused) setSign('Paused', null, { swing: false });
+  else if (onlineGame()) {
+    if (online.status !== 'ready') setSign(online.status === 'unavailable' ? 'Can\'t reach the online game' : 'Connecting…', null, { swing: false });
+    else if (!online.connected) setSign(online.wasConnected ? 'Reconnecting…' : 'Connecting…', null, { swing: false });
+    else if (online.asking) setSign(`Asking ${oppName()} to take back…`, KIND[online.seat], { swing: false });
+    else if (app.seats[p] === 'remote') setSign(online.away ? `Waiting for ${oppName()} to come back…` : `${oppName()}'s turn`, KIND[p]);
+    else setSign(g.canSwap() ? 'Your turn: build or swap' : 'Your turn', KIND[p]);
+  }
   else if (app.seats[p] === 'cpu') setSign(`${NAME[p]} is thinking…`, KIND[p]);
   else if (vsCpu()) setSign(g.canSwap() ? 'Your turn: build or swap' : 'Your turn', KIND[p]);
   else setSign(`${NAME[p]} to build`, KIND[p]);
@@ -394,12 +477,13 @@ function nextTurn() {
   updateCards(); updateTools();
   castWatch();
   if (app.seats[p] === 'cpu') { think(); return; }
-  if (vsCpu() && g.moves.length) sound.play('turn', { delay: 0.35 });
+  if (app.seats[p] === 'remote') { refreshHover(); return; }
+  if ((vsCpu() || onlineGame()) && g.moves.length) sound.play('turn', { delay: 0.35 });
   if (g.canSwap() && !app.swapNudged) {
     app.swapNudged = true;
     const btn = $('act-swap');
     btn.classList.remove('pulse'); void btn.offsetWidth; btn.classList.add('pulse');
-    toast(vsCpu() ? 'You may claim the Woodsman\'s opening with Swap, or build anywhere.' : 'Mason: build, or claim the opening with Swap.', 4200);
+    toast(vsCpu() || onlineGame() ? 'You may claim the Woodsman\'s opening with Swap, or build anywhere.' : 'Mason: build, or claim the opening with Swap.', 4200);
   }
   if (app.cursor >= 0 && document.activeElement === $('view')) showCursor();
   else refreshHover();
@@ -446,7 +530,8 @@ function playMove(cell) {
   board.place(cell, p, { fast: reducedMotion() });
   board.setLastMove(cell);
   if (app.cursor === cell) board.setHover(-1, p, false);
-  if (app.seats[p] === 'cpu') stage.ensureVisible(...board.cellPos(cell), 70);   // zoomed in elsewhere: look over
+  if (app.seats[p] !== 'human') stage.ensureVisible(...board.cellPos(cell), 70);   // zoomed in elsewhere: look over
+  if (onlineGame() && app.seats[p] === 'human') online.moved(g, app.clock);
   maybeTellZoom();
   announce(`${NAME[p]} builds on ${cellName(g.n, cell)}.`);
   afterMove();
@@ -462,7 +547,8 @@ function doSwap() {
   stage.board.swap(m.from, m.to);
   stage.board.setLastMove(m.to);
   const msg = `The Mason claims the opening: the deck on ${cellName(g.n, m.from)} becomes a tower on ${cellName(g.n, m.to)}.`;
-  toast(watching() ? 'The Mason claims the opening.' : app.seats[STONE] === 'cpu' ? 'The Mason claims your opening! Build again.' : 'You claim the opening.', 3400);
+  if (onlineGame() && app.seats[STONE] === 'human') online.moved(g, app.clock);
+  toast(watching() ? 'The Mason claims the opening.' : app.seats[STONE] === 'cpu' ? 'The Mason claims your opening! Build again.' : app.seats[STONE] === 'remote' ? `${oppName()} claims your opening! Build again.` : 'You claim the opening.', 3400);
   announce(msg);
   afterMove();
 }
@@ -659,6 +745,7 @@ function bindBoardInput() {
     const cell = stage.cellAt(e.clientX, e.clientY);
     if (!humanCanAct()) {
       if (app.game && app.phase === 'play' && app.thinking && cell >= 0) toast(`The ${NAME[app.game.toMove]} is thinking…`, 1600);
+      else if (onlineGame() && app.game && app.phase === 'play' && app.seats[app.game.toMove] === 'remote' && cell >= 0) toast(`${oppName()}'s turn.`, 1600);
       return;
     }
     if (e.pointerType === 'mouse') app.cursor = -1;
@@ -747,6 +834,7 @@ function bindKeys() {
 function canUndo() {
   const g = app.game;
   if (!g || !g.moves.length || app.review >= 0 || app.celebrating || watching()) return false;
+  if (onlineGame()) return app.phase === 'play' && !g.over && online.phase === 'playing' && g.moves.some(m => m.player === online.seat);
   if (app.phase !== 'play' && app.phase !== 'over') return false;
   if (!vsCpu()) return true;
   return g.moves.some(m => app.seats[m.player] === 'human');
@@ -754,6 +842,7 @@ function canUndo() {
 
 function undo() {
   if (!canUndo()) return;
+  if (onlineGame()) { askTakeback(); return; }
   const g = app.game;
   const before = Int8Array.from(g.cells);
   const wasOver = app.phase === 'over';
@@ -793,7 +882,7 @@ function undo() {
 }
 
 async function hint() {
-  if (!humanCanAct() || app.hinting) return;
+  if (!humanCanAct() || app.hinting || onlineGame()) return;
   const g = app.game, ply = g.moves.length;
   app.hinting = true;
   updateTools();
@@ -825,12 +914,14 @@ async function hint() {
 function askResign() {
   const g = app.game;
   if (!g || app.phase !== 'play' || app.celebrating) return;
-  const loser = vsCpu() ? humanSide() : g.toMove;
+  const net = onlineGame();
+  const loser = vsCpu() || net ? humanSide() : g.toMove;
   if (!loser) return;
   const winner = other(loser);
-  ask({ title: 'Resign?', text: vsCpu() ? `The ${NAME[winner]} will be declared the winner.` : `The ${NAME[loser]} resigns, and the ${NAME[winner]} wins.`, ok: 'Resign' }, () => {
+  ask({ title: 'Resign?', text: net ? `${oppName()} will be declared the winner.` : vsCpu() ? `The ${NAME[winner]} will be declared the winner.` : `The ${NAME[loser]} resigns, and the ${NAME[winner]} wins.`, ok: 'Resign' }, () => {
     if (app.game !== g || app.phase !== 'play') return;
     app.token++; brain.cancel(); app.thinking = false;
+    if (net) online.resign();
     g.resign(loser);
     app.phase = 'over';
     endGame();
@@ -850,13 +941,23 @@ function updateTools() {
   $('act-swap').disabled = !(human && g.canSwap());
   $('act-undo').disabled = !canUndo();
   $('act-hint').disabled = !human || app.hinting;
-  $('act-resign').disabled = !play || app.celebrating || watching() || (vsCpu() ? !humanSide() : false);
+  $('act-resign').disabled = !play || app.celebrating || watching() || (vsCpu() || onlineGame() ? !humanSide() : false) || (onlineGame() && online.phase !== 'playing');
   $('act-moves').disabled = !g;
   $('act-build').hidden = app.pending < 0;
   // two computers: Pause and Pace stand in for the player's own tools
   const watch = watching();
   for (const id of ['act-swap', 'act-undo', 'act-hint', 'act-resign']) $(id).hidden = watch;
   $('act-pause').hidden = $('act-speed').hidden = !watch;
+  // online: no hints, Undo asks the other player, and a game they walked away from can be claimed
+  const net = onlineGame();
+  $('act-hint').hidden = watch || net;
+  const undoBtn = $('act-undo'), asking = net && online.asking;
+  undoBtn.querySelector('span').textContent = asking ? 'Asking' : 'Undo';
+  undoBtn.title = net ? (asking ? 'Stop asking to take back' : 'Ask to take back your move (U)') : 'Take back (U)';
+  undoBtn.classList.toggle('primary', asking);
+  undoBtn.setAttribute('aria-pressed', String(asking));
+  if (asking) undoBtn.disabled = false;
+  $('act-claim').hidden = !canClaim();
   $('act-pause').disabled = !play || app.celebrating;
   updateWatchTools();
 }
@@ -913,12 +1014,15 @@ function bindTools() {
   click('act-hint', () => hint());
   click('act-build', () => { if (app.pending >= 0) { const c = app.pending; app.pending = -1; $('act-build').hidden = true; playMove(c); } });
   click('act-resign', () => askResign());
+  click('act-claim', () => askClaim());
+  click('res-leave', () => { sound.play('click'); leaveOnline(false); hideResult(); openMenu(); });
+  click('wait-cancel', () => { sound.play('click'); leaveOnline(false); hideWait(); openMenu(); });
   click('act-pause', () => setWatchPaused(!app.watchPaused));
   click('act-speed', () => cyclePace());
   click('act-moves', () => toggleLedger());
   click('act-coords', () => toggleCoords());
   click('ledger-close', () => toggleLedger(false));
-  click('res-again', () => { sound.play('click'); newGame(app.used || app.setup); });
+  click('res-again', () => { sound.play('click'); if (onlineGame()) askRematch(); else newGame(app.used || app.setup); });
   click('res-switch', () => {
     const u = app.used || app.setup;
     if (u.mode === 'watch') {   // the two computers trade skills
@@ -941,6 +1045,373 @@ function bindTools() {
     if (!b) return;
     if (canStudy()) showPly(Number(b.dataset.ply));
   });
+}
+
+// ---- online ----------------------------------------------------------------------------------
+// The match itself lives in online.js; here it meets the board, the HUD and the player.
+
+const CLAIM_AFTER = 60000;    // ms the other player must be gone before their game can be claimed
+
+// Leave the online match, resigning a game still being played. The other player sees this page's
+// match vanish.
+function leaveOnline(resign) {
+  if (!online.m) return;
+  const g = app.game;
+  if (resign && onlineGame() && g && app.phase === 'play' && !g.over && online.phase === 'playing') online.resign();
+  online.leave();
+  closeNetAsk();
+  hideWait();
+}
+
+function hostOnline(setup) {
+  online.host({ n: setup.n, swap: setup.swap, clock: setup.clock, side: setup.side });
+  announce('Your game is open. Waiting for an opponent.');
+  return showWaiting();
+}
+
+// Hosting or joining: the board for the match's size, empty, with a card saying what we wait for.
+async function showWaiting() {
+  const s = online.settings;
+  if (!s) return;
+  app.token++;
+  brain.cancel();
+  if (app.cancelCelebration) app.cancelCelebration();
+  app.thinking = false; app.hinting = false; app.celebrating = false; app.skipCelebration = null;
+  app.watchPaused = false;
+  clearPending();
+  exitReview(false);
+  hideResult();
+  if (!$('ledger').hidden) toggleLedger(false);
+  const seat = online.seat;
+  app.seats = { [seat]: 'human', [other(seat)]: 'remote' };
+  app.used = { ...DEFAULT_SETUP, mode: 'online', n: s.n, swap: s.swap, clock: s.clock, side: KIND[seat], human: seat };
+  app.saved = null;
+  app.game = null;
+  app.phase = 'idle';
+  app.clock = null;
+  renderClocks(true);
+  stage.resetZoom();
+  showHud();
+  updateWait();
+  updateCards(); updateTools(); updateLedger();
+  await fadeRebuild(s.n);
+  if (!['waiting', 'joining'].includes(online.phase) || app.game) return;   // they joined while the board was built
+  const board = stage.board;
+  board.clearVictory();
+  board.sync(new Int8Array(s.n * s.n));
+  board.setLastMove(-1); board.setHint(-1);
+  stage.cast.wood.goHome(); stage.cast.stone.goHome();
+  updateLight();
+  updateWait();
+}
+
+function updateWait() {
+  const ph = online.phase, show = onlineGame() && !app.game && (ph === 'waiting' || ph === 'joining');
+  const was = !$('wait').hidden;
+  $('wait').hidden = !show;
+  $('hud').classList.toggle('waiting', show);
+  if (show) {
+    const s = online.settings, seat = online.seat;
+    drawPortrait($('wait-portrait'), KIND[seat], { flush: true });
+    const rules = `${s.n}×${s.n}${s.clock ? `, ${s.clock} minutes each` : ''}${s.swap ? ', swap rule on' : ''}`;
+    if (ph === 'waiting') {
+      $('wait-title').textContent = 'Waiting for an opponent';
+      $('wait-sub').textContent = `Game ${online.m.c}: you play the ${NAME[seat]} on ${rules}. Anyone who opens FarBank sees your game under Online. To invite someone new, share this page with them.`;
+    } else {
+      $('wait-title').textContent = 'Joining…';
+      $('wait-sub').textContent = `You play the ${NAME[seat]} on ${rules}.`;
+    }
+  }
+  if (show) measureAndLayout(show === was);   // its height can change with its text
+  else if (was) measureAndLayout(true);
+}
+
+function hideWait() {
+  if ($('wait').hidden && !$('hud').classList.contains('waiting')) return;
+  $('wait').hidden = true;
+  $('hud').classList.remove('waiting');
+  measureAndLayout(true);
+}
+
+// The match's current game on the board: when the other player joins, when a rematch starts, and when
+// the page comes back after a reload.
+function startOnline(resumed = false) {
+  const s = online.settings, game = online.game;
+  if (!s || !game) return;
+  hideWait();
+  closeNetAsk();
+  app.net.oppLeft = false;
+  app.net.awaySince = online.away ? Date.now() : 0;
+  const plies = game.moves.length, tm = online.m.tm;
+  let clock = null;
+  if (s.clock > 0) {
+    clock = { [WOOD]: s.clock * 60000, [STONE]: s.clock * 60000 };
+    if (tm && tm[2] === plies) { clock[WOOD] = tm[0]; clock[STONE] = tm[1]; }
+  }
+  if ($('menu').open && !resumed) $('menu').close();
+  return newGame({ ...DEFAULT_SETUP, mode: 'online', n: s.n, swap: s.swap, clock: s.clock, side: KIND[online.seat] }, { game, clock, resumed });
+}
+
+function resumeOnline() {
+  const ph = online.phase;
+  if (ph === 'waiting' || ph === 'joining') return showWaiting();
+  if (ph === 'playing') return startOnline(true);
+}
+
+// Bring the board in line with the match as the online copy has it: the other player's new moves are
+// played out one by one; anything else (a takeback) is set straight at once.
+function syncFromOnline() {
+  if (!onlineGame() || app.starting || online.phase !== 'playing') return;
+  const g = app.game, truth = online.game;
+  if (!g || !truth || truth.n !== g.n || g.over) return;
+  const mine = encodeMoves(g.moves), theirs = encodeMoves(truth.moves);
+  if (mine === theirs) return;
+  if (theirs.startsWith(mine)) {
+    for (const t of truth.moves.slice(g.moves.length)) {
+      if (app.game !== g || g.over) break;
+      if (t.kind === 'swap') { if (!g.canSwap()) break; doSwap(); }
+      else if (!playMove(t.cell)) break;
+    }
+    if (app.game === g && encodeMoves(g.moves) === theirs) return;
+  }
+  replaceGame(truth);
+}
+
+// Put a different position on the board (a takeback the other player allowed, or our copy corrected).
+function replaceGame(truth) {
+  const g = app.game, board = stage.board;
+  if (!g) return;
+  const before = Int8Array.from(g.cells);
+  app.token++;
+  clearPending();
+  app.game = truth;
+  for (let i = 0; i < truth.size; i++) {
+    if (before[i] === truth.cells[i]) continue;
+    if (before[i] !== EMPTY) board.remove(i, { fast: true });
+    if (truth.cells[i] !== EMPTY) board.place(i, truth.cells[i], { fast: true });
+  }
+  board.setLastMove(truth.lastCell);
+  board.setHint(-1);
+  updateLight();
+  updateLedger();
+  if (truth.over) { app.phase = 'over'; updateCards(); updateTools(); endGame(); } else nextTurn();
+}
+
+// The other player's clock as they last reported it (theirs to keep; ours is ours).
+function takeClock(tm) {
+  const c = app.clock, g = app.game;
+  if (!c || !tm || !g || app.phase !== 'play' || tm[2] !== g.moves.length) return;
+  const p = online.oppSeat;
+  c[p] = p === WOOD ? tm[0] : tm[1];
+  renderClocks(true);
+}
+
+// Online clocks run on the wall clock (a hidden tab still spends its own time), never pause for a
+// dialog, and stand still while either player is away. Each side calls its own time; if the other
+// side's runs out and nothing comes for a few seconds more, this side calls it.
+function tickNetClock() {
+  const c = app.clock, g = app.game, now = Date.now();
+  const dt = Math.max(0, now - (app.net.clockAt || now));
+  app.net.clockAt = now;
+  if (!c || !g || app.phase !== 'play' || g.over || app.starting || app.celebrating || !online.live) return;
+  const p = g.toMove, mine = app.seats[p] === 'human';
+  c[p] -= mine ? dt : Math.min(dt, 1000);
+  if (c[p] <= (mine ? 0 : -3000)) {
+    c[p] = 0;
+    online.flag(p);
+    timeUp(p);
+    return;
+  }
+  if (mine && now - app.net.clockSaved > 5000) { app.net.clockSaved = now; online.clocks(c, g.moves.length); }
+  const sec = Math.ceil(c[p] / 1000);
+  if (mine && sec <= 10 && sec !== lastTickSecond) { lastTickSecond = sec; sound.play('tick'); }
+  renderClocks();
+}
+
+function timeUp(p) {
+  const g = app.game;
+  renderClocks(true);
+  if (!g || g.over || app.phase !== 'play') return;
+  app.token++;
+  g.timeout(p);
+  app.phase = 'over';
+  endGame();
+}
+
+// A game ended by a resignation, a player leaving, or a claim.
+function finishOnline(loser, reason) {
+  const g = app.game;
+  if (!onlineGame() || !g || g.over || app.phase !== 'play') return false;
+  app.token++;
+  clearPending();
+  closeNetAsk();
+  g.resign(loser);
+  if (reason === 'left') g.reason = 'left';
+  app.phase = 'over';
+  endGame();
+  return true;
+}
+
+function askTakeback() {
+  if (online.asking) {
+    online.cancelTakeback();
+    toast('You stopped asking.', 1600);
+  } else {
+    if (!online.askTakeback()) return;
+    clearPending();
+    toast(`Asked ${oppName()} to take back your last move.`, 2600);
+  }
+  turnSign(); updateTools();
+}
+
+// The other player asks to take back their move: allow or decline, in a dialog that closes by itself
+// if the request goes away first.
+function onTakebackRequest() {
+  const g = app.game, rq = online.request;
+  if (!onlineGame() || !g || app.phase !== 'play' || g.over || !rq) return;
+  if ($('confirm').open) { setTimeout(onTakebackRequest, 800); return; }
+  const key = rq.join();
+  app.net.asked = key;
+  const last = g.moves[g.moves.length - 1];
+  const answer = yes => {
+    if (app.net.asked !== key) return;
+    app.net.asked = null;
+    const now = online.request;
+    if (!now || now.join() !== key || app.game !== g) return;
+    online.answerTakeback(yes);
+    if (yes) { syncFromOnline(); toast('Move taken back.', 2000); }
+  };
+  sound.play('turn');
+  ask({ title: 'Take back?', text: `${oppName()} asks to take back their last move${last && last.player === online.seat ? ' (and your reply with it)' : ''}.`, ok: 'Allow', no: 'Decline', danger: false }, () => answer(true), () => answer(false));
+}
+
+function closeNetAsk() {
+  if (!app.net.asked) return;
+  app.net.asked = null;
+  if ($('confirm').open) $('confirm').close();
+}
+
+function canClaim() {
+  const g = app.game;
+  return onlineGame() && !!g && app.phase === 'play' && !g.over && online.phase === 'playing' && online.away && online.connected &&
+    app.net.awaySince > 0 && Date.now() - app.net.awaySince >= CLAIM_AFTER;
+}
+
+function askClaim() {
+  if (!canClaim()) return;
+  const g = app.game;
+  ask({ title: 'Claim the win?', text: `${oppName()} has been away for over a minute. Claiming ends the game now, and you win.`, ok: 'Claim the win', no: 'Keep waiting', danger: false }, () => {
+    if (!canClaim() || app.game !== g) return;
+    online.claim();
+    finishOnline(online.oppSeat, 'left');
+  });
+}
+
+function askRematch() {
+  if (!onlineGame() || online.phase !== 'playing' || !app.game || !app.game.over || online.wantsRematch) return;
+  online.rematch();          // starts the next game at once if they asked first
+  if (online.wantsRematch) toast(`Asked ${oppName()} for a rematch.`, 2400);
+  updateRematch();
+}
+
+function updateRematch() {
+  if (!onlineGame()) return;
+  const b = $('res-again');
+  if (online.wantsRematch) { b.textContent = `Waiting for ${oppName()}…`; b.disabled = true; }
+  else if (online.oppWantsRematch) { b.textContent = 'Accept rematch'; b.disabled = false; }
+  else { b.textContent = 'Rematch'; b.disabled = app.net.oppLeft; }
+}
+
+// Once a frame in an online game: offer the claim when the other player has been gone long enough.
+function netFrame() {
+  const can = canClaim();
+  if (can === $('act-claim').hidden) {
+    updateTools();
+    if (can && !app.net.claimTold) { app.net.claimTold = true; toast(`${oppName()} has been away for a minute. You can claim the win, or keep waiting.`, 5000); }
+  }
+}
+
+// What the online match tells the page.
+function onNet(type, d) {
+  const inGame = onlineGame() && !!app.game;
+  switch (type) {
+    case 'status':
+    case 'lobby':
+    case 'names':
+      renderLobby();
+      if (type !== 'lobby' && onlineGame()) { updateCards(); if (app.phase === 'play') turnSign(); if (app.phase === 'over' && !$('result').hidden && !app.celebrating) showResult(); }
+      break;
+    case 'joined':
+      startOnline();
+      setTimeout(() => toast(`${oppName()} joined. You are the ${NAME[d.seat]}${d.seat === WOOD ? ', and you build first' : ''}.`, 3600), 400);
+      break;
+    case 'next':
+      startOnline();
+      setTimeout(() => toast(`Game ${d.g + 1}: you are the ${NAME[d.seat]} this time.`, 3200), 400);
+      break;
+    case 'failed':
+      hideWait();
+      app.used = null; app.game = null; app.phase = 'idle';
+      toast(d.reason === 'taken' ? 'Someone else joined that game first.' : 'That game is no longer open.', 3200);
+      openMenu();
+      break;
+    case 'elsewhere':
+      hideWait(); hideResult();
+      app.used = null; app.game = null; app.phase = 'idle';
+      toast('Your online game carries on in your other tab.', 3600);
+      openMenu();
+      break;
+    case 'sync':
+      if (!inGame) break;
+      syncFromOnline();
+      takeClock(d.tm);
+      if (d.tookBack && app.phase === 'play') toast('Move taken back.', 2000);
+      turnSign(); updateTools();
+      break;
+    case 'clock':
+      if (inGame) takeClock(d.tm);
+      break;
+    case 'declined':
+      if (inGame) { toast(`${oppName()} would rather play on.`, 2600); turnSign(); updateTools(); }
+      break;
+    case 'rematch':
+      if (inGame && app.game.over) { updateRematch(); toast(`${oppName()} would like a rematch.`, 3000); }
+      break;
+    case 'request':
+      onTakebackRequest();
+      break;
+    case 'request-gone':
+      closeNetAsk();
+      break;
+    case 'resigned':
+      finishOnline(online.oppSeat, 'resign');
+      break;
+    case 'flag':
+      if (inGame) timeUp(d.seat);
+      break;
+    case 'claimed':
+      if (finishOnline(online.seat, 'left')) toast(`${oppName()} claimed the game while you were away.`, 4000);
+      break;
+    case 'left':
+      app.net.oppLeft = true;
+      if (!finishOnline(online.oppSeat, 'left')) { if (inGame) toast(`${oppName()} has left.`, 3000); }
+      updateRematch();
+      break;
+    case 'away':
+      app.net.awaySince = Date.now(); app.net.claimTold = false;
+      if (inGame && app.phase === 'play') toast(`${oppName()} lost connection.${app.clock ? ' The clocks are paused.' : ''} Waiting for them to come back…`, 3600);
+      if (onlineGame()) { updateCards(); updateTools(); if (app.phase === 'play') turnSign(); }
+      break;
+    case 'back':
+      app.net.awaySince = 0; app.net.clockSaved = 0;   // the mover reports its clock again at once
+      if (inGame && !d.quiet) toast(`${oppName()} is back.`, 2200);
+      if (onlineGame()) { updateCards(); updateTools(); if (app.phase === 'play') turnSign(); }
+      break;
+    case 'connection':
+      if (onlineGame()) { if (app.phase === 'play') turnSign(); updateTools(); }
+      if (!online.connected && inGame && app.phase === 'play') toast('Connection lost. Reconnecting…', 2600);
+      break;
+  }
 }
 
 // ---- the ledger and review -------------------------------------------------------------------
@@ -1039,6 +1510,7 @@ function headline(g) {
   const w = g.winner, l = other(w);
   if (g.reason === 'resign') return `The ${NAME[l]} resigns`;
   if (g.reason === 'time') return `The ${NAME[l]}'s time is up`;
+  if (g.reason === 'left') return `The ${NAME[l]} left the game`;
   return w === WOOD ? 'The bridge is built!' : 'The wall stands!';
 }
 
@@ -1059,9 +1531,12 @@ async function endGame() {
   save();
   const w = g.winner;
   setSign(headline(g), KIND[w], { win: true });
-  const youLost = vsCpu() && app.seats[w] !== 'human';
+  const youLost = (vsCpu() || onlineGame()) && app.seats[w] !== 'human';
   announce(`${headline(g)} The ${NAME[w]} wins${g.reason === 'connect' ? ` in ${countMoves(g.moves.length)}` : ''}.`);
-  await celebrate(w, g.reason === 'connect' ? g.path : null, youLost);
+  const shown = celebrate(w, g.reason === 'connect' ? g.path : null, youLost);
+  if (app.instantEnd && app.skipCelebration) app.skipCelebration();   // picked up after a reload: it was seen already
+  app.instantEnd = false;
+  await shown;
   if (app.game !== g || app.token !== token) return;   // a new game began meanwhile
   app.celebrating = false;
   updateTools();
@@ -1200,22 +1675,26 @@ function showResult() {
   const g = app.game, w = g.winner, l = other(w);
   if (!g || !g.over) return;
   drawPortrait($('result-portrait'), KIND[w], { flush: true });
-  const you = vsCpu() ? app.seats[w] === 'human' : null;
+  const net = onlineGame();
+  const you = vsCpu() || net ? app.seats[w] === 'human' : null;
   const title = $('result-title');
   title.className = 'result-title ' + KIND[w];
-  title.textContent = you === true ? 'You win!' : `The ${NAME[w]} wins`;
+  title.textContent = you === true ? 'You win!' : net ? `${oppName()} wins` : `The ${NAME[w]} wins`;
   const moves = countMoves(g.moves.length), time = fmtDuration((app.ended || Date.now()) - app.started);
   let sub;
   if (g.reason === 'connect') sub = w === WOOD ? `The bridge reaches the far bank after ${moves} (${time}).` : `The wall runs from falls to falls after ${moves} (${time}).`;
   else if (g.reason === 'resign') sub = `The ${NAME[l]} resigned after ${moves}.`;
+  else if (g.reason === 'left') sub = net && you ? `${oppName()} left the game after ${moves}.` : `The ${NAME[l]} left the game after ${moves}.`;
   else sub = `The ${NAME[l]}'s clock ran out after ${moves}.`;
-  if (you === false) sub += ' Try again?';
+  if (you === false && !net) sub += ' Try again?';
   if (watching()) sub = `${LEVEL_NAME[levelOf(w)]} over ${LEVEL_NAME[levelOf(l)].toLowerCase()}. ${sub}`;
   $('result-sub').textContent = sub;
   const sw = $('res-switch'), u = app.used || app.setup;
   sw.hidden = !(vsCpu() || (watching() && u.level !== u.levelw));
   sw.textContent = watching() ? 'Swap skills' : 'Switch sides';
   $('res-again').textContent = watching() ? 'Watch again' : 'Play again';
+  $('res-leave').hidden = !net;
+  if (net) updateRematch();
   $('result').hidden = false;
   $('hud').classList.add('ended');
   measureAndLayout(true);
@@ -1252,9 +1731,11 @@ function updateCards() {
     const card = $('card-' + p);
     const seat = app.seats[p];
     const cpuSeat = (vsCpu() || watching()) && seat === 'cpu';
-    card.querySelector('.name').textContent = vsCpu() && seat === 'human' ? 'You' : NAME[p];
-    card.querySelector('.role').textContent = cpuSeat ? `Computer · ${LEVEL_NAME[levelOf(p)]}` : vsCpu() ? `${NAME[p]} · ${GOAL[p].toLowerCase()}` : GOAL[p];
-    card.setAttribute('aria-label', `${NAME[p]}${cpuSeat ? `, computer, ${LEVEL_NAME[levelOf(p)]}` : vsCpu() ? ', you' : ''}`);
+    const net = onlineGame(), remote = net && seat === 'remote', away = remote && online.phase === 'playing' && online.away;
+    card.querySelector('.name').textContent = (vsCpu() || net) && seat === 'human' ? 'You' : remote ? oppName() : NAME[p];
+    card.querySelector('.role').textContent = cpuSeat ? `Computer · ${LEVEL_NAME[levelOf(p)]}` : remote ? (online.phase !== 'playing' ? `${NAME[p]} · waiting for a player` : away ? `${NAME[p]} · away` : `${NAME[p]} · online`) : vsCpu() || net ? `${NAME[p]} · ${GOAL[p].toLowerCase()}` : GOAL[p];
+    card.setAttribute('aria-label', `${NAME[p]}${cpuSeat ? `, computer, ${LEVEL_NAME[levelOf(p)]}` : remote ? `, ${oppName()}, online${away ? ', away' : ''}` : vsCpu() || net ? ', you' : ''}`);
+    card.classList.toggle('away', away);
     const toMove = !!g && app.phase === 'play' && g.toMove === p;
     card.classList.toggle('active', toMove);
     card.classList.toggle('idle', !!g && app.phase === 'play' && !toMove);
@@ -1282,6 +1763,7 @@ function renderClocks(force = false) {
 
 let lastTickSecond = -1;
 function tickClock(dt) {
+  if (onlineGame()) { tickNetClock(); return; }
   const c = app.clock, g = app.game;
   if (!c || !g || app.phase !== 'play' || app.review >= 0 || paused()) return;
   const p = g.toMove;
@@ -1336,8 +1818,9 @@ function measureAndLayout(smooth = false) {
     // The result card replaces the toolbar and the sign is hauled away, so the board can use the
     // space up to the bar (or the player cards, where they sit above the board's middle). The card
     // is measured at its resting place, ignoring its rise-in animation.
-    const result = $('result');
-    if (!result.hidden) {
+    // The waiting card stands in the same place, with the sign and toolbar put away.
+    const result = !$('result').hidden ? $('result') : !$('wait').hidden ? $('wait') : null;
+    if (result) {
       let top = r(hud.querySelector('.bar')).bottom;
       for (const c of [$('card-1'), $('card-2')]) {
         const cr = r(c);
@@ -1387,6 +1870,10 @@ async function boot(data) {
   if (![7, 9, 11, 13].includes(app.setup.n)) app.setup.n = 11;
   const current = stored && stored.current && HexGame.fromJSON(stored.current.game);
   const fromHot = !!(data && data.v === 1 && current && !current.over);
+  // an online match this tab was in before a reload: straight back to it
+  const netResume = online.restore();
+  online.on(onNet);
+  online.connect();
 
   try {
     stage = new Stage($('view'), sound);
@@ -1399,11 +1886,12 @@ async function boot(data) {
   bindSettings(); bindMenu(); bindTools(); bindBoardInput(); bindKeys(); bindZoomTools();
   stage.onZoom = zoomed => updateZoomTools(zoomed);
   await fontsReady();
-  const n = current && !current.over ? current.n : app.setup.n;
+  const n = netResume === 'resume' ? online.settings.n : current && !current.over ? current.n : app.setup.n;
   stage.build(n);
   applySettings();
   measureAndLayout();
-  if (current && !current.over) { stage.board.sync(current.cells); stage.board.setLastMove(current.lastCell); }
+  if (netResume === 'resume') { /* the match puts its own position up */ }
+  else if (current && !current.over) { stage.board.sync(current.cells); stage.board.setLastMove(current.lastCell); }
   else showSample(n);
   updateLight(true);
 
@@ -1414,7 +1902,7 @@ async function boot(data) {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) last = performance.now(); });
   matchMedia('(prefers-reduced-motion: reduce)').addEventListener?.('change', applySettings);
   window.claude?.hot?.snapshot?.(() => snapshot());
-  window.__farbank = { app, stage, sound, brain };   // a handle for debugging from the console
+  window.__farbank = { app, stage, sound, brain, online };   // a handle for debugging from the console
 
   // first frame, then lift the curtain
   requestAnimationFrame(frame);
@@ -1424,6 +1912,7 @@ async function boot(data) {
   loading.style.opacity = '0';
   setTimeout(() => { loading.hidden = true; }, 520);
 
+  if (netResume === 'resume') { resumeOnline(); return; }
   if (current && !current.over) {
     app.saved = stored.current;
     if (fromHot && resume(stored.current)) return;
@@ -1444,6 +1933,7 @@ function frame(now) {
     if (k >= 1) { app.fade = null; f.resolve(); }
   }
   tickClock(Math.min(1, real));
+  if (onlineGame()) netFrame();
   updateAges();
   stage.frame(dt, now / 1000);
   // the view moved under a still mouse (zooming, sliding): the cell beneath it has changed

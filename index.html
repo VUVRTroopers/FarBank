@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>FarBank</title>
-<meta name="claude:search" content="FarBank is a game of Hex, the connection board game, set on a pixel-art frontier gorge. One player builds a timber bridge across a river of basalt columns while the other raises a stone wall from the upper falls to the lower falls, playing against a computer opponent or a friend on the same device, or watching two computer players of any skill play each other. Isometric 3D pixel art with waterfalls, campfires, changing daylight and two little builders who celebrate the win.">
+<meta name="claude:search" content="FarBank is a game of Hex, the connection board game, set on a pixel-art frontier gorge. One player builds a timber bridge across a river of basalt columns while the other raises a stone wall from the upper falls to the lower falls, playing against a computer opponent, a friend on the same device or a friend online from an open-games lobby, or watching two computer players of any skill play each other. Isometric 3D pixel art with waterfalls, campfires, changing daylight and two little builders who celebrate the win.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#1c120b">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -58,6 +58,20 @@
       <button id="res-again" class="wbtn primary" type="button">Play again</button>
       <button id="res-switch" class="wbtn" type="button">Switch sides</button>
       <button id="res-review" class="wbtn" type="button">Review moves</button>
+      <button id="res-leave" class="wbtn" type="button" hidden>Leave</button>
+    </div>
+  </div>
+
+  <div id="wait" class="result wait" hidden>
+    <div class="result-head">
+      <canvas id="wait-portrait" class="portrait" aria-hidden="true"></canvas>
+      <div>
+        <p id="wait-title" class="result-title">Waiting for an opponent</p>
+        <p id="wait-sub" class="result-sub"></p>
+      </div>
+    </div>
+    <div class="result-actions">
+      <button id="wait-cancel" class="wbtn" type="button">Cancel</button>
     </div>
   </div>
 
@@ -69,6 +83,7 @@
     <button id="act-hint" class="wbtn tool" type="button" data-icon="hint" title="Ask for a hint (H)"><span>Hint</span></button>
     <button id="act-build" class="wbtn tool primary" type="button" data-icon="play" title="Build on the chosen column (Enter)" hidden><span>Build</span></button>
     <button id="act-resign" class="wbtn tool" type="button" data-icon="flag" title="Resign"><span>Resign</span></button>
+    <button id="act-claim" class="wbtn tool primary" type="button" data-icon="crown" title="Claim the win" hidden><span>Claim</span></button>
     <button id="act-moves" class="wbtn tool" type="button" data-icon="ledger" title="Moves (M)" aria-expanded="false"><span>Moves</span></button>
     <button id="act-coords" class="wbtn tool" type="button" data-icon="eye" title="Coordinates (C)" aria-pressed="false"><span>Labels</span></button>
   </nav>
@@ -108,9 +123,16 @@
       <div class="opts">
         <label title="You against the computer"><input type="radio" name="mode" value="cpu" checked aria-label="One player, against the computer"><span>1 player</span></label>
         <label title="Two players taking turns on this device"><input type="radio" name="mode" value="local" aria-label="Two players on this device"><span>2 players</span></label>
+        <label title="Play someone on another device"><input type="radio" name="mode" value="online" aria-label="Online, against someone on another device"><span>Online</span></label>
         <label title="Watch two computers play each other"><input type="radio" name="mode" value="watch" aria-label="Watch two computers play each other"><span>Watch</span></label>
       </div>
     </fieldset>
+    <section id="f-online" class="lobby" hidden aria-labelledby="lobby-title">
+      <div class="lobby-head"><b id="lobby-title">Open games</b><span id="lobby-here" class="lobby-here"></span></div>
+      <ul id="lobby-list" class="lobby-list" aria-live="polite"></ul>
+      <p id="lobby-note" class="lobby-note"></p>
+    </section>
+    <p id="host-head" class="host-head" hidden>Or host a game of your own:</p>
     <fieldset class="seg" id="f-side">
       <legend>You play</legend>
       <div class="opts">
@@ -241,7 +263,7 @@
     <h2 id="confirm-title">Resign?</h2>
     <p id="confirm-text">The other side will be declared the winner.</p>
     <div class="menu-actions">
-      <button class="wbtn" value="cancel">Keep playing</button>
+      <button class="wbtn" value="cancel" id="confirm-no">Keep playing</button>
       <button class="wbtn danger" value="ok" id="confirm-ok">Resign</button>
     </div>
   </form>
