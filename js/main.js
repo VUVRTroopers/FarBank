@@ -1610,6 +1610,7 @@ function celebrate(w, path, youLost) {
       board.edgeGlow(route.sides[1], w);
       board.shake = Math.max(board.shake || 0, 0.12);
       stage.world.mistBurst();
+      sound.surge();
       finale();
     };
     board.tweens.add(t0 + 0.1 + len * per, 0, arrive);
@@ -1629,6 +1630,7 @@ function celebrate(w, path, youLost) {
       cells.forEach((c, k) => { if (!waved.has(k)) { waved.add(k); board.waveCell(c, { instant: true }); } });
       board.edgeGlow(route.sides[1], w);
       stage.world.mistBurst();
+      sound.surge();
       finale();
       hero.walkPath([route.span[route.span.length - 1]], { per: 0.01 });
       end();

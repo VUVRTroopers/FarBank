@@ -1,5 +1,6 @@
 // Every sound in FarBank is synthesised with Web Audio: knocks and thuds for the pieces, plucked
-// strings for the music, and a river, wind, birds and a crackling fire for ambience.
+// strings for the music, and for ambience a river and two waterfalls, birds, crickets and a
+// crackling fire.
 
 const A4 = 440;
 const noteHz = semis => A4 * Math.pow(2, semis / 12);
@@ -32,7 +33,6 @@ export class Sound {
     this.sfx = c.createGain(); this.sfx.gain.value = 0.9; this.sfx.connect(this.master);
     this.amb = c.createGain(); this.amb.gain.value = this.ambienceOn ? 0.5 : 0; this.amb.connect(this.master);
     this.noise = this.makeNoise(2);
-    this.brown = this.makeNoise(4, true);
     this.startAmbience();
   }
 
@@ -41,14 +41,10 @@ export class Sound {
   setAmbience(on) { this.ambienceOn = on; if (this.amb) this.amb.gain.setTargetAtTime(on ? 0.5 : 0, this.ctx.currentTime, 0.3); }
   setNight(k) { this.night = k; }   // crickets come out after dusk (see startAmbience)
 
-  makeNoise(seconds, brown = false) {
+  makeNoise(seconds) {
     const c = this.ctx, len = Math.floor(c.sampleRate * seconds);
     const buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0);
-    let last = 0;
-    for (let i = 0; i < len; i++) {
-      const w = Math.random() * 2 - 1;
-      if (brown) { last = (last + 0.02 * w) / 1.02; d[i] = last * 3.5; } else d[i] = w;
-    }
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
     return buf;
   }
 
@@ -250,34 +246,187 @@ export class Sound {
   }
 
   startAmbience() {
-    const c = this.ctx;
-    // The river: brown noise through a low band, gently swelling.
-    const river = c.createBufferSource(); river.buffer = this.brown; river.loop = true;
-    const rf = c.createBiquadFilter(); rf.type = 'lowpass'; rf.frequency.value = 650;
-    const rg = c.createGain(); rg.gain.value = 0.32;
-    const lfo = c.createOscillator(), lg = c.createGain();
-    lfo.frequency.value = 0.07; lg.gain.value = 0.08; lfo.connect(lg).connect(rg.gain);
-    river.connect(rf).connect(rg).connect(this.amb);
-    river.start(); lfo.start();
-    // Falls: brighter hiss.
-    const falls = c.createBufferSource(); falls.buffer = this.noise; falls.loop = true;
-    const ff = c.createBiquadFilter(); ff.type = 'bandpass'; ff.frequency.value = 1800; ff.Q.value = 0.5;
-    const fg = c.createGain(); fg.gain.value = 0.035;
-    falls.connect(ff).connect(fg).connect(this.amb);
-    falls.start();
-    // Occasional birds by day, crickets after dusk, and the fire's crackle. Nothing here holds a
-    // steady pitch: every sound is a short event, so no tone can hang over the game.
+    this.water = this.makeWater();
+    // Birds by day, crickets after dusk, the fire's crackle and the water's bubbles are all short
+    // events scheduled a couple of seconds ahead. Nothing here holds a steady pitch, so no tone can
+    // hang over the game.
     const tick = () => {
       if (!this.ctx) return;
-      const now = this.ctx.currentTime;
-      if (this.ambienceOn && this.enabled) {
-        if (Math.random() < 0.35 * (1 - this.night)) this.bird(now + Math.random() * 2);
-        if (this.night > 0.3) for (let i = 0; i < 3; i++) if (Math.random() < 0.25 + 0.35 * this.night) this.cricket(now + Math.random() * 2, this.night);
-        for (let i = 0; i < 4; i++) if (Math.random() < 0.45) this.hit(now + Math.random() * 2, { freq: 1400 + Math.random() * 1800, q: 1.5, gain: 0.025 + Math.random() * 0.025, decay: 0.012, dest: this.amb });
-      }
+      this.ambience(this.ctx.currentTime, 2);
       this.ambTimer = setTimeout(tick, 2000);
     };
     tick();
+  }
+
+  // The events for one stretch of `span` seconds from time t0.
+  ambience(t0, span) {
+    if (!this.ambienceOn || !this.enabled) return;
+    const at = () => t0 + Math.random() * span, k = span / 2;
+    if (Math.random() < 0.35 * k * (1 - this.night)) this.bird(at());
+    if (this.night > 0.3) for (let i = 0; i < 3 * k; i++) if (Math.random() < 0.25 + 0.35 * this.night) this.cricket(at(), this.night);
+    for (let i = 0; i < 4 * k; i++) if (Math.random() < 0.45) this.hit(at(), { freq: 1400 + Math.random() * 1800, q: 1.5, gain: 0.025 + Math.random() * 0.025, decay: 0.012, dest: this.amb });
+    this.waterEvents(t0, span);
+  }
+
+  // ---- Water ----
+  // The river and the two falls are layers of noise that each move on their own: a deep roar that
+  // surges every few seconds, a churning middle that flutters the way broken water does, and a
+  // faint spray that comes and goes. Every layer plays its own stretch of the noise at its own
+  // speed, so the mix never repeats in a way the ear can catch. Bubbles rising through the
+  // plunge pools, the odd glug in the river and water lapping at the columns are scheduled as
+  // events, so no two seconds sound alike.
+  makeWater() {
+    const c = this.ctx, SR = c.sampleRate;
+    const out = c.createGain(); out.gain.value = 1.55; out.connect(this.amb);
+    // seven seconds of noise, shared by every layer (each plays its own stretch of it)
+    const noise = c.createBuffer(1, Math.floor(SR * 7.1), SR), nd = noise.getChannelData(0);
+    for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+    const panned = (node, pan) => {
+      if (!c.createStereoPanner) { node.connect(out); return; }
+      const p = c.createStereoPanner(); p.pan.value = pan; node.connect(p).connect(out);
+    };
+    const filters = (src, list) => list.reduce((n, [type, freq, q = 0.7]) => {
+      const f = c.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q; n.connect(f); return f;
+    }, src);
+    const wobbling = (param, amount, rate, spiky = false) => {
+      const m = this.wobble(rate, spiky), mg = c.createGain();
+      mg.gain.value = amount;
+      m.connect(mg);
+      if (param) mg.connect(param);
+      m.start(0, Math.random() * 2);
+      return mg;
+    };
+    // one slow drift in speed, shared by every layer: each layer's noise comes round at its own
+    // moment, and never at quite the same speed twice
+    const drift = wobbling(null, 0.04, 0.15);
+    // One layer: its own run of the noise, filtered to a band, its loudness pushed about by a
+    // smooth random wobble (`rate` changes a second, `depth` as a share of `level`).
+    const layer = (dest, { speed, offset, bands, level, rate, depth, spiky = false }) => {
+      const src = c.createBufferSource(); src.buffer = noise; src.loop = true; src.playbackRate.value = speed;
+      drift.connect(src.playbackRate);
+      const g = c.createGain(); g.gain.value = level;
+      filters(src, bands).connect(g).connect(dest);
+      wobbling(g.gain, level * depth, rate, spiky);
+      src.start(0, offset);
+      return g;
+    };
+    // A gurgle: a narrow ring in the noise whose pitch wanders and which keeps catching and
+    // letting go, like water working through rocks.
+    const gurgle = (dest, { speed, offset, hz, level, rate }) => {
+      const src = c.createBufferSource(); src.buffer = noise; src.loop = true; src.playbackRate.value = speed;
+      drift.connect(src.playbackRate);
+      const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = hz; f.Q.value = 5;
+      wobbling(f.frequency, hz * 0.3, rate * 0.7);
+      const g = c.createGain(); g.gain.value = level;
+      src.connect(f).connect(g).connect(dest);
+      wobbling(g.gain, level * 0.95, rate, true);
+      src.start(0, offset);
+    };
+    // the falls' deep roar comes from both at once (no ear can place a rumble that low)
+    const roar = c.createGain(); roar.gain.value = 1; panned(roar, 0);
+    layer(roar, { speed: 1.03, offset: 0.4, bands: [['lowpass', 400, 0.6]], level: 0.37, rate: 0.6, depth: 0.3 });
+    const falls = (pan, near) => {
+      const g = c.createGain(); g.gain.value = 1;
+      panned(g, pan);
+      layer(g, { speed: near ? 0.97 : 1.06, offset: near ? 2.1 : 5.2, bands: [['bandpass', near ? 820 : 700, 1.1]], level: near ? 0.045 : 0.032, rate: 11, depth: 0.65 });
+      [[600, 0.86, 6.3], [1150, 1.14, 3.9]].forEach(([hz, speed, offset], i) =>
+        gurgle(g, { speed: near ? speed : 2 - speed, offset: near ? offset : 7 - offset, hz: near ? hz : hz * 0.85, level: (near ? 0.13 : 0.09) / (1 + i * 0.4), rate: 9 + i * 4 }));
+      layer(g, { speed: near ? 1.11 : 0.89, offset: near ? 4.6 : 1.2, bands: [['bandpass', 2500, 1.3]], level: near ? 0.011 : 0.0065, rate: 26, depth: 0.9, spiky: true });
+      return g;
+    };
+    const lower = falls(0.65, true), upper = falls(-0.65, false);
+    // the river: a low rush along the gorge, slower and softer than the falls
+    const river = c.createGain(); river.gain.value = 1; panned(river, 0);
+    layer(river, { speed: 0.82, offset: 6.0, bands: [['lowpass', 300, 0.6]], level: 0.32, rate: 0.25, depth: 0.25 });
+    layer(river, { speed: 0.9, offset: 2.7, bands: [['bandpass', 520, 1.2]], level: 0.03, rate: 5, depth: 0.6 });
+    // a few fixed places across the scene for the bubbles to come from, instead of a panner each
+    const spots = [-0.65, -0.2, 0.2, 0.65].map(pan => {
+      const g = c.createGain(); panned(g, pan); return { pan, g };
+    });
+    return { out, falls: [roar, lower, upper], spots };
+  }
+
+  // A smooth random wobble between -1 and 1, changing about `rate` times a second, looping after
+  // about 20 seconds. `spiky` makes it mostly low with sudden short rises, like drops landing.
+  wobble(rate, spiky) {
+    const c = this.ctx, SR = c.sampleRate, slow = 10, secs = 19 + Math.random() * 4;
+    const len = Math.floor(SR * secs / slow), pts = Math.max(4, Math.round(secs * rate));
+    const v = Array.from({ length: pts }, () => spiky ? (Math.random() < 0.3 ? Math.random() : -0.7 - 0.3 * Math.random()) : Math.random() * 2 - 1);
+    const buf = c.createBuffer(1, len, SR), d = buf.getChannelData(0), per = len / pts;
+    for (let i = 0; i < len; i++) {
+      const x = i / per, a = Math.floor(x), f = x - a;
+      const e = spiky ? Math.min(1, f * 4) : (1 - Math.cos(Math.PI * f)) / 2;   // spiky: quick rise, then hold
+      d[i] = v[a % pts] + (v[(a + 1) % pts] - v[a % pts]) * e;
+    }
+    const src = c.createBufferSource(); src.buffer = buf; src.loop = true; src.playbackRate.value = 1 / slow;
+    return src;
+  }
+
+  // The falls roar up for a few seconds (the victory's mist burst).
+  surge() {
+    if (!this.water) return;
+    const t = this.ctx.currentTime;
+    for (const g of this.water.falls) {
+      g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t);
+      g.gain.linearRampToValueAtTime(1.7, t + 0.5);
+      g.gain.setTargetAtTime(1, t + 0.9, 1.6);
+    }
+  }
+
+  waterEvents(t0, span) {
+    const R = Math.random, at = () => t0 + R() * span;
+    // Bubbles in the plunge pools come in little clusters.
+    [[0.65, 1], [-0.65, 0.6]].forEach(([pan, near]) => {
+      const clusters = Math.round(span * (4 + R() * 3));
+      for (let k = 0; k < clusters; k++) {
+        const list = Array.from({ length: 2 + Math.floor(R() * 5) }, () => {
+          const hz = 600 * Math.pow(3.5, R());           // 600 Hz to 2.1 kHz
+          return { at: R() * 0.15, hz, gain: (0.003 + 0.006 * R()) * near, dur: 0.012 + 0.022 * (600 / hz) + R() * 0.008, rise: 1.4 + R() };
+        });
+        this.bubbles(at(), pan + (R() - 0.5) * 0.4, list);
+      }
+    });
+    // The river: the odd deeper glug, and water lapping at the columns.
+    for (let i = 0; i < span; i++) if (R() < 0.8) this.bubbles(at(), (R() - 0.5) * 1.2, [{ at: 0, hz: 240 + R() * 300, gain: 0.008 + 0.008 * R(), dur: 0.05 + R() * 0.05, rise: 1.3 + 0.5 * R() }]);
+    if (R() < 0.35 * span) this.slosh(at());
+  }
+
+  // A little cluster of bubbles, drawn into one short sound. Each bubble is a soft sine that rises
+  // in pitch as it dies away, the sound of a bubble closing; `at` is its start within the cluster.
+  bubbles(t, pan, list) {
+    const c = this.ctx, SR = c.sampleRate;
+    const end = Math.max(...list.map(b => b.at + b.dur)) + 0.005;
+    const buf = c.createBuffer(1, Math.ceil(end * SR), SR), d = buf.getChannelData(0);
+    for (const { at, hz, gain, dur, rise } of list) {
+      const i0 = Math.floor(at * SR), n = Math.floor(dur * SR), atk = Math.floor(0.004 * SR);
+      const grow = Math.pow(rise, 1 / n), fall = Math.pow(0.0001 / gain, 1 / (n - atk));
+      let w = 2 * Math.PI * hz / SR, ph = 0, a = gain;
+      for (let i = 0; i < n; i++) {
+        d[i0 + i] += (i < atk ? gain * i / atk : (a *= fall)) * Math.sin(ph);
+        ph += w; w *= grow;
+      }
+    }
+    const src = c.createBufferSource(); src.buffer = buf;
+    const spots = this.water ? this.water.spots : null;
+    src.connect(spots ? spots.reduce((a, b) => Math.abs(b.pan - pan) < Math.abs(a.pan - pan) ? b : a).g : this.amb);
+    src.start(t);
+  }
+
+  // Water lapping against the columns: a soft low swell that sinks as it falls back.
+  slosh(t) {
+    const c = this.ctx, src = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    const len = 0.45 + Math.random() * 0.5;
+    src.buffer = this.noise; src.playbackRate.value = 0.7 + Math.random() * 0.3;
+    f.type = 'lowpass'; f.Q.value = 2;
+    f.frequency.setValueAtTime(520 + Math.random() * 200, t);
+    f.frequency.exponentialRampToValueAtTime(200, t + len);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.05 + Math.random() * 0.03, t + len * 0.3);
+    g.gain.exponentialRampToValueAtTime(0.0005, t + len);
+    const spots = this.water ? this.water.spots : null;
+    const out = spots ? spots[1 + Math.floor(Math.random() * 2)].g : this.amb;
+    src.connect(f).connect(g).connect(out);
+    src.start(t, Math.random() * 1.5); src.stop(t + len + 0.05);
   }
 
   // One cricket's chirp: a short trill of three to five soft pulses, somewhere off to one side.
