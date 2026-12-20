@@ -20,7 +20,7 @@ The Woodsman wants a bridge from the near bank to the far one. The Mason wants a
 
 Someone always gets across. Hex is a game that can't end in a draw.
 
-FarBank is about 10,000 lines of plain JavaScript, with no build step and no asset files: every model, texture, portrait and sound is made by code when the page loads.
+FarBank is about 10,000 lines of plain JavaScript, with no build step and no game assets: every model, texture, portrait and sound is made by code when the page loads. The only pictures are the tab icon and the link preview in `brand/`.
 
 <p align="center">
   <img src="docs/screenshots/victory.gif" alt="The last deck goes down, a wave of light runs along the winning chain from bank to bank, and the result card slides up: the Woodsman wins." width="800">
@@ -139,6 +139,7 @@ npm run stamp
 - `js/audio.js`: sound effects, music and ambience.
 - `js/online.js`, `js/netplay.js`: online play (the lobby and the match, and the protocol under them).
 - `js/firebase-room.js`, `js/firebase-config.js`, `firebase/database.rules.json`: online play over Firebase.
+- `brand/`: the tab icons and the picture shown when a link to the game is shared. If you host your own copy, change the `og:url` and `og:image` addresses in `index.html` to yours.
 - `tests/`: the Node tests.
 - `tools/stamp.mjs`: stamps `index.html` with a version code, so browsers never mix old and new files (`npm run stamp`).
 
