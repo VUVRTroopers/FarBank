@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { encodeMoves, decodeMoves, buildGame, readMatch, readSettings, reconcile, takebackLength, seatOf, hostSeat, makeCode, makeId, isCode, isId, moverAt } from '../js/netplay.js';
+import { encodeMoves, decodeMoves, buildGame, readMatch, readSettings, reconcile, takebackLength, seatOf, hostSeat, makeCode, makeId, isCode, isId, moverAt, cleanName } from '../js/netplay.js';
 import { HexGame, WOOD, STONE, parseCell } from '../js/hex.js';
 
 const S = { n: 7, swap: true, clock: 0, hs: WOOD };
@@ -125,4 +125,13 @@ test('codes and ids have their own shapes', () => {
   for (let k = 0; k < 200; k++) { assert.ok(isCode(makeCode(rand))); assert.ok(isId(makeId(rand))); }
   assert.equal(isCode('K7Q'), false);
   assert.equal(isId('ab'), false);
+});
+
+test('chosen names are tidied before anyone sees them', () => {
+  assert.equal(cleanName('  Dana \u200b the\tBold  '), 'Dana the Bold');
+  assert.equal(cleanName('a\u202eb\u0007c'), 'abc');            // no direction marks or control characters
+  assert.equal(cleanName('x'.repeat(40)).length, 20);
+  assert.equal(cleanName('nineteen characters a'), 'nineteen characters');   // no trailing space after the cut
+  assert.equal(cleanName(null), '');
+  assert.equal(cleanName(42), '42');
 });

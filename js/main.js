@@ -11,7 +11,7 @@ import { analyse, progressOf, LAMPS } from './analysis.js';
 import { STAND } from './board.js';
 import { HEX_R, clamp } from './geo.js';
 import { Online } from './online.js';
-import { encodeMoves } from './netplay.js';
+import { encodeMoves, cleanName } from './netplay.js';
 
 const $ = id => document.getElementById(id);
 const STORE_KEY = 'farbank.v1';
@@ -244,7 +244,7 @@ function renderLobby() {
   let html;
   if (st !== 'ready') {
     lobbyShown = [];
-    html = `<li class="lobby-empty">${st === 'unavailable' ? 'Online play works when FarBank is opened on Claude while you are signed in.' : 'Connecting…'}</li>`;
+    html = `<li class="lobby-empty">${st !== 'unavailable' ? 'Connecting…' : unavailableText()}</li>`;
   } else {
     lobbyShown = online.lobby;
     html = !lobbyShown.length
@@ -258,7 +258,18 @@ function renderLobby() {
       }).join('');
   }
   if (html !== lobbyHtml) { lobbyHtml = html; $('lobby-list').innerHTML = html; }
-  $('lobby-note').textContent = st === 'ready' ? 'To invite someone new, share this page with them from the Share button at the top. They need to be signed in to Claude.' : '';
+  $('lobby-note').textContent = st !== 'ready' ? '' : online.service === 'firebase' ? 'To invite a friend, send them the address of this page.'
+    : 'To invite someone new, share this page with them from the Share button at the top. They need to be signed in to Claude.';
+  const nameRow = $('lobby-name-row');
+  nameRow.hidden = !(st === 'ready' && online.choosesNames);
+  if (!nameRow.hidden && document.activeElement !== $('lobby-name')) $('lobby-name').value = online.myName;
+}
+
+// Why online play is off here, and what to do about it.
+function unavailableText() {
+  if (online.why === 'unreachable') return 'Can\'t reach the online game right now. Check your connection, then <button type="button" class="linkish" data-retry>try again</button>.';
+  if (online.service === 'claude') return 'Online play works when FarBank is opened on Claude while you are signed in.';
+  return 'Online play isn\'t set up on this copy of FarBank. It works when FarBank is opened on Claude, or here once a Firebase project is added (see the README).';
 }
 
 function openMenu() {
@@ -289,6 +300,7 @@ function bindMenu() {
     } else { leaveOnline(false); start(); }
   });
   $('lobby-list').addEventListener('click', e => {
+    if (e.target.closest('button[data-retry]')) { online.retry(); renderLobby(); return; }
     const b = e.target.closest('button[data-join]');
     const entry = b && lobbyShown[Number(b.dataset.join)];
     if (!entry || !online.usable) return;
@@ -298,6 +310,12 @@ function bindMenu() {
       ask({ title: 'Leave the online game?', text: `Leaving counts as resigning: ${oppName()} wins.`, ok: 'Leave' }, go);
     } else go();
   });
+  // where players choose their own names (Firebase): kept as typed, sent once typing pauses
+  let nameTimer = 0;
+  const sendName = () => { clearTimeout(nameTimer); online.setMyName(cleanName($('lobby-name').value)); };
+  $('lobby-name').addEventListener('input', () => { clearTimeout(nameTimer); nameTimer = setTimeout(sendName, 600); });
+  $('lobby-name').addEventListener('change', sendName);
+  $('lobby-name').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); sendName(); $('lobby-name').blur(); } });
   $('menu-continue').addEventListener('click', () => {
     sound.unlock();
     menu.close();
@@ -1116,7 +1134,8 @@ function updateWait() {
     const rules = `${s.n}×${s.n}${s.clock ? `, ${s.clock} minutes each` : ''}${s.swap ? ', swap rule on' : ''}`;
     if (ph === 'waiting') {
       $('wait-title').textContent = 'Waiting for an opponent';
-      $('wait-sub').textContent = `Game ${online.m.c}: you play the ${NAME[seat]} on ${rules}. Anyone who opens FarBank sees your game under Online. To invite someone new, share this page with them.`;
+      const invite = online.service === 'firebase' ? 'To invite a friend, send them the address of this page.' : 'To invite someone new, share this page with them.';
+      $('wait-sub').textContent = `Game ${online.m.c}: you play the ${NAME[seat]} on ${rules}. Anyone who opens FarBank sees your game under Online. ${invite}`;
     } else {
       $('wait-title').textContent = 'Joining…';
       $('wait-sub').textContent = `You play the ${NAME[seat]} on ${rules}.`;

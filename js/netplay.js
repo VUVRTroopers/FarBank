@@ -137,3 +137,11 @@ export function takebackLength(str, seat) {
   for (let k = str.length / 2 - 1; k >= 0; k--) if (moverAt(k) === seat) return k * 2;
   return null;
 }
+
+// A player's chosen name, made safe to show: no control or formatting characters, single spaces,
+// at most 20 characters.
+export function cleanName(s) {
+  return String(s ?? '').replace(/\s+/g, ' ')
+    .replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, '')
+    .replace(/ +/g, ' ').trim().slice(0, 20).trim();
+}

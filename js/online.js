@@ -1,5 +1,6 @@
 // FarBank online: the lobby and the match, carried by the page's shared presence (the `room`
-// capability of the Claude page FarBank runs in). Every open copy of the page is in one room; each
+// capability of the Claude page FarBank runs in, or the same thing over Firebase elsewhere: see
+// firebase-room.js). Every open copy of the page is in one room; each
 // publishes a small object that the others read:
 //
 //   { fb: 1, cid, t0, m }    cid: this tab's player id (kept across reloads), t0: when the page loaded,
@@ -17,6 +18,7 @@ import { WOOD, STONE, other } from './hex.js';
 
 const STORE = 'farbank.online.v1';
 const TAB_KEY = 'farbank.online.tab';
+const NAME_KEY = 'farbank.online.name';
 const BLIP = 2500;          // ms: a player missing for less than this is the platform reconnecting, not away
 const JOIN_WAIT = 9000;     // ms: how long a guest waits for the host to answer
 const KEEP_DAYS = 3;        // saved matches older than this are dropped
@@ -29,6 +31,9 @@ const store = {
 export class Online {
   constructor() {
     this.status = 'idle';     // idle | connecting | ready | unavailable
+    this.service = null;      // what carries the game: 'claude' | 'firebase' | null
+    this.why = null;          // why it is unavailable: 'none' | 'unreachable'
+    this.retryAt = 0;
     this.connected = false;   // the room connection, with brief blips smoothed over
     this.room = null;
     this.user = null;
@@ -50,19 +55,55 @@ export class Online {
     this.downAt = 0;
   }
 
+  // The name this player goes by where players choose their own (Firebase); kept in this browser.
+  get myName() { return typeof store.get(NAME_KEY) === 'string' ? store.get(NAME_KEY) : ''; }
+  setMyName(n) {
+    store.set(NAME_KEY, n);
+    if (this.room && typeof this.room.setName === 'function') this.room.setName(n);
+  }
+  get choosesNames() { return this.service === 'firebase'; }
+
   on(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
   emit(type, detail = {}) { for (const fn of this.listeners) { try { fn(type, detail); } catch (err) { console.error(err); } } }
 
   // ---- connecting ------------------------------------------------------------------------------
 
+  // Inside Claude the page's own room carries the game; anywhere else, the Firebase project named in
+  // firebase-config.js, if there is one. `service` says which ('claude' | 'firebase' | null), and
+  // `why` why online play is unavailable ('none': no service here; 'unreachable': it failed).
   async connect() {
+    if (this.status === 'unavailable' && this.retryAt && Date.now() >= this.retryAt) this.status = 'idle';
     if (this.status !== 'idle') return;
     const use = typeof window !== 'undefined' && window.claude && typeof window.claude.use === 'function' ? window.claude.use.bind(window.claude) : null;
-    if (!use) { this.setStatus('unavailable'); return; }
     this.setStatus('connecting');
     let room = null, user = null;
-    try { [room, user] = await Promise.all([use('room'), use('user').catch(() => null)]); } catch { room = null; }
-    if (!room) { this.setStatus('unavailable'); return; }
+    if (use) {
+      this.service = 'claude';
+      try { [room, user] = await Promise.all([use('room'), use('user').catch(() => null)]); } catch { room = null; }
+      if (!room) { this.why = 'none'; this.setStatus('unavailable'); return; }
+    } else {
+      let config = null;
+      try { config = (await import('./firebase-config.js')).default; } catch { config = null; }
+      if (!config || !config.databaseURL) { this.service = null; this.why = 'none'; this.setStatus('unavailable'); return; }
+      this.service = 'firebase';
+      try {
+        const { firebaseRoom } = await import('./firebase-room.js');
+        ({ room, user } = await Promise.race([
+          firebaseRoom(config, { name: this.myName }),
+          new Promise((_, no) => setTimeout(() => no(new Error('timed out')), 15000)),
+        ]));
+      } catch (err) {
+        // try again by itself, less and less often, for as long as the page is open
+        console.warn('FarBank: online play could not start:', err && (err.code || err.message || err));
+        const wait = Math.min(60000, 5000 * 2 ** (this.tries = (this.tries || 0) + 1) / 2);
+        this.why = 'unreachable'; this.retryAt = Date.now() + wait;
+        clearTimeout(this.retryTimer);
+        this.retryTimer = setTimeout(() => this.connect(), wait);
+        this.setStatus('unavailable');
+        return;
+      }
+    }
+    this.why = null; this.retryAt = 0; this.tries = 0;
     this.room = room;
     this.user = user;
     room.onPeers(ch => this.onPeers(ch.peers), err => this.lost(err));
@@ -74,10 +115,20 @@ export class Online {
     this.timer = setInterval(() => this.tick(), 1000);
   }
 
+  // Try again now (after a failure).
+  retry() {
+    if (this.status !== 'unavailable' || this.why !== 'unreachable') return;
+    clearTimeout(this.retryTimer);
+    this.retryAt = Date.now();
+    this.connect();
+  }
+
   setStatus(s) { if (this.status !== s) { this.status = s; this.emit('status'); } }
 
-  lost() {
+  lost(err) {
+    if (err) console.warn('FarBank: the online room failed:', err.code || err.message || err);
     this.connected = false;
+    this.why = 'unreachable';
     this.setStatus('unavailable');
     this.emit('connection');
   }
@@ -129,9 +180,11 @@ export class Online {
     return out.sort((a, b) => a.since - b.since);
   }
 
-  // A display name for a platform id, looked up once (names come from the platform, never from what
-  // another page sends). '' while unknown.
+  // A display name for a player id. On Claude it comes from the platform, looked up once, never from
+  // what another page sends; on Firebase players choose their own, so it is always the latest.
+  // '' while unknown.
   nameOf(by) {
+    if (by && this.room && typeof this.room.nameOf === 'function') return this.room.nameOf(by);
     if (!by || !this.user || typeof this.user.profiles !== 'function') return '';
     if (this.names.has(by)) return this.names.get(by);
     this.names.set(by, '');

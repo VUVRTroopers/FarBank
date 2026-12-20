@@ -1,0 +1,21 @@
+{
+  "rules": {
+    "farbank": {
+      "v1": {
+        "peers": {
+          ".read": "auth != null",
+          "$uid": {
+            "$tab": {
+              ".write": "auth != null && (auth.uid === $uid || (!newData.exists() && data.child('t').val() < now - 3600000))",
+              ".validate": "$tab.length <= 16 && newData.hasChildren(['p', 'n', 't'])",
+              "p": { ".validate": "newData.isString() && newData.val().length <= 4096" },
+              "n": { ".validate": "newData.isString() && newData.val().length <= 24" },
+              "t": { ".validate": "newData.isNumber() && newData.val() <= now" },
+              "$other": { ".validate": false }
+            }
+          }
+        }
+      }
+    }
+  }
+}

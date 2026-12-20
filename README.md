@@ -29,9 +29,25 @@ Then open http://localhost:8000. three.js 0.180 is loaded from a public CDN (jsD
 
 ## Online play
 
-Online play runs on the presence channel that Claude artifacts provide (`room`), with player names from the `user` capability. Each page publishes its match (settings, moves, clocks and requests) as a small presence record, and both sides reconcile what they see. There is no server of FarBank's own, so online play works only when the game is opened as a Claude artifact by people who are signed in and can open it. Served from this repository on its own, the Online option explains that it is unavailable, and everything else works as usual.
+Online play has an open-games lobby: one player hosts (choosing side, board size, swap rule and clock) and anyone who opens the page can join. Each page publishes its match (settings, moves, clocks and requests) as a small presence record, and both sides reconcile what they see, so dropped connections and reloads recover the game. Two services can carry it, and the page picks one by itself:
+
+- **On Claude**, as a Claude artifact, it uses the artifact's own presence channel (`room`) with player names from the `user` capability. Players must be signed in to Claude and able to open the artifact.
+- **Anywhere else** (GitHub Pages, say), it uses a Firebase Realtime Database, if one is set up in `js/firebase-config.js`. Players sign in anonymously behind the scenes and type the name they want to be shown. Without a Firebase project, the Online option says that online play isn't set up, and everything else works as usual.
 
 The protocol (move encoding, validation and reconciling the two sides) is in `js/netplay.js` and has its own tests.
+
+### Setting up Firebase for GitHub Pages
+
+This takes about five minutes on Firebase's free plan, with no billing needed.
+
+1. Open the [Firebase console](https://console.firebase.google.com/) and create a project (any name; Google Analytics isn't needed).
+2. **Authentication** → Get started → **Sign-in method** → **Anonymous** → Enable → Save. Then, under **Settings** → **Authorized domains**, add your GitHub Pages domain (for example `yourname.github.io`).
+3. **Realtime Database** → Create database → pick a location → start in **locked mode**.
+4. In the database's **Rules** tab, replace everything with the contents of [`firebase/database.rules.json`](firebase/database.rules.json) and press **Publish**. The rules let each player write only their own small record, cap its size, and keep everyone else out.
+5. **Project settings** (the gear) → General → **Your apps** → add a **Web** app (Firebase Hosting isn't needed) and copy the `firebaseConfig` values it shows. Make sure they include `databaseURL`; if they don't, the database was created after the app, so copy them again.
+6. In `js/firebase-config.js`, replace `export default null;` with those values (the file shows the shape) and commit. GitHub Pages picks it up within a minute or two.
+
+The config values are public by design; the database rules are what keep the data safe. The free plan allows 100 players connected at once, which is plenty for playing with friends.
 
 ## Tests
 
@@ -53,7 +69,8 @@ npm test
 - `js/geo.js`, `js/textures.js`, `js/sprites.js`: board geometry, pixel textures, and the portraits, icons and emblem.
 - `js/three.js`: loads three.js from a CDN.
 - `js/main.js`: game flow, menus, input and saving.
-- `js/online.js`, `js/netplay.js`: online play (the match over the artifact's room, and the protocol underneath it).
+- `js/online.js`, `js/netplay.js`: online play (the lobby and match, and the protocol underneath them).
+- `js/firebase-room.js`, `js/firebase-config.js`, `firebase/database.rules.json`: online play over Firebase when the page runs outside Claude.
 - `js/audio.js`: sound effects and ambience, synthesised with the Web Audio API.
 
 ## Credits
