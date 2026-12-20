@@ -159,3 +159,7 @@ The config values are public by design; the database rules are what keep the dat
 - Hex was invented by Piet Hein in 1942 and, independently, by John Nash in 1948.
 - Rendering by [three.js](https://threejs.org/). Lettering in [Pixelify Sans](https://fonts.google.com/specimen/Pixelify+Sans).
 - For more on the game: [Hex on Wikipedia](https://en.wikipedia.org/wiki/Hex_(board_game)), Ryan Hayward's [Hex page](https://webdocs.cs.ualberta.ca/~hayward/hex/), and *Hex: The Full Story* by Ryan Hayward and Bjarne Toft.
+
+## Licence
+
+FarBank is released under the [MIT licence](LICENSE): fork it, change it, ship your own version. Just keep the copyright notice.
