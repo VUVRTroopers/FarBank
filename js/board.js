@@ -4,7 +4,7 @@
 
 import THREE from './three.js';
 import { Layout, SQ3, HEX_R, hexPrism, part, merge, box, cyl, cone, dodeca, lerp, clamp } from './geo.js';
-import { basaltTopTexture, basaltSideTexture, masonryTexture, labelTexture, detailMaterial, rng } from './textures.js';
+import { tileAtlas, tileMaterial, basaltSideTexture, masonryTexture, labelTexture, detailMaterial, rng } from './textures.js';
 import { WOOD, STONE, EMPTY, DIRS, letters, geometry } from './hex.js';
 import { WATER_Y } from './world.js';
 import * as P from './props.js';
@@ -144,9 +144,10 @@ export class Board3D {
     this.detail = { top: { value: 2 }, side: { value: 2 }, masonry: { value: 2 } };
     this.closeness = 0;                   // art pixels per world unit, for details that only show up close
     this.artCloseness = 0;                // the same in the renderer's own art pixels (finer than closeness in Sharp)
+    this.tiles = tileAtlas();             // 64 different stones for the columns' tops
     this.mat = {
       piece: new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }),
-      top: detailMaterial(new THREE.MeshLambertMaterial({ map: basaltTopTexture(3) }), this.detail.top, 'top'),
+      top: tileMaterial(this.tiles.texture, this.detail.top),
       side: detailMaterial(new THREE.MeshLambertMaterial({ map: basaltSideTexture(5) }), this.detail.side, 'side'),
       masonry: detailMaterial(new THREE.MeshLambertMaterial({ map: masonryTexture(9) }), this.detail.masonry, 'masonry'),
       redLog: new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }),
@@ -201,14 +202,17 @@ export class Board3D {
     const cols = this.columns = new THREE.InstancedMesh(colGeo, [this.mat.top, this.mat.side], N + skirt.length);
     const o = new THREE.Object3D(), tint = new THREE.Color();
     this.colRot = new Float32Array(N + skirt.length);
+    const tiles = this.pickTiles(n), tileAttr = new Float32Array((N + skirt.length) * 2);
     for (let i = 0; i < N; i++) {
       const p = L.posOf(i);
       this.colRot[i] = Math.floor(r0() * 6) * Math.PI / 3;
       o.position.set(p.x, 0, p.z); o.rotation.set(0, this.colRot[i], 0); o.updateMatrix();
       cols.setMatrixAt(i, o.matrix);
-      const v = 0.9 + r0() * 0.16;
-      cols.setColorAt(i, tint.setRGB(v, v * (0.98 + r0() * 0.03), v * (0.95 + r0() * 0.05)));
+      tileAttr[i * 2] = tiles[i]; tileAttr[i * 2 + 1] = this.colRot[i];
+      const v = 0.92 + r0() * 0.12;
+      cols.setColorAt(i, tint.setRGB(v, v * (0.99 + r0() * 0.02), v * (0.98 + r0() * 0.03)));
     }
+    colGeo.setAttribute('tile', new THREE.InstancedBufferAttribute(tileAttr, 2));
     skirt.forEach(([r, c, y], k) => {
       const p = L.pos(r, c), i = N + k;
       o.position.set(p.x, y, p.z); o.rotation.set(0, Math.floor(r0() * 6) * Math.PI / 3, 0); o.updateMatrix();
@@ -406,6 +410,22 @@ export class Board3D {
     const [ux, uz] = this.outward.up, [nx, nz] = this.outward.near;
     for (let c = 0; c < n; c++) { const p = L.pos(0, c); make(letters(c), p.x + ux * 1.05, p.z + uz * 1.05); }
     for (let r = 0; r < n; r++) { const p = L.pos(r, 0); make(String(r + 1), p.x + nx * 1.15, p.z + nz * 1.15); }
+  }
+
+  // Which stone of the atlas each cell's column shows: new for every game, about half of them brown and
+  // the rest sand or grey, and never the same stone as a neighbour already chosen.
+  pickTiles(n) {
+    const { brown, sand, grey } = this.tiles.families, r = rng((Math.random() * 2 ** 31) | 0);
+    const out = new Int16Array(n * n);
+    for (let i = 0; i < n * n; i++) {
+      const row = Math.floor(i / n), col = i % n, x = r();
+      const pool = x < 0.48 ? brown : x < 0.74 ? sand : grey;
+      const near = [row > 0 ? out[i - n] : -1, row > 0 && col < n - 1 ? out[i - n + 1] : -1, col > 0 ? out[i - 1] : -1];
+      let t;
+      do t = pool[Math.floor(r() * pool.length)]; while (near.includes(t));
+      out[i] = t;
+    }
+    return out;
   }
 
   // How close the view is, in art pixels per world unit. Each stone texture shows the finest of its
