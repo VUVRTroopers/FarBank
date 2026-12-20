@@ -30,7 +30,7 @@ FarBank is about 10,000 lines of plain JavaScript, with no build step and no ass
 
 <table>
   <tr>
-    <td width="66%"><img src="docs/screenshots/closeup.png" alt="Zoomed in: the Woodsman at a chopping block by the campfire, timber decks with lanterns and rails, and a stone tower with a little hoist and its crew."></td>
+    <td width="66%"><img src="docs/screenshots/closeup.png" alt="Zoomed in: the Woodsman at a chopping block by the campfire, timber decks with lanterns, and a stone tower with a little hoist and its crew."></td>
     <td width="34%" rowspan="2"><img src="docs/screenshots/phone.png" alt="FarBank on a phone held upright: the board turned to fill the tall screen, with the toolbar along the bottom."></td>
   </tr>
   <tr>
@@ -56,7 +56,7 @@ That's the whole rulebook. The depth is in shapes like the one Hex players call 
 - **Opponents:** the computer at three skills (Apprentice, Journeyman, Master), a friend on the same screen, or someone online. The computer is a Monte Carlo tree search that thinks in a Web Worker, so the scene never stalls.
 - **Watch mode:** set two computers on each other, pause, and step back through the moves to study them.
 - **A board that keeps up with the game:**
-  - neighbouring pieces join with plank walkways and stone walls, and tight clusters fuse into platforms and ramparts;
+  - the Woodsman's six-sided decks join with plank gangways and the Mason's towers with stone walls, and tight clusters fuse into platforms and ramparts;
   - lanterns light along each side's longest chain and brighten when someone is a move from winning;
   - the day turns from morning to dusk as the board fills.
 
@@ -111,6 +111,7 @@ npm run stamp
 | --- | --- |
 | how the computer plays and how long it thinks | `js/ai.js` (`LEVELS` at the top) |
 | the visiting birds and critters, or the moss and nests | `js/wildlife.js` |
+| the shape of the Woodsman's decks, gangways and plank colours | `js/timber.js` |
 | what grows out of clusters: rims, platforms, lanterns | `js/structures.js`, `js/cranes.js` |
 | the gorge, the water and the light through the day | `js/world.js` |
 | the pixel look: resolution, outlines, colour grade | `js/pixel.js` |
@@ -128,6 +129,7 @@ npm run stamp
 - `js/stage.js`: the scene, camera, zoom and pan.
 - `js/world.js`, `js/props.js`: the gorge, river, falls, cabin, camps and lighting.
 - `js/board.js`, `js/structures.js`, `js/cranes.js`: the board, the pieces, and what grows out of them.
+- `js/timber.js`: the Woodsman's six-sided decks, gangways and clump floors, all cut from one board-wide plank grid.
 - `js/characters.js`: the two builders and the victory walk.
 - `js/wildlife.js`: birds, squirrels, marmots, moths and butterflies, and the weathering on older pieces.
 - `js/fx.js`: particles (dust, spray, smoke, sparks).

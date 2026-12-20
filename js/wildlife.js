@@ -2,7 +2,7 @@
 // return of nature to pieces that have stood a long time.
 //   • birds fly in and perch on a deck post, a tower roof or a crane, hop and peck and look about,
 //     then leave; a move beside them sends them off;
-//   • a squirrel runs the Woodsman's walkways and a marmot the Mason's walls, only ever along links
+//   • a squirrel runs the Woodsman's gangways and a marmot the Mason's walls, only ever along links
 //     that have been built, so they trace the connections and never cross empty ground;
 //   • moths circle the lanterns of a lit chain after dusk, and by day a butterfly visits (up close);
 //   • pieces that have stood a while gather moss, ferns, ivy and mushrooms, so every board shows the
@@ -24,6 +24,7 @@ const bez = (out, a, b, c, t) => { const u = 1 - t; return out.set(u * u * a.x +
 // a seeded random for each cell's growth, so a piece always grows the same way
 const seeded = seed => { let s = (Math.imul(seed, 2654435761) >>> 0) || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; };
 const SIXTH = Math.PI / 3;
+const DECK_TURN = Math.PI / 6;           // the frame deck() offsets are given in: along the boards, and across
 
 // Plain colours only: nothing here may read as the Woodsman's red or the Mason's blue.
 const BIRDS = [
@@ -271,8 +272,10 @@ export class Wildlife {
 
   towardCamera() { const y = this.board.yaw || 0; return { x: Math.sin(y), z: Math.cos(y) }; }
 
-  // A point given in a deck's own frame (planks along a, boards across), as an offset from the cell.
-  deck(a, b) { const S = this.board.shape, cr = Math.cos(S.WOOD_ROT), sr = Math.sin(S.WOOD_ROT); return [a * cr + b * sr, -a * sr + b * cr]; }
+  // A point given in a deck's own frame (a across the boards, b along them), as an offset from the cell.
+  deck(a, b) { const cr = Math.cos(DECK_TURN), sr = Math.sin(DECK_TURN); return [a * cr + b * sr, -a * sr + b * cr]; }
+  // A point r out from a deck's middle towards its corner k (corners at k·60° from +x).
+  corner(k, r, turn = 0) { const a = k * SIXTH + turn; return [Math.cos(a) * r, Math.sin(a) * r]; }
 
   // Height of a tower's roof r out from its middle, in the direction `ang` (atan2(x, z)): the six-sided
   // cone's ridges run out at 30° + k·60°, its faces between them.
@@ -284,32 +287,29 @@ export class Wildlife {
 
   craneOn(p, i) { return this.board.st.cranes.pool[p].some(c => c.on && c.hub === i); }
 
-  // The Woodsman's decks are square, so one of their sides faces a corner of the cell where no walkway
-  // ever runs: the one towards the camera, unless a fused platform fills that corner.
+  // The side of a deck a squirrel climbs: of the six sides (each facing a neighbour), the one most
+  // towards the camera with no gangway leaving it. Returns its outward direction.
   sideToCamera(i) {
     const b = this.board, f = this.towardCamera(), n = this.n, r = Math.floor(i / n), c = i % n;
-    const opts = [1, -1].map(s => { const [x, z] = this.deck(0, s); return { s, x, z, dot: x * f.x + z * f.z }; }).sort((u, v) => v.dot - u.dot);
+    const opts = this.dirs.map((d, k) => ({ k, x: d.x, z: d.z, dot: d.x * f.x + d.z * f.z })).filter(o => o.dot > 0.2).sort((u, v) => v.dot - u.dot);
     for (const o of opts) {
-      const clear = this.dirs.some((d, k) => {
-        if (d.x * o.x + d.z * o.z < 0.8) return false;        // only the two neighbours either side of that corner
-        const rr = r + DIRS[k][0], cc = c + DIRS[k][1];
-        return !(rr >= 0 && cc >= 0 && rr < n && cc < n && b.cells[rr * n + cc] === WOOD);
-      });
-      if (clear) return o;
+      const rr = r + DIRS[o.k][0], cc = c + DIRS[o.k][1];
+      if (!(rr >= 0 && cc >= 0 && rr < n && cc < n && b.cells[rr * n + cc] === WOOD)) return o;
     }
     return null;
   }
 
   // ---- perches ---------------------------------------------------------------------------------------
 
-  // Where a bird can land: deck posts and planks, tower roofs, and the cranes, hoists and nests.
+  // Where a bird can land: the corners and boards of a deck, tower roofs, and the cranes, hoists and nests.
   perches() {
     const b = this.board, S = b.shape, N = this.n * this.n, cells = b.cells, out = [];
     const f = this.towardCamera();
     for (let i = 0; i < N; i++) {
       if (!this.settled(i)) continue;
       if (cells[i] === WOOD) {
-        for (const [a, , c] of S.post) { const [x, z] = this.deck(a, c); out.push({ cell: i, kind: 'post', w: 1, local: [x, S.postTop, z] }); }
+        // the deck's corners, away from the lantern (which stands between corners 0 and 1)
+        for (let k = 2; k < 6; k++) { const [x, z] = this.corner(k, 0.32); out.push({ cell: i, kind: 'corner', ground: true, w: 0.6, local: [x, S.deckTop, z] }); }
         // on the boards, clear of the lantern (front right) and of a crane's mast and crew
         const [x, z] = this.craneOn(WOOD, i) ? this.deck(rand(-0.16, -0.04), rand(0.12, 0.2)) : this.deck(rand(-0.14, 0.12), rand(-0.14, 0.08));
         out.push({ cell: i, kind: 'plank', ground: true, w: 1.2, local: [x, S.deckTop, z] });
@@ -357,7 +357,7 @@ export class Wildlife {
     if (!spots.length) return false;
     const sp = pickW(BIRDS);
     // crows keep to the high places; the small birds like a crane too
-    let pool = sp.high ? spots.filter(s => s.high || s.kind === 'roof' || s.kind === 'post') : spots;
+    let pool = sp.high ? spots.filter(s => s.high || s.kind === 'roof') : spots;
     if (!pool.length) pool = spots;
     const first = pickW(pool);
     const flock = !sp.high && Math.random() < 0.3 ? 1 + (Math.random() < 0.4 ? 1 : 0) : 0;
@@ -557,10 +557,10 @@ export class Wildlife {
     const spot = c => pt(c, this.craneOn(WOOD, c) ? this.deck(-0.12, 0.15) : this.deck(rand(-0.08, 0.08), rand(-0.08, 0.06)), S.deckTop);
     const between = (a, c, f, y) => ({ fn: out => { const qa = L.posOf(a), qc = L.posOf(c); const la = b.lift[a] || 0, lc = b.lift[c] || 0; return out.set(qa.x + (qc.x - qa.x) * f, y + la + (lc - la) * f, qa.z + (qc.z - qa.z) * f); } });
     const first = path[0], last = path[path.length - 1];
-    // up the side of the deck that faces the camera (or just out from behind a post, if that side is
-    // built over), to the middle, along each walkway, and down the far deck's side
+    // up the side of the deck that faces the camera (or out from behind the lantern, if those sides are
+    // built over), to the middle, along each gangway, and down the far deck's side
     const e0 = this.sideToCamera(first), e1 = this.sideToCamera(last);
-    if (e0) steps.push({ type: 'appear', from: pt(first, this.deck(0, e0.s * 0.41), 0.06), to: pt(first, this.deck(0, e0.s * 0.33), S.deckTop), dur: 0.55 });
+    if (e0) steps.push({ type: 'appear', from: pt(first, [e0.x * 0.42, e0.z * 0.42], 0.06), to: pt(first, [e0.x * 0.31, e0.z * 0.31], S.deckTop), dur: 0.55 });
     else steps.push({ type: 'appear', from: pt(first, this.deck(0.2, -0.2), S.deckTop), to: pt(first, this.deck(0.18, -0.18), S.deckTop), dur: 0.35 });
     steps.push({ type: 'run', to: spot(first), speed: 0.9, hop: 0.018 });
     steps.push({ type: 'sit', dur: rand(0.8, 2) });
@@ -572,8 +572,8 @@ export class Wildlife {
       if (k === path.length - 1 || Math.random() < 0.5) steps.push({ type: 'sit', dur: rand(0.6, 1.8) });
     }
     if (e1) {
-      steps.push({ type: 'run', to: pt(last, this.deck(0, e1.s * 0.33), S.deckTop), speed: 1, hop: 0.018 });
-      steps.push({ type: 'hide', to: pt(last, this.deck(0, e1.s * 0.41), 0.06), dur: 0.5 });
+      steps.push({ type: 'run', to: pt(last, [e1.x * 0.31, e1.z * 0.31], S.deckTop), speed: 1, hop: 0.018 });
+      steps.push({ type: 'hide', to: pt(last, [e1.x * 0.42, e1.z * 0.42], 0.06), dur: 0.5 });
     } else steps.push({ type: 'hide', to: spot(last), dur: 0.35 });
     return steps;
   }
@@ -842,31 +842,32 @@ export class Wildlife {
       }
       stages.push(items);
     } else {
-      // the deck's four corner posts, the ones the camera sees first; the lantern stands by the (+,+) one
-      const posts = [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([sa, sb]) => {
-        const [x, z] = this.deck(sa * 0.3024, sb * 0.3024), len = Math.hypot(x, z);
-        return { sa, sb, x, z, ox: x / len, oz: z / len, front: (x * f.x + z * f.z) / len + (rnd() - 0.5) * 0.3, lamp: sa > 0 && sb > 0 };
+      // the deck's six corners and the stilts under them, the ones the camera sees first; the lantern
+      // stands between corners 0 and 1
+      const posts = [0, 1, 2, 3, 4, 5].map(k => {
+        const a = k * SIXTH, ox = Math.cos(a), oz = Math.sin(a);
+        return { k, a, ox, oz, x: ox * S.stilt.r, z: oz * S.stilt.r, front: ox * f.x + oz * f.z + (rnd() - 0.5) * 0.3, lamp: k < 2 };
       }).sort((a, c) => c.front - a.front);
       const quiet = posts.filter(q => !q.lamp);                 // corners of the deck clear of the lantern
-      const onDeck = (q, da, db) => { const [x, z] = this.deck(q.sa * da, q.sb * db); return [x, S.deckTop, z]; };
+      const onDeck = (q, r, turn = 0) => { const [x, z] = this.corner(q.k, r, turn); return [x, S.deckTop, z]; };
       const patch = (q, col) => {
-        const [x, y, z] = onDeck(q, 0.19, 0.19);
-        return [moss([x, y + 0.004, z], [0.085, 0.008, 0.065], [0, S.WOOD_ROT + (rnd() < 0.5 ? 0 : Math.PI / 2), 0], col),
-          moss([x + R(-0.02, 0.02), y + 0.01, z + R(-0.02, 0.02)], [0.035, 0.012, 0.03], [0, S.WOOD_ROT, 0], MOSS[3])];
+        const [x, y, z] = onDeck(q, 0.27);
+        return [moss([x, y + 0.004, z], [0.085, 0.008, 0.065], [0, -q.a + (rnd() < 0.5 ? 0 : Math.PI / 2), 0], col),
+          moss([x + R(-0.02, 0.02), y + 0.01, z + R(-0.02, 0.02)], [0.035, 0.012, 0.03], [0, -q.a, 0], MOSS[3])];
       };
       // 1. moss creeping into a corner of the boards, and a pair of toadstools beside it
       const c1 = quiet[0];
-      stages.push([...patch(c1), mush(onDeck(c1, 0.13, 0.24), 0.8), mush(onDeck(c1, 0.24, 0.12), 0.6)]);
-      // 2. moss climbing the foot of the front post, and a fern in another corner
-      const c2 = quiet[1];
-      { const [x, , z] = onDeck(c2, 0.22, 0.22); stages.push([moss([posts[0].x, 0.1, posts[0].z], [0.095, 0.08, 0.095], [0, S.WOOD_ROT, 0], MOSS[1]), ...fern(x, S.deckTop, z, Math.atan2(c2.ox, c2.oz), 0.055)]); }
-      // 3. a tuft on top of a post
-      { const q = posts[1 + Math.floor(rnd() * 2)]; stages.push([moss([q.x, S.postTop + 0.005, q.z], [0.075, 0.012, 0.075], [0, S.WOOD_ROT, 0], MOSS[2]), moss([q.x + 0.008, S.postTop + 0.016, q.z - 0.006], [0.032, 0.016, 0.032], [0, 0.4, 0], MOSS[3])]); }
-      // 4. bracket fungus on the outside of a post
-      { const q = posts[1], a = Math.atan2(q.ox, q.oz); stages.push([0.16, 0.225].map((y, k) => moss([q.x + q.ox * 0.054, y, q.z + q.oz * 0.054], [0.058 - k * 0.012, 0.014, 0.032], [0, a, 0], FUNGUS[k]))); }
-      // 5. moss in a third corner, more toadstools
-      const c5 = quiet[2];
-      stages.push([...patch(c5, MOSS[0]), mush(onDeck(c5, 0.24, 0.14), 0.75), mush(onDeck(c5, 0.14, 0.24), 0.55)]);
+      stages.push([...patch(c1), mush(onDeck(c1, 0.27, 0.42), 0.8), mush(onDeck(c1, 0.26, -0.4), 0.6)]);
+      // 2. moss climbing the foot of the front stilt, and a fern in another corner
+      const c2 = quiet[1], st = posts[0];
+      { const [x, , z] = onDeck(c2, 0.29); stages.push([moss([st.x, 0.08, st.z], [0.08, 0.07, 0.08], [0, -st.a, 0], MOSS[1]), ...fern(x, S.deckTop, z, Math.atan2(c2.ox, c2.oz), 0.055)]); }
+      // 3. a cushion of moss on the very corner of the boards
+      { const q = quiet[2] || quiet[0], [x, y, z] = onDeck(q, 0.36); stages.push([moss([x, y + 0.004, z], [0.07, 0.012, 0.06], [0, -q.a, 0], MOSS[2]), moss([x - q.ox * 0.012, y + 0.014, z - q.oz * 0.012], [0.03, 0.014, 0.03], [0, 0.4, 0], MOSS[3])]); }
+      // 4. bracket fungus on the outside of a stilt
+      { const q = posts[1], a = Math.atan2(q.ox, q.oz); stages.push([0.14, 0.2].map((y, k) => moss([q.x + q.ox * 0.04, y, q.z + q.oz * 0.04], [0.05 - k * 0.01, 0.012, 0.028], [0, a, 0], FUNGUS[k]))); }
+      // 5. moss in a further corner, more toadstools
+      const c5 = quiet[3] || quiet[1];
+      stages.push([...patch(c5, MOSS[0]), mush(onDeck(c5, 0.28, 0.38), 0.75), mush(onDeck(c5, 0.25, -0.42), 0.55)]);
     }
     return stages.map((inst, k) => ({ at: AGES[k], s: 0, delay: 0, inst }));
   }

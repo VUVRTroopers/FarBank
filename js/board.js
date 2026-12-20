@@ -1,6 +1,6 @@
 // The playing surface: basalt columns, the four goal edges, hover feedback, and the two kinds of
-// piece — the Woodsman's timber decks (joined by plank walkways) and the Mason's stone towers
-// (joined by walls) — with the animations that put them up and take them down.
+// piece — the Woodsman's six-sided timber decks on stilts (joined by gangways, see timber.js) and the
+// Mason's stone towers (joined by walls) — with the animations that put them up and take them down.
 
 import THREE from './three.js';
 import { Layout, SQ3, HEX_R, hexPrism, part, merge, box, cyl, cone, dodeca, lerp, clamp } from './geo.js';
@@ -11,13 +11,13 @@ import * as P from './props.js';
 import { analyse } from './analysis.js';
 import { Structures } from './structures.js';
 import { Wildlife } from './wildlife.js';
+import * as Tm from './timber.js';
 
 const FWD = [0, 1, 5];                  // DIRS indices that own a connector (the other three are opposites)
-const WOOD_ROT = Math.PI / 6;           // planks lie across the Woodsman's line of travel
-const K = 1.12;                         // overall piece scale (1 = a deck 0.68 across)
+const K = Tm.K;                         // overall piece scale
 
 export const COLORS = {
-  wood: { plank: [0xb75a2e, 0xa8502a, 0xc46636, 0x9e4a26], frame: 0x5a2b14, rail: 0xd9b27a, glow: 0xffc070, ui: '#c8432b' },
+  wood: { plank: Tm.TIMBER.plank, frame: Tm.TIMBER.frame, glow: 0xffc070, ui: '#c8432b' },
   stone: { base: 0x6c7b90, mid: 0x8494ab, cap: 0x2f62a8, rim: 0x1f467d, glow: 0x9fd0ff, ui: '#2f6fbf' },
 };
 
@@ -35,11 +35,7 @@ const backOut = t => { const s = 1.9; t -= 1; return t * t * ((s + 1) * t + s) +
 
 // ---- part geometries (shared) ------------------------------------------------------------------
 function pieceGeometries() {
-  const F = COLORS.wood.frame, RAIL = COLORS.wood.rail;
   const g = {
-    post: merge([part(box(0.075, 0.4, 0.075), { color: F }), part(box(0.095, 0.035, 0.095), { color: RAIL, at: [0, 0.19, 0] })]),
-    beam: part(box(0.74, 0.07, 0.08), { color: F }),
-    plank: part(box(0.14, 0.05, 0.68), { color: 0xffffff }),   // planks touch: a sub-pixel gap would alias into dots
     base: part(cyl(0.34, 0.36, 0.2, 6), { color: COLORS.stone.base, rot: [0, Math.PI / 6, 0] }),
     mid: part(cyl(0.29, 0.31, 0.17, 6), { color: COLORS.stone.mid }),
     cap: merge([
@@ -48,17 +44,11 @@ function pieceGeometries() {
       part(dodeca(0.04), { color: 0xe0bc5e, at: [0, 0.205, 0] }),
     ]),
   };
-  // walkway from x=0 to x=1: stringers and slats (the rope rails are separate, one per side, so a
-  // rail can drop away where the walkway runs inside a fused platform)
-  const W = [];
-  for (const z of [-0.13, 0.13]) W.push(part(box(1, 0.055, 0.055), { color: F, at: [0.5, 0.205, z] }));
-  for (let k = 0; k < 6; k++) W.push(part(box(0.075, 0.04, 0.38), { color: k % 2 ? 0xa8502a : 0xbd6032, at: [0.25 + k * 0.1, 0.25, 0] }));
-  g.walk = merge(W);
-  // one side's rail, centred on the walkway's middle: two little posts and a rope
-  g.rail = merge([
-    ...[-0.14, 0.14].map(x => part(box(0.035, 0.17, 0.035), { color: F, at: [x, 0.34, 0.2] })),
-    part(box(0.34, 0.025, 0.025), { color: RAIL, at: [0, 0.415, 0.2] }),
-  ]);
+  // the Woodsman's six-sided deck: boards, a frame under their edges, stilts at the corners (timber.js)
+  g.deckParts = Tm.deckParts();
+  // a gangway for each of the three directions a link is owned in, fixed to the world's plank grid
+  g.gangway = FWD.map(k => Tm.gangway(Tm.NEIGHBOUR[k]));
+  g.gangplank = Tm.gangplank();
   // stone wall from x=0 to x=1, with two merlons
   g.wall = merge([
     part(box(1, 0.3, 0.22), { color: COLORS.stone.base, at: [0.5, 0.15, 0] }),
@@ -66,17 +56,10 @@ function pieceGeometries() {
     part(box(0.11, 0.08, 0.25), { color: COLORS.stone.mid, at: [0.4, 0.4, 0] }),
     part(box(0.11, 0.08, 0.25), { color: COLORS.stone.mid, at: [0.6, 0.4, 0] }),
   ]);
-  for (const name of ['post', 'beam', 'plank', 'base', 'mid', 'cap']) g[name].scale(K, K, K);
-  g.walk.scale(1, K, K); g.rail.scale(1, K, K); g.wall.scale(1, K, K);
+  for (const name of ['base', 'mid', 'cap']) g[name].scale(K, K, K);
+  g.wall.scale(1, K, K);
   // whole pieces, for ghosts
-  const deck = [];
-  const post0 = merge([part(box(0.075, 0.4, 0.075), { color: F }), part(box(0.095, 0.035, 0.095), { color: RAIL, at: [0, 0.19, 0] })]);
-  for (const o of DECK0.post) { const q = post0.clone(); q.translate(o[0], o[1], o[2]); deck.push(q); }
-  for (const o of DECK0.beam) deck.push(part(box(0.74, 0.07, 0.08), { color: F, at: o }));
-  DECK0.plank.forEach((o, k) => deck.push(part(box(0.14, 0.05, 0.68), { color: COLORS.wood.plank[k % 4], at: o })));
-  g.deck = merge(deck);
-  g.deck.scale(K, K, K);
-  g.deck.rotateY(WOOD_ROT);
+  g.deck = Tm.deckGhost();
   g.tower = merge([
     part(cyl(0.34, 0.36, 0.2, 6), { color: COLORS.stone.base, rot: [0, Math.PI / 6, 0], at: [0, TOWER0.base, 0] }),
     part(cyl(0.29, 0.31, 0.17, 6), { color: COLORS.stone.mid, at: [0, TOWER0.mid, 0] }),
@@ -87,18 +70,10 @@ function pieceGeometries() {
   return g;
 }
 
-// Layout of a deck's parts, in the deck's own frame (x along the line of travel).
-const DECK0 = {
-  post: [[-0.27, 0.2, -0.27], [0.27, 0.2, -0.27], [-0.27, 0.2, 0.27], [0.27, 0.2, 0.27]],
-  beam: [[0, 0.235, -0.21], [0, 0.235, 0.21]],
-  plank: [[-0.28, 0.295, 0], [-0.14, 0.295, 0], [0, 0.295, 0], [0.14, 0.295, 0], [0.28, 0.295, 0]],
-};
 const TOWER0 = { base: 0.1, mid: 0.285, cap: 0.37 };
-// The same, at the piece scale.
-const DECK = Object.fromEntries(Object.entries(DECK0).map(([k, list]) => [k, list.map(v => v.map(x => x * K))]));
 const TOWER = Object.fromEntries(Object.entries(TOWER0).map(([k, v]) => [k, v * K]));
 // Where a figure stands on top of a piece.
-export const STAND = { wood: (0.295 + 0.025) * K, stone: (0.37 + 0.17) * K };
+export const STAND = { wood: Tm.DECK_TOP, stone: (0.37 + 0.17) * K };
 
 // A tiny timeline of tweens. A tween may name an owner: cancel(owner) stops all of that owner's tweens
 // at once, so an animation that has been overtaken (a piece taken back while it is still being built,
@@ -163,14 +138,15 @@ export class Board3D {
     this.hoverPlayer = WOOD;
     this.labels = [];
     this.K = K;
-    this.deckTop = 0.32 * K;              // top of a deck's planks
+    this.deckTop = Tm.DECK_TOP;           // top of a deck's planks
     this.towerTop = (0.37 + 0.205) * K;   // a tower's finial
     this.st = new Structures(this);
     // the pieces' measurements, for the wildlife that perches and grows on them
     this.shape = {
-      K, WOOD_ROT, post: DECK.post, deckTop: this.deckTop,
-      postTop: 0.4075 * K,                // top of a deck post's cap
-      walkTop: 0.27 * K,                  // a walkway's slats
+      K, deckTop: this.deckTop,
+      deckA: Tm.DECK_A,                   // a deck's apothem: its six sides face the six neighbours
+      stilt: Tm.STILT, frame: Tm.FRAME,   // the stilts at its corners and the frame round its boards
+      walkTop: Tm.LINK_TOP,               // a gangway's boards
       wallTop: 0.36 * K,                  // a wall's coping, between its two merlons
       ledge: (TOWER0.base + 0.1) * K,     // where a tower's middle tier steps in from its base
       roofBase: (TOWER0.cap + 0.06) * K, roofR: 0.33 * K, roofH: 0.13 * K,   // the six-sided cone of a roof
@@ -234,17 +210,17 @@ export class Board3D {
       this.root.add(m);
       return m;
     };
+    const D = this.geo.deckParts;
     this.I = {
-      post: inst(this.geo.post, N * 4), beam: inst(this.geo.beam, N * 2), plank: inst(this.geo.plank, N * 5),
+      stilt: inst(D.stilt, N * 6), frame: inst(D.frame.geo, N),
+      boards: D.boards.map(b => inst(b.geo, N)),              // one mesh per board of a deck, slot = cell
       base: inst(this.geo.base, N), mid: inst(this.geo.mid, N), cap: inst(this.geo.cap, N),
-      walk: inst(this.geo.walk, N * 3), wall: inst(this.geo.wall, N * 3),
-      ramp: inst(this.geo.walk, N * 2), stub: inst(this.geo.wall, N * 2),
-      // walkway rails: two per walkway (links in slots 0..3N-1, bank ramps after them)
-      railA: inst(this.geo.rail, N * 5), railB: inst(this.geo.rail, N * 5),
+      gangway: this.geo.gangway.map(g => inst(g, N)),        // one mesh per owned direction, slot = cell
+      wall: inst(this.geo.wall, N * 3),
+      ramp: inst(this.geo.gangplank, N * 2), stub: inst(this.geo.wall, N * 2),
     };
     this.pieceState = new Array(N).fill(null);   // per cell: animated part states
     this.links = new Map();                       // "i:k" → {mesh, slot, from, to, s}
-    this.railDirty = new Set();
     this.ring = geometry(n).ring;
     this.an = null;
 
@@ -498,13 +474,12 @@ export class Board3D {
     }
     this.cells.set(cells);
     const zero = new THREE.Matrix4().makeScale(0, 0, 0);
-    for (const m of [this.I.walk, this.I.wall, this.I.ramp, this.I.stub, this.I.railA, this.I.railB]) {
+    for (const m of [...this.I.gangway, this.I.wall, this.I.ramp, this.I.stub]) {
       for (let k = 0; k < m.count; k++) m.setMatrixAt(k, zero);
       m.instanceMatrix.needsUpdate = true;
     }
     this.links.clear();
     this.slotLink.clear();
-    this.railDirty.clear();
     this.refreshLinks(true);
     this.setHover(-1, WOOD, false);
     this.wild.resync();
@@ -528,11 +503,13 @@ export class Board3D {
     const parts = [];
     const [x, , z] = this.cellPos(i);
     if (player === WOOD) {
-      const cr = Math.cos(WOOD_ROT), sr = Math.sin(WOOD_ROT);
-      const local = ([a, y, b]) => [x + a * cr + b * sr, y, z - a * sr + b * cr];
-      DECK.post.forEach((o, k) => parts.push({ mesh: this.I.post, slot: i * 4 + k, pos: local(o), rot: WOOD_ROT, kind: 'post' }));
-      DECK.beam.forEach((o, k) => parts.push({ mesh: this.I.beam, slot: i * 2 + k, pos: local(o), rot: WOOD_ROT, kind: 'beam' }));
-      DECK.plank.forEach((o, k) => parts.push({ mesh: this.I.plank, slot: i * 5 + k, pos: local(o), rot: WOOD_ROT, kind: 'plank', tint: COLORS.wood.plank[(i + k) % 4] }));
+      const D = this.geo.deckParts;
+      D.stilts.forEach((o, k) => parts.push({ mesh: this.I.stilt, slot: i * 6 + k, pos: [x + o.at[0], o.at[1], z + o.at[2]], rot: o.rot, kind: 'stilt' }));
+      parts.push({ mesh: this.I.frame, slot: i, pos: [x, D.frame.at[1], z], rot: 0, kind: 'frame' });
+      // each deck's boards are a shade lighter or darker than the next deck's, so every deck reads as a piece
+      const tone = 0.95 + 0.1 * (((i * 2654435761) >>> 0) % 1000) / 1000;
+      D.boards.forEach((o, k) => parts.push({ mesh: this.I.boards[k], slot: i, pos: [x + o.at[0], o.at[1], z + o.at[2]], rot: 0, kind: 'plank',
+        tint: _col.setHex(Tm.tintOf(o.k)).multiplyScalar(tone).getHex() }));
     } else {
       parts.push({ mesh: this.I.base, slot: i, pos: [x, TOWER.base, z], rot: 0, kind: 'base' });
       parts.push({ mesh: this.I.mid, slot: i, pos: [x, TOWER.mid, z], rot: 0, kind: 'mid' });
@@ -573,23 +550,27 @@ export class Board3D {
     const speed = fast ? 0.55 : 1;
     const [x, , z] = this.cellPos(i);
     if (player === WOOD) {
-      const posts = parts.filter(p => p.kind === 'post'), beams = parts.filter(p => p.kind === 'beam'), planks = parts.filter(p => p.kind === 'plank');
-      posts.forEach((p, k) => T.add((k * 0.02) * speed, 0.12 * speed, t => { p.s = easeOut(t); this.writePart(p, p.s, -0.1 * (1 - t)); }));
-      beams.forEach((p, k) => T.add((0.08 + k * 0.03) * speed, 0.16 * speed, t => { p.s = 1; p.drop = (1 - bounce(t)) * 0.45; this.writePart(p, 1); }));
-      planks.forEach((p, k) => {
-        T.add((0.16 + k * 0.065) * speed, 0.17 * speed, (t, first) => {
+      // stilts rise round the corners, the frame drops onto them, then the boards come down one by one
+      // from the back of the deck to the front
+      const stilts = parts.filter(p => p.kind === 'stilt'), frame = parts.find(p => p.kind === 'frame'), planks = parts.filter(p => p.kind === 'plank');
+      stilts.forEach((p, k) => T.add((k * 0.018) * speed, 0.12 * speed, t => { p.s = easeOut(t); this.writePart(p, p.s, -0.1 * (1 - t)); }));
+      T.add(0.09 * speed, 0.16 * speed, t => { frame.s = 1; frame.drop = (1 - bounce(t)) * 0.45; this.writePart(frame, 1); });
+      const order = planks.map((p, k) => k).sort((a, b) => planks[a].pos[2] - planks[b].pos[2]);
+      order.forEach((m, k) => {
+        const p = planks[m];
+        T.add((0.17 + k * 0.058) * speed, 0.17 * speed, (t, first) => {
           if (first) p.s = 1;
           p.drop = (1 - bounce(t)) * 0.7;
           this.writePart(p, 1);
         }, () => {
           this.sound('plank', { index: k, x, z });
-          this.kick(i, -0.22);
-          if (k === 0 || k === 4) this.dust(x, z, 5, 0x9a7a5a);
+          this.kick(i, -0.2);
+          if (k === 0 || k === order.length - 1) this.dust(p.pos[0], p.pos[2], 4, 0x9a7a5a);
         });
       });
-      T.add(0.55 * speed, 0, () => this.refreshLinks(false, i));
-      this.sparkle(x, z, WOOD, 0.5 * speed);
-      return 0.8 * speed;
+      T.add(0.6 * speed, 0, () => this.refreshLinks(false, i));
+      this.sparkle(x, z, WOOD, 0.55 * speed);
+      return 0.85 * speed;
     } else {
       const [base, mid, cap] = parts;
       const drop = (p, delay, dur, h, sfx, kick) => T.add(delay * speed, dur * speed, (t, first) => {
@@ -663,7 +644,9 @@ export class Board3D {
         const rr = r + DIRS[k][0], cc = c + DIRS[k][1];
         if (rr < 0 || cc < 0 || rr >= n || cc >= n) return;
         const j = rr * n + cc;
-        if (cells[j] === p) want.set(`${i}:${f}`, { a: i, b: j, p, slot: i * 3 + f, mesh: p === WOOD ? this.I.walk : this.I.wall, len: 1 });
+        if (cells[j] !== p) return;
+        if (p === WOOD) want.set(`${i}:${f}`, { a: i, b: j, p, f, slot: i, mesh: this.I.gangway[f], len: 1 });
+        else want.set(`${i}:${f}`, { a: i, b: j, p, f, slot: i * 3 + f, mesh: this.I.wall, len: 1 });
       });
       // edge links
       const edges = [];
@@ -671,13 +654,12 @@ export class Board3D {
       if (p === WOOD && c === n - 1) edges.push(['far', 1]);
       if (p === STONE && r === 0) edges.push(['up', 0]);
       if (p === STONE && r === n - 1) edges.push(['down', 1]);
-      for (const [side, s] of edges) want.set(`${i}:e${s}`, { a: i, edge: side, p, slot: i * 2 + s, mesh: p === WOOD ? this.I.ramp : this.I.stub, len: p === WOOD ? 0.86 : 0.72 });
+      for (const [side, s] of edges) want.set(`${i}:e${s}`, { a: i, edge: side, p, slot: i * 2 + s, mesh: p === WOOD ? this.I.ramp : this.I.stub, len: p === WOOD ? 1 : 0.72 });
     }
     // remove stale
     for (const [key, l] of this.links) {
       if (want.has(key)) continue;
       this.links.delete(key);
-      this.railDirty.delete(l);
       this.tweens.cancel(l);                       // it may still be growing
       const s0 = Math.max(0, l.s ?? 1);
       if (instant || s0 <= 0) this.writeLink(l, 0);
@@ -696,52 +678,33 @@ export class Board3D {
       l.origin = [ax, az];
       // grow from the newly placed cell
       if (!l.edge && l.b === from) { const d = L.dir(l.b, l.a); l.dir = [d.x, d.z]; const [bx, , bz] = this.cellPos(l.b); l.origin = [bx, bz]; }
-      if (l.p === WOOD) { l.railSlot = l.edge ? N * 3 + l.slot : l.slot; l.ra = l.rb = instant ? 1 : 0; l.ta = l.tb = 1; }
       if (instant) this.writeLink(l, 1);
       else {
         this.writeLink(l, 0);
-        this.tweens.add(0.02, l.p === WOOD ? 0.22 : 0.26, t => this.writeLink(l, l.p === WOOD ? backOut(t) : easeOut(t)),
-          () => { const [mx, mz] = [l.origin[0] + l.dir[0] * 0.5 * l.len, l.origin[1] + l.dir[1] * 0.5 * l.len]; this.dust(mx, mz, l.p === WOOD ? 3 : 7, l.p === WOOD ? 0x9a7a5a : 0x9a958c); }, l);
+        // a gangway slides across from the new deck and stops flush with the other (an overshoot would
+        // push its boards into the deck's); a gangplank swings out with a little overshoot
+        const ease = l.p === WOOD && l.edge ? backOut : easeOut;
+        const at = l.edge ? 0.75 : 0.5;
+        this.tweens.add(0.02, l.p === WOOD ? 0.22 : 0.26, t => this.writeLink(l, ease(t)),
+          () => { const [mx, mz] = [l.origin[0] + l.dir[0] * at * l.len, l.origin[1] + l.dir[1] * at * l.len]; this.dust(mx, mz, l.p === WOOD ? 3 : 7, l.p === WOOD ? 0x9a7a5a : 0x9a958c); }, l);
         this.sound(l.p === WOOD ? 'creak' : 'grind', { delay: 0.02 });
       }
-    }
-    // Walkway rails stand only where the walkway runs along the outside of a group: inside a fused
-    // platform (a third piece touching both ends on that side) the rail drops away.
-    for (const l of this.links.values()) {
-      if (l.p !== WOOD) continue;
-      let ta = 1, tb = 1;
-      if (!l.edge) {
-        const nx = -l.dir[1], nz = l.dir[0];            // the rail A side (the walkway's local +z)
-        for (let k = 0; k < 6; k++) {
-          const c = this.ring[l.a * 6 + k];
-          if (c < 0 || cells[c] !== WOOD || c === l.b) continue;
-          const ring = this.ring;
-          let shared = false;
-          for (let q = 0; q < 6; q++) if (ring[l.b * 6 + q] === c) shared = true;
-          if (!shared) continue;
-          const pc = L.posOf(c);
-          if ((pc.x - l.origin[0]) * nx + (pc.z - l.origin[1]) * nz > 0) ta = 0; else tb = 0;
-        }
-      }
-      l.ta = ta; l.tb = tb;
-      if (instant) { l.ra = ta; l.rb = tb; this.writeLink(l, l.s ?? 1); }
-      else if (l.ra !== ta || l.rb !== tb) this.railDirty.add(l);
     }
     this.st.refresh(this.an, instant, from);
   }
 
   writeLink(l, s) {
-    const rot = Math.atan2(-l.dir[1], l.dir[0]);
-    if (l.p === WOOD) {
-      _o.position.set(l.origin[0], 0, l.origin[1]);
-      _o.scale.set(Math.max(0, s) * l.len, s > 0 ? 1 : 0, s > 0 ? 1 : 0);
-    } else {
-      _o.position.set(l.origin[0], 0, l.origin[1]);
-      _o.scale.set(s > 0 ? l.len : 0, Math.max(0, s), s > 0 ? 1 : 0);
+    if (l.p === WOOD && !l.edge) this.writeGangway(l, s);
+    else {
+      const rot = Math.atan2(-l.dir[1], l.dir[0]);
+      if (s <= 0.001) _o.scale.set(0, 0, 0);
+      else if (l.p === WOOD) _o.scale.set(s * l.len, 1, 1);
+      else _o.scale.set(l.len, s, 1);
+      _o.position.set(l.origin[0], l.p === WOOD ? this.lift[l.a] || 0 : 0, l.origin[1]);
+      _o.rotation.set(0, rot, 0);
+      _o.updateMatrix();
+      l.mesh.setMatrixAt(l.slot, _o.matrix);
     }
-    _o.rotation.set(0, rot, 0);
-    _o.updateMatrix();
-    l.mesh.setMatrixAt(l.slot, _o.matrix);
     const g = Math.max(this.lit[l.a] || 0, l.b != null ? this.lit[l.b] || 0 : 0);
     _col.setRGB(1, 1, 1);
     if (g > 0) { const [mix, lift] = this.glow[l.p] || this.glow[WOOD]; _col.lerp(_col2.setHex(l.p === STONE ? COLORS.stone.glow : COLORS.wood.glow), g * mix).multiplyScalar(1 + g * lift); }
@@ -751,25 +714,24 @@ export class Board3D {
     l.mesh.instanceMatrix.needsUpdate = true;
     l.mesh.instanceColor.needsUpdate = true;
     l.s = s;
-    if (l.p === WOOD && l.railSlot != null) {
-      // both rails ride on the walkway's middle; B is A turned round
-      const len = Math.max(0, s) * l.len;
-      const mx = l.origin[0] + l.dir[0] * 0.5 * len, mz = l.origin[1] + l.dir[1] * 0.5 * len;
-      for (const [mesh, r, turn] of [[this.I.railA, l.ra, 0], [this.I.railB, l.rb, Math.PI]]) {
-        if (s <= 0 || r <= 0.001) mesh.setMatrixAt(l.railSlot, _zeroM);
-        else {
-          _o.position.set(mx, 0, mz);
-          _o.rotation.set(0, rot + turn, 0);
-          _o.scale.set(len, r, 1);
-          _o.updateMatrix();
-          mesh.setMatrixAt(l.railSlot, _o.matrix);
-        }
-        mesh.setColorAt(l.railSlot, _col);
-        mesh.instanceMatrix.needsUpdate = true;
-        mesh.instanceColor.needsUpdate = true;
-      }
-    }
   }
+  // A gangway's boards are fixed to the world's plank grid, so it is never turned: it grows across the
+  // gap from whichever deck was built last (scaled along the link only), and each end rides its own
+  // column as it springs, so the boards always meet both decks.
+  writeGangway(l, s) {
+    if (s <= 0.001) { l.mesh.setMatrixAt(l.slot, _zeroM); return; }
+    const [ax, , az] = this.cellPos(l.a), [d0, d1] = l.dir, [ox, oz] = l.origin, k = s - 1;
+    const A00 = 1 + k * d0 * d0, A01 = k * d0 * d1, A11 = 1 + k * d1 * d1;
+    const ex = ax - ox, ez = az - oz;
+    const g = Tm.NEIGHBOUR[FWD[l.f]], la = this.lift[l.a] || 0, lb = this.lift[l.b] || 0;
+    const c1 = (lb - la) / (1 - 2 * Tm.DECK_A), c0 = la - Tm.DECK_A * c1;
+    _m4.set(A00, 0, A01, ox + A00 * ex + A01 * ez,
+      c1 * g[0], 1, c1 * g[1], c0,
+      A01, 0, A11, oz + A01 * ex + A11 * ez,
+      0, 0, 0, 1);
+    l.mesh.setMatrixAt(l.slot, _m4);
+  }
+
 
   // ---- effects ----------------------------------------------------------------------------------
 
@@ -895,7 +857,7 @@ export class Board3D {
     this.tweens.update(dt);
     // column springs (hover lift, impact dips)
     if (this.active.size) {
-      const cols = this.columns;
+      const cols = this.columns, moved = new Set();
       for (const i of [...this.active]) {
         const k = 260, d = 18;
         const a = (this.liftTarget[i] - this.lift[i]) * k - this.liftV[i] * d;
@@ -908,19 +870,17 @@ export class Board3D {
         _o.position.set(p.x, this.lift[i], p.z); _o.rotation.set(0, this.colRot[i], 0); _o.scale.set(1, 1, 1); _o.updateMatrix();
         cols.setMatrixAt(i, _o.matrix);
         const st = this.pieceState[i];
-        if (st) for (const q of st.parts) this.writePart(q, q.s ?? 1);
+        if (st) {
+          for (const q of st.parts) this.writePart(q, q.s ?? 1);
+          if (st.player === WOOD) moved.add(i);
+        }
         this.st.dirty.add(i);             // rims and lanterns ride on the column
       }
       cols.instanceMatrix.needsUpdate = true;
-    }
-    // walkway rails easing in or out
-    if (this.railDirty.size) {
-      const step = (a, b, r) => (a < b ? Math.min(b, a + dt * r) : Math.max(b, a - dt * r));
-      for (const l of [...this.railDirty]) {
-        l.ra = step(l.ra, l.ta, l.ta > l.ra ? 4.5 : 7);
-        l.rb = step(l.rb, l.tb, l.tb > l.rb ? 4.5 : 7);
-        this.writeLink(l, l.s ?? 1);
-        if (l.ra === l.ta && l.rb === l.tb) this.railDirty.delete(l);
+      // the Woodsman's gangways and clump floors ride the columns at both ends
+      if (moved.size) {
+        for (const l of this.links.values()) if (l.p === WOOD && l.s > 0 && (moved.has(l.a) || moved.has(l.b))) this.writeLink(l, l.s);
+        this.st.liftTris(moved);
       }
     }
     const lampScale = 0.45 + 0.55 * clamp(this.world.tod.lamp / 1.5, 0, 1.5);
@@ -957,7 +917,7 @@ export class Board3D {
   }
 }
 
-const _o = new THREE.Object3D(), _col = new THREE.Color(), _col2 = new THREE.Color(), _zeroM = new THREE.Matrix4().makeScale(0, 0, 0);
+const _o = new THREE.Object3D(), _col = new THREE.Color(), _col2 = new THREE.Color(), _zeroM = new THREE.Matrix4().makeScale(0, 0, 0), _m4 = new THREE.Matrix4();
 const LOCK = -0.035;                    // how far a piece of the winning path settles when it locks in
 // The Mason's end walls: the ledge's height, the parapet's top (below its coping) and its thickness.
 const PARAPET = { ledge: -0.05, top: 0.26, depth: 0.28 };

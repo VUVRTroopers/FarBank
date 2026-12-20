@@ -116,6 +116,54 @@ export function merge(parts) {
   return g;
 }
 
+// A flat-coloured convex slab from an outline (x, z pairs, either winding), y0 to y1, ready for merge().
+// The outline is turned clockwise as seen from above (x right, z towards the viewer), so that the top
+// and every side face outwards.
+export function slab(poly, y0, y1, top, side = top) {
+  let area = 0;
+  for (let i = 0; i < poly.length; i++) { const [ax, az] = poly[i], [bx, bz] = poly[(i + 1) % poly.length]; area += ax * bz - bx * az; }
+  const P = area > 0 ? poly.slice().reverse() : poly;
+  const pos = [], col = [];
+  const cTop = new THREE.Color(top), cSide = new THREE.Color(side);
+  const push = (c, ...v) => { for (let i = 0; i < v.length; i += 3) { pos.push(v[i], v[i + 1], v[i + 2]); col.push(c.r, c.g, c.b); } };
+  for (let i = 1; i + 1 < P.length; i++) {
+    const [ax, az] = P[0], [bx, bz] = P[i], [cx, cz] = P[i + 1];
+    push(cTop, ax, y1, az, bx, y1, bz, cx, y1, cz);
+  }
+  for (let i = 0; i < P.length; i++) {
+    const [ax, az] = P[i], [bx, bz] = P[(i + 1) % P.length];
+    push(cSide, ax, y1, az, ax, y0, az, bx, y0, bz, ax, y1, az, bx, y0, bz, bx, y1, bz);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2));
+  g.computeVertexNormals();
+  return g;
+}
+
+// Keep the part of a convex outline where nx·x + nz·z <= c.
+export function clip(poly, nx, nz, c) {
+  const out = [];
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length];
+    const da = nx * a[0] + nz * a[1] - c, db = nx * b[0] + nz * b[1] - c;
+    if (da <= 0) out.push(a);
+    if ((da < 0 && db > 0) || (da > 0 && db < 0)) { const t = da / (da - db); out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); }
+  }
+  return out;
+}
+
+// Area and centroid of an outline.
+export function centroid(poly) {
+  let a = 0, x = 0, z = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const [ax, az] = poly[i], [bx, bz] = poly[(i + 1) % poly.length], w = ax * bz - bx * az;
+    a += w; x += (ax + bx) * w; z += (az + bz) * w;
+  }
+  return a ? { area: Math.abs(a / 2), x: x / (3 * a), z: z / (3 * a) } : { area: 0, x: poly[0][0], z: poly[0][1] };
+}
+
 // Primitive shortcuts (all unit-ish, positioned by part()).
 export const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 export const cyl = (rt, rb, h, seg = 6) => new THREE.CylinderGeometry(rt, rb, h, seg);

@@ -279,7 +279,7 @@ export class Cranes {
     c.wait = 3 + ((hub * 0.618 + c.seed) % 1) * 5;
     if (instant) { c.s = 1; c.delay = 0; }
     else {
-      c.s = 0; c.delay = 0.45;      // after the walkways and walls have reached the new piece
+      c.s = 0; c.delay = 0.45;      // after the gangways and walls have reached the new piece
       this.board.sound(c.kind === WOOD ? 'crane-up' : 'hoist-up', { delay: 0.5 });
     }
     this.place(c);

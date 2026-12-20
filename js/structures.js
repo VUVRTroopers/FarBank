@@ -3,7 +3,7 @@
 // Every occupied cell reads its six neighbours (a 6-bit mask, see analysis.js) after each change:
 //   • rims: a crisp border in the owner's colours runs along each edge a piece does not share with a
 //     piece of its own, so a connected group is drawn with one outline around it;
-//   • clumps: three pieces that all touch each other fuse, the Woodsman's into one plank platform,
+//   • clumps: three pieces that all touch each other fuse, the Woodsman's into one boarded platform,
 //     the Mason's into a solid rampart (each lattice triangle is filled between its three cells);
 //   • lanterns: in the middle game each side's longest chain lights a lantern on every piece along
 //     it, and they burn brighter when that side is a move from winning (or cannot be stopped);
@@ -17,6 +17,7 @@ import { SQ3, part, merge, box, cyl, dodeca, clamp, lerp } from './geo.js';
 import { WOOD, STONE, EMPTY, DIRS } from './hex.js';
 import { LAMPS } from './analysis.js';
 import { Cranes } from './cranes.js';
+import { clumpFloor } from './timber.js';
 
 // Rim band: outer line just inside the column top, this wide and this tall.
 const RIM = { d: 0.468, w: 0.09, h: 0.05 };
@@ -68,21 +69,9 @@ function structureGeometries(K) {
   const R = 1 / SQ3;
   const tri = k => [Math.cos(k * 2 * Math.PI / 3) * R, -Math.sin(k * 2 * Math.PI / 3) * R];
   const T = [tri(0), tri(1), tri(2)];
-  // Woodsman: a floor of planks laid across, level with the walkways (whose slats sit just above it).
-  {
-    const parts = [], strips = 5, x0 = -R / 2, x1 = R;
-    const shades = [0xa8502a, 0xbd6032, 0xb35a2e, 0x9e4a26, 0xc06634];
-    for (let s = 0; s < strips; s++) {
-      const u0 = x0 + (x1 - x0) * s / strips, u1 = x0 + (x1 - x0) * (s + 1) / strips;
-      // half-width of the triangle at x (edges from the +x tip back to x0)
-      const hw = x => Math.max(0.004, (x1 - x) / (x1 - x0) * (R * SQ3 / 2));
-      // strips touch exactly: a sub-pixel gap would alias into dots
-      parts.push(prism([[u0, hw(u0)], [u1, hw(u1)], [u1, -hw(u1)], [u0, -hw(u0)]].reverse(), 0.205 * K, 0.262 * K, shades[s % 5], 0x5a2b14));
-    }
-    // a beam under the middle so the floor reads as carried, not floating
-    parts.push(part(box(R * 1.1, 0.05 * K, 0.06), { color: 0x5a2b14, at: [R * 0.05, 0.18 * K, 0] }));
-    g.triWood = merge(parts);
-  }
+  // Woodsman: the little triangle left open where three decks and their gangways meet, boarded over on
+  // the same plank grid, with a post under it (one shape for each of a cell's two triangles).
+  g.triWood = [0, 1].map(t => clumpFloor(t).geo);
   // Mason: a solid rampart up to the walls' coping, paved on top.
   g.triStone = merge([prism(T.slice().reverse(), 0, 0.352 * K, 0x8797ae, 0x66758b)]);
 
@@ -127,7 +116,7 @@ export class Structures {
     };
     this.I = {
       rim: { [WOOD]: inst(this.geo['rim' + WOOD], N * 6), [STONE]: inst(this.geo['rim' + STONE], N * 6) },
-      tri: { [WOOD]: inst(this.geo.triWood, N * 2), [STONE]: inst(this.geo.triStone, N * 2) },
+      tri: { [WOOD]: this.geo.triWood.map(g => inst(g, N)), [STONE]: inst(this.geo.triStone, N * 2) },
       lampPost: inst(this.geo.lampPost, N),
       glass: { [WOOD]: inst(this.geo.lampGlassWood, N, this.glassMat, false), [STONE]: inst(this.geo.lampGlassStone, N, this.glassMat, false) },
     };
@@ -388,25 +377,41 @@ export class Structures {
   }
 
   writeTri(id, p) {
-    const b = this.board, n = this.n, L = b.layout;
-    const mesh = this.I.tri[p], v = this.tri.s[p][id];
-    if (v <= 0.001) { mesh.setMatrixAt(id, _zero); return; }
-    const i = id >> 1, type = id & 1, ring = b.ring;
+    const b = this.board, L = b.layout;
+    const i = id >> 1, type = id & 1, ring = b.ring, v = this.tri.s[p][id];
+    // the Woodsman's two triangle shapes are separate meshes, one slot per cell
+    const mesh = p === WOOD ? this.I.tri[WOOD][type] : this.I.tri[STONE], slot = p === WOOD ? i : id;
+    if (v <= 0.001) { mesh.setMatrixAt(slot, _zero); return; }
     const cs = type === 0 ? [i, ring[i * 6], ring[i * 6 + 1]] : [i, ring[i * 6 + 1], ring[i * 6 + 2]];
-    let x = 0, z = 0;
-    for (const c of cs) { const q = L.posOf(c); x += q.x / 3; z += q.z / 3; }
-    _o.position.set(x, 0, z);
-    _o.rotation.set(0, type === 0 ? 0 : Math.PI / 3, 0);
-    if (p === WOOD) { const s = backOut(v); _o.scale.set(s, 1, s); }
-    else _o.scale.set(1, easeOut(v), 1);
+    let x = 0, z = 0, y = 0;
+    for (const c of cs) { const q = L.posOf(c); x += q.x / 3; z += q.z / 3; y += (b.lift[c] || 0) / 3; }
+    if (p === WOOD) {
+      // boarded on the world's plank grid, so never turned; it closes in from its corners, flush (an
+      // overshoot would push its boards into the gangways')
+      const s = easeOut(v);
+      _o.position.set(x, y, z);
+      _o.rotation.set(0, 0, 0);
+      _o.scale.set(s, 1, s);
+    } else {
+      _o.position.set(x, 0, z);
+      _o.rotation.set(0, type === 0 ? 0 : Math.PI / 3, 0);
+      _o.scale.set(1, easeOut(v), 1);
+    }
     _o.updateMatrix();
-    mesh.setMatrixAt(id, _o.matrix);
+    mesh.setMatrixAt(slot, _o.matrix);
     const dim = b.winner && p !== b.winner ? b.dim : 1;
-    mesh.setColorAt(id, _c.setRGB(dim, dim, dim));
+    mesh.setColorAt(slot, _c.setRGB(dim, dim, dim));
   }
 
+  // Columns that moved: the Woodsman's clump floors over them follow.
+  liftTris(cells) {
+    if (!this.an) return;
+    for (const t of this.an.tris) if (t.p === WOOD && t.cells.some(c => cells.has(c))) this.dirtyTri.add(t.id * 2 + (WOOD - 1));
+  }
+
+
   flush() {
-    for (const m of [this.I.rim[WOOD], this.I.rim[STONE], this.I.tri[WOOD], this.I.tri[STONE], this.I.lampPost, this.I.glass[WOOD], this.I.glass[STONE]]) {
+    for (const m of [this.I.rim[WOOD], this.I.rim[STONE], ...this.I.tri[WOOD], this.I.tri[STONE], this.I.lampPost, this.I.glass[WOOD], this.I.glass[STONE]]) {
       m.instanceMatrix.needsUpdate = true;
       if (m.instanceColor) m.instanceColor.needsUpdate = true;
     }

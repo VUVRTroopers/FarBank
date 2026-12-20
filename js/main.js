@@ -1646,7 +1646,7 @@ function heroRoute(path, w) {
   const home = w === WOOD ? 0 : n - 1;
   const cells = axis(path[0]) === home ? path.slice() : path.slice().reverse();
   const [s0, s1] = w === WOOD ? ['near', 'far'] : ['down', 'up'];
-  const edgeY = w === WOOD ? 0.26 : 0.43, standY = w === WOOD ? STAND.wood : STAND.stone;
+  const edgeY = w === WOOD ? 0.225 : 0.43, standY = w === WOOD ? STAND.wood : STAND.stone;
   const off = HEX_R + (w === WOOD ? 0.17 : 0.1);
   const edgeAt = (cell, side) => { const p = L.posOf(cell); const [ox, oz] = out[side]; return [p.x + ox * off, edgeY, p.z + oz * off]; };
   const span = [edgeAt(cells[0], s0), ...cells.map(c => { const p = L.posOf(c); return [p.x, standY, p.z]; }), edgeAt(cells[cells.length - 1], s1)];
