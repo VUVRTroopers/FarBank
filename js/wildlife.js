@@ -261,7 +261,7 @@ export class Wildlife {
   }
 
   // Tiny things are drawn at least this many art pixels long, so they never flicker in and out.
-  minScale(len, px = 2.5) { const c = this.board.closeness || 17; return Math.max(1, px / (len * c)); }
+  minScale(len, px = 2.5) { const c = this.board.artCloseness || this.board.closeness || 17; return Math.max(1, px / (len * c)); }
 
   mesh(geo, parent, mat = this.mat) { const m = new THREE.Mesh(geo, mat); m.castShadow = false; m.receiveShadow = true; parent.add(m); return m; }
 

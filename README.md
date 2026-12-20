@@ -63,6 +63,7 @@ That's the whole rulebook. The depth is in shapes like the one Hex players call 
   None of it ever reaches into an empty hex, so you can read the position at a glance.
 - **Online play** with an open-games lobby. The host picks side, board size, swap rule and clock. Dropped connections and reloads pick the game back up, and rematches swap sides.
 - 7×7 to 13×13 boards, game clocks, undo, hints, move review, keyboard play and a reduced-motion setting.
+- Four pixel sizes, from Chunky to Sharp, which draws the scene at your screen's own resolution.
 
 ## A short history of Hex
 

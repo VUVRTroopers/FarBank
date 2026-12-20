@@ -98,6 +98,7 @@ export class PixelRenderer {
     r.autoClear = true;
 
     this.artW = 2; this.artH = 2; this.pixel = 3;
+    this.outlineWidth = 1;                   // in art pixels: how far the outline pass looks for an edge
     const nearest = { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false };
     this.depthTex = new THREE.DepthTexture(2, 2);
     this.depthTex.type = THREE.UnsignedIntType;
@@ -145,7 +146,7 @@ export class PixelRenderer {
     this.devW = w; this.devH = h;
     this.artW = Math.ceil(w / this.pixel); this.artH = Math.ceil(h / this.pixel);
     for (const rt of [this.rtColor, this.rtNormal, this.rtPost]) rt.setSize(this.artW, this.artH);
-    this.post.uniforms.texel.value.set(1 / this.artW, 1 / this.artH);
+    this.post.uniforms.texel.value.set(this.outlineWidth / this.artW, this.outlineWidth / this.artH);
     // The canvas shows exactly w/pixel art pixels across.
     this.blit.uniforms.scale.value.set(w / (this.artW * this.pixel), h / (this.artH * this.pixel));
   }

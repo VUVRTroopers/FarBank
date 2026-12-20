@@ -143,6 +143,7 @@ export class Board3D {
     // Which of the stone textures' hand-drawn levels to show (0 = finest), set from the zoom.
     this.detail = { top: { value: 2 }, side: { value: 2 }, masonry: { value: 2 } };
     this.closeness = 0;                   // art pixels per world unit, for details that only show up close
+    this.artCloseness = 0;                // the same in the renderer's own art pixels (finer than closeness in Sharp)
     this.mat = {
       piece: new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }),
       top: detailMaterial(new THREE.MeshLambertMaterial({ map: basaltTopTexture(3) }), this.detail.top, 'top'),
@@ -410,8 +411,11 @@ export class Board3D {
   // How close the view is, in art pixels per world unit. Each stone texture shows the finest of its
   // levels whose texels are still no smaller than an art pixel (a little leeway, so the whole-board
   // view keeps its 16-texel look), and the cranes' crews come out once they would be big enough to read.
-  setDetail(pxPerUnit) {
-    this.closeness = pxPerUnit;
+  // In Sharp, `scale` of the renderer's art pixels make one of Fine's: the textures use the finer pixels,
+  // while what shows up close goes by Fine's, so it comes out at the same zoom on every setting.
+  setDetail(pxPerUnit, scale = 1) {
+    this.closeness = pxPerUnit / scale;
+    this.artCloseness = pxPerUnit;
     const pick = texelsPerUnit => { for (let L = 0; L < 2; L++) if (texelsPerUnit * (4 >> L) <= pxPerUnit * 1.1) return L; return 2; };
     this.detail.top.value = pick(16 / (2 * HEX_R * 0.955));     // a column's top: 16 texels across it
     this.detail.side.value = pick(1.6 * 16 * 0.8);             // its sides repeat 1.6 times a unit, seen at a slant

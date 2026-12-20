@@ -9,7 +9,8 @@ import { Particles } from './fx.js';
 import { Cast } from './characters.js';
 
 const DIST = 60;                                   // camera distance from the board centre
-export const PIXEL_TARGETS = { chunky: 13, medium: 17, fine: 23 };   // art pixels per cell
+// Art pixels per cell. Sharp (0) draws at the screen's own resolution, or half of it on the densest screens.
+export const PIXEL_TARGETS = { chunky: 13, medium: 17, fine: 23, sharp: 0 };
 const ZOOM_MAX = 5;                                // at most this much closer than the whole-board view
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -29,6 +30,7 @@ export class Stage {
     this.yaw = 0;
     this.yawMode = 'auto';
     this.pxTarget = PIXEL_TARGETS.medium;
+    this.pxScale = 1;                              // Sharp: how many of its art pixels make one of Fine's (see layout)
     this.insets = { top: 0, right: 0, bottom: 0, left: 0 };
     this.cssW = 1; this.cssH = 1; this.dpr = 1;
     this.s = 0.05;
@@ -104,7 +106,14 @@ export class Stage {
     const s = pick.s * 1.02;
     // The art-pixel size follows the board's natural fit, so easing or zooming the view never changes it.
     const s0 = smooth && this.base ? this.base.s0 : s;
-    const P = Math.max(1, Math.round(dpr / (s0 * this.pxTarget)));
+    const artPixel = target => Math.max(1, Math.round(dpr / (s0 * target)));
+    const P = this.pxTarget ? artPixel(this.pxTarget) : Math.max(1, Math.round(dpr / 2));
+    // Sharp only makes the picture finer. Whatever is measured in art pixels keeps the size it has in Fine:
+    // particles, labels, shake, and how close the view must be before the small details come out.
+    // Outlines stay about one CSS pixel wide.
+    this.pxScale = this.pxTarget ? 1 : Math.max(1, artPixel(PIXEL_TARGETS.fine) / P);
+    this.fx.scale = Math.round(this.pxScale);
+    this.pr.outlineWidth = this.pxTarget ? 1 : Math.max(1, Math.round(dpr / P));
     this.pr.setSize(W, H, dpr, P);
     const e = pick.e;
     // the fitted view: scale, the board's centre in view units and the free area's centre on screen
@@ -224,8 +233,8 @@ export class Stage {
     cam.updateProjectionMatrix();
     this.s = s;
     this.unitsPerArtPixel = u;
-    this.board.showLabels(this.labelsOn, u);
-    this.board.setDetail(1 / u);
+    this.board.showLabels(this.labelsOn, u * this.pxScale);
+    this.board.setDetail(1 / u, this.pxScale);
     const zoomed = this.zoomed;
     if (zoomed !== this.wasZoomed) { this.wasZoomed = zoomed; if (this.onZoom) this.onZoom(zoomed); }
   }
@@ -243,7 +252,7 @@ export class Stage {
 
   showLabels(on) {
     this.labelsOn = on;
-    this.board.showLabels(on, this.unitsPerArtPixel || 0.05);
+    this.board.showLabels(on, (this.unitsPerArtPixel || 0.05) * this.pxScale);
   }
 
   // Ground point under a screen position (CSS px from the canvas's top left), on the plane y = h.
@@ -306,8 +315,9 @@ export class Stage {
     const sub = this.sub || { x: 0, y: 0 };
     let ox = sub.x / this.pr.artW, oy = sub.y / this.pr.artH;
     if (sh > 0.02 && !this.reduced) {
-      ox += Math.round((Math.random() - 0.5) * sh * 16) / this.pr.artW;
-      oy += Math.round((Math.random() - 0.5) * sh * 16) / this.pr.artH;
+      const k = 16 * this.pxScale;
+      ox += Math.round((Math.random() - 0.5) * sh * k) / this.pr.artW;
+      oy += Math.round((Math.random() - 0.5) * sh * k) / this.pr.artH;
     }
     this.pr.render(this.scene, this.camera, { offsetX: ox, offsetY: oy });
   }

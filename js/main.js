@@ -121,7 +121,7 @@ function applySettings() {
   root.classList.toggle('full-motion', s.motion === 'full');
   if (stage) {
     stage.reduced = reducedMotion();
-    stage.pxTarget = PIXEL_TARGETS[s.pixel] || PIXEL_TARGETS.medium;
+    stage.pxTarget = Object.hasOwn(PIXEL_TARGETS, s.pixel) ? PIXEL_TARGETS[s.pixel] : PIXEL_TARGETS.medium;   // Sharp is 0
     stage.showLabels(s.coords);
     stage.layout();
   }
