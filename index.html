@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=9b10780826">
 </head>
 <body>
 <canvas id="view" tabindex="0" aria-label="The board. Use the arrow keys to choose a column and Enter to build on it."></canvas>
@@ -294,6 +294,40 @@
     setTimeout(function () { if (!window.__farbankStarted) show(); }, 25000);
   })();
 </script>
-<script type="module" src="js/main.js"></script>
+<!-- The version stamp (see tools/stamp.mjs): `npm run stamp` rewrites what is between the markers. -->
+<!-- stamp: begin -->
+<script type="importmap">
+{
+  "imports": {
+    "./js/ai-worker.js": "./js/ai-worker.js?v=9b10780826",
+    "./js/ai.js": "./js/ai.js?v=9b10780826",
+    "./js/analysis.js": "./js/analysis.js?v=9b10780826",
+    "./js/audio.js": "./js/audio.js?v=9b10780826",
+    "./js/board.js": "./js/board.js?v=9b10780826",
+    "./js/brain.js": "./js/brain.js?v=9b10780826",
+    "./js/characters.js": "./js/characters.js?v=9b10780826",
+    "./js/cranes.js": "./js/cranes.js?v=9b10780826",
+    "./js/firebase-config.js": "./js/firebase-config.js?v=9b10780826",
+    "./js/firebase-room.js": "./js/firebase-room.js?v=9b10780826",
+    "./js/fx.js": "./js/fx.js?v=9b10780826",
+    "./js/geo.js": "./js/geo.js?v=9b10780826",
+    "./js/hex.js": "./js/hex.js?v=9b10780826",
+    "./js/main.js": "./js/main.js?v=9b10780826",
+    "./js/netplay.js": "./js/netplay.js?v=9b10780826",
+    "./js/online.js": "./js/online.js?v=9b10780826",
+    "./js/pixel.js": "./js/pixel.js?v=9b10780826",
+    "./js/props.js": "./js/props.js?v=9b10780826",
+    "./js/sprites.js": "./js/sprites.js?v=9b10780826",
+    "./js/stage.js": "./js/stage.js?v=9b10780826",
+    "./js/structures.js": "./js/structures.js?v=9b10780826",
+    "./js/textures.js": "./js/textures.js?v=9b10780826",
+    "./js/three.js": "./js/three.js?v=9b10780826",
+    "./js/wildlife.js": "./js/wildlife.js?v=9b10780826",
+    "./js/world.js": "./js/world.js?v=9b10780826"
+  }
+}
+</script>
+<script type="module" src="js/main.js?v=9b10780826"></script>
+<!-- stamp: end -->
 </body>
 </html>

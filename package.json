@@ -5,6 +5,7 @@
   "description": "FarBank: Hex in a pixel-art 3D gorge. Static site; no build step.",
   "license": "MIT",
   "scripts": {
-    "test": "node --test tests/*.test.js"
+    "test": "node --test tests/*.test.js",
+    "stamp": "node tools/stamp.mjs"
   }
 }

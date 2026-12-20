@@ -93,10 +93,16 @@ python3 -m http.server 8000
 
 Then open http://localhost:8000. There's nothing to install or build: edit a file and reload the page. It has to be served over HTTP rather than opened from disk, because it uses ES modules. three.js and the font come from CDNs, so it needs an internet connection.
 
-The rules, the board analysis, the computer player and the online protocol have 37 tests, which run on Node.js 18 or later:
+The rules, the board analysis, the computer player and the online protocol have tests, which run on Node.js 18 or later:
 
 ```bash
 npm test
+```
+
+Before you publish a change to `js/` or `style.css`, stamp the page with a new version code, so visitors' browsers fetch the new files instead of mixing them with cached old ones. `npm test` fails until you do.
+
+```bash
+npm run stamp
 ```
 
 ### Where to start
@@ -132,6 +138,7 @@ npm test
 - `js/online.js`, `js/netplay.js`: online play (the lobby and the match, and the protocol under them).
 - `js/firebase-room.js`, `js/firebase-config.js`, `firebase/database.rules.json`: online play over Firebase.
 - `tests/`: the Node tests.
+- `tools/stamp.mjs`: stamps `index.html` with a version code, so browsers never mix old and new files (`npm run stamp`).
 
 </details>
 

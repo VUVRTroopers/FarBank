@@ -16,7 +16,8 @@ export class Brain {
     this.worker = null;
     if (!this.useWorker) return;
     try {
-      const w = new Worker(new URL('./ai-worker.js', import.meta.url), { type: 'module' });
+      // the worker gets this file's version stamp, and passes it on to what it loads (see tools/stamp.mjs)
+      const w = new Worker(new URL('./ai-worker.js' + new URL(import.meta.url).search, import.meta.url), { type: 'module' });
       w.onmessage = e => this.onMessage(e.data);
       w.onerror = e => { e.preventDefault?.(); this.workerFailed(); };
       w.onmessageerror = () => this.workerFailed();
