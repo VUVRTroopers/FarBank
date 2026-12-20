@@ -1,78 +1,161 @@
-# FarBank
+<p align="center">
+  <img src="docs/screenshots/hero.png" alt="A FarBank game in progress at golden hour: red timber decks and blue stone towers fight across a hex board that spans a river gorge, with a log cabin, pines and a campfire on the banks." width="100%">
+</p>
 
-A game of Hex on a pixel-art frontier gorge. The Woodsman builds a timber bridge from one bank to the other; the Mason raises a stone wall from the upper falls to the lower falls. The first to join their two sides wins, and someone always does.
+<h1 align="center">FarBank</h1>
 
-Play against the computer (Apprentice, Journeyman or Master), with a friend on the same device, against someone on another device, or watch two computers of any skill play each other.
+<p align="center">
+  <b>Hex on the frontier.</b> A woodsman and a mason, one gorge, and room for only one of them to get across.
+  <br><br>
+  <a href="https://vuvrtroopers.github.io/FarBank/"><b>Play it in your browser</b></a>
+  &nbsp;·&nbsp;
+  <a href="#run-it-yourself">Run it yourself</a>
+  &nbsp;·&nbsp;
+  <a href="#a-short-history-of-hex">A short history of Hex</a>
+</p>
 
-## Features
+---
 
-- Hex on 7×7, 9×9, 11×11 or 13×13 boards, with an optional swap rule and game clock.
-- A Monte Carlo tree search (MCTS with RAVE) computer player that runs in a Web Worker.
-- An isometric 3D diorama rendered as chunky pixel art with three.js: waterfalls, a log cabin, campfires and two little builders.
-- A board that reacts to play: neighbouring pieces join with walkways and walls, tight clusters fuse into platforms and ramparts, groups of three or more raise small cranes and hoists, lanterns light along each side's longest chain, and the day turns from morning to dusk as the game goes on.
-- An animated victory: a wave of light runs along the winning chain and the winner walks across it.
-- Wildlife and weathering: birds land on pieces, squirrels and marmots visit, and moss, ivy and nests creep over older pieces, all kept inside each piece's own hex.
-- Pinch, scroll and keyboard zoom, with finer detail and tiny work crews that show up close.
-- Watch mode with pause, pace control and stepping back through the moves while paused.
-- Online play: an open-games lobby, host settings (side, board size, swap rule, clock), takebacks by agreement, rematches with sides swapped, and recovery from dropped connections and reloads.
-- Move review, undo, hints, keyboard play and a reduced-motion setting.
+The Woodsman wants a bridge from the near bank to the far one. The Mason wants a wall from the upper falls to the lower. They build on the same board, one hex at a time, so every deck the Woodsman lays is a gap in the wall, and every tower the Mason raises is a hole in the bridge.
 
-## Running it
+Someone always gets across. Hex is a game that can't end in a draw.
 
-FarBank is a static site with no build step. It uses ES modules, so serve the folder over HTTP rather than opening `index.html` from disk:
+FarBank is about 10,000 lines of plain JavaScript, with no build step and no asset files: every model, texture, portrait and sound is made by code when the page loads.
+
+<p align="center">
+  <img src="docs/screenshots/victory.gif" alt="The last deck goes down, a wave of light runs along the winning chain from bank to bank, and the result card slides up: the Woodsman wins." width="800">
+  <br>
+  <sub>The last plank goes down on a 9×9 board. The light runs bank to bank along the winning chain, and the Woodsman walks it.</sub>
+</p>
+
+<table>
+  <tr>
+    <td width="66%"><img src="docs/screenshots/closeup.png" alt="Zoomed in: the Woodsman at a chopping block by the campfire, timber decks with lanterns and rails, and a stone tower with a little hoist and its crew."></td>
+    <td width="34%" rowspan="2"><img src="docs/screenshots/phone.png" alt="FarBank on a phone held upright: the board turned to fill the tall screen, with the toolbar along the bottom."></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/night.png" alt="The same kind of game at night: campfire and lanterns glowing, the river dark blue."></td>
+  </tr>
+  <tr>
+    <td><sub><b>Top:</b> zoom in and the crews come out. Groups of three raise cranes and hoists, and older pieces gather moss, nests and visiting birds. <b>Bottom:</b> by night, lanterns burn along each side's longest chain.</sub></td>
+    <td><sub>On a phone held upright the board turns to fill the screen. Pinch to zoom.</sub></td>
+  </tr>
+</table>
+
+## How to play
+
+1. Take turns building on any empty hex.
+2. The Woodsman (red) joins the two red banks. The Mason (blue) joins the two blue edges, the upper falls and the lower.
+3. The first to connect wins. The board can't fill up without one of you doing it.
+4. **Swap rule:** after the Woodsman's first build, the Mason may claim it instead of replying. It's on by default, and it's the reason to open somewhere modest.
+
+That's the whole rulebook. The depth is in shapes like the one Hex players call a *bridge*: two pieces that share two empty neighbours are as good as joined, because if your opponent blocks one gap you take the other. Strong players link whole chains of them before filling in a single gap.
+
+## What's in it
+
+- **Opponents:** the computer at three skills (Apprentice, Journeyman, Master), a friend on the same screen, or someone online. The computer is a Monte Carlo tree search that thinks in a Web Worker, so the scene never stalls.
+- **Watch mode:** set two computers on each other, pause, and step back through the moves to study them.
+- **A board that keeps up with the game:**
+  - neighbouring pieces join with plank walkways and stone walls, and tight clusters fuse into platforms and ramparts;
+  - lanterns light along each side's longest chain and brighten when someone is a move from winning;
+  - the day turns from morning to dusk as the board fills.
+
+  None of it ever reaches into an empty hex, so you can read the position at a glance.
+- **Online play** with an open-games lobby. The host picks side, board size, swap rule and clock. Dropped connections and reloads pick the game back up, and rematches swap sides.
+- 7×7 to 13×13 boards, game clocks, undo, hints, move review, keyboard play and a reduced-motion setting.
+
+## A short history of Hex
+
+**1942, Copenhagen.** The Danish poet and mathematician Piet Hein shows a new game at the Niels Bohr Institute, under the name *Polygon*. The newspaper *Politiken* prints it and sells pads of blank boards to play on.
+
+**1948, Princeton.** John Nash, a graduate student, comes up with the same game independently, two years before the thesis on equilibria that later brought a Nobel prize in economics. It catches on in the Fine Hall common room, where people call it *Nash*, or *John*. Hein later doubted that Nash had arrived at it independently.
+
+**Around 1950, Bell Labs.** Claude Shannon and Edward F. Moore build a machine that plays Hex. It has no program: the board is a network of resistors, and it picks its move by measuring voltages.
+
+**1952 and 1957.** Parker Brothers sells the game as *Hex*. Five years later Martin Gardner writes it up in *Mathematical Games*, the *Scientific American* column, and it has been a mathematicians' favourite since.
+
+### Why it holds up
+
+- **It can't be drawn.** However the board fills, exactly one player ends up connected. In 1979 David Gale showed that this fact is equivalent to the Brouwer fixed-point theorem.
+- **The first player can always win, but the proof won't say how.** Nash's proof steals the strategy. Suppose the second player had a winning strategy. Then the first player could make any move and follow that strategy from there, since an extra piece never hurts in Hex. So the second player has none, and since there are no draws, the first player must. The argument shows a winning strategy exists without saying anything about what it is. That's why the swap rule exists: open too strongly and your move gets taken.
+- **The strategy is still unknown at full size.** Computers have solved every opening up to 9×9. On 11×11, the size Hein first published, the answer is out of reach.
+
+In FarBank the swap rule is on by default. When the computer opens with it in play, it builds on the rim, because anything stronger would only be swapped.
+
+## Run it yourself
 
 ```bash
+git clone https://github.com/VUVRTroopers/FarBank.git
+cd FarBank
 python3 -m http.server 8000
 ```
 
-Then open http://localhost:8000. three.js 0.180 is loaded from a public CDN (jsDelivr, falling back to unpkg), and the font from Google Fonts, so the page needs an internet connection.
+Then open http://localhost:8000. There's nothing to install or build: edit a file and reload the page. It has to be served over HTTP rather than opened from disk, because it uses ES modules. three.js and the font come from CDNs, so it needs an internet connection.
 
-## Online play
-
-Online play has an open-games lobby: one player hosts (choosing side, board size, swap rule and clock) and anyone who opens the page can join. Each page publishes its match (settings, moves, clocks and requests) as a small presence record, and both sides reconcile what they see, so dropped connections and reloads recover the game. Two services can carry it, and the page picks one by itself:
-
-- **On Claude**, as a Claude artifact, it uses the artifact's own presence channel (`room`) with player names from the `user` capability. Players must be signed in to Claude and able to open the artifact.
-- **Anywhere else** (GitHub Pages, say), it uses a Firebase Realtime Database, if one is set up in `js/firebase-config.js`. Players sign in anonymously behind the scenes and type the name they want to be shown. Without a Firebase project, the Online option says that online play isn't set up, and everything else works as usual.
-
-The protocol (move encoding, validation and reconciling the two sides) is in `js/netplay.js` and has its own tests.
-
-### Setting up Firebase for GitHub Pages
-
-This takes about five minutes on Firebase's free plan, with no billing needed.
-
-1. Open the [Firebase console](https://console.firebase.google.com/) and create a project (any name; Google Analytics isn't needed).
-2. **Authentication** → Get started → **Sign-in method** → **Anonymous** → Enable → Save. Then, under **Settings** → **Authorized domains**, add your GitHub Pages domain (for example `yourname.github.io`).
-3. **Realtime Database** → Create database → pick a location → start in **locked mode**.
-4. In the database's **Rules** tab, replace everything with the contents of [`firebase/database.rules.json`](firebase/database.rules.json) and press **Publish**. The rules let each player write only their own small record, cap its size, and keep everyone else out.
-5. **Project settings** (the gear) → General → **Your apps** → add a **Web** app (Firebase Hosting isn't needed) and copy the `firebaseConfig` values it shows. Make sure they include `databaseURL`; if they don't, the database was created after the app, so copy them again.
-6. In `js/firebase-config.js`, replace `export default null;` with those values (the file shows the shape) and commit. GitHub Pages picks it up within a minute or two.
-
-The config values are public by design; the database rules are what keep the data safe. The free plan allows 100 players connected at once, which is plenty for playing with friends.
-
-## Tests
-
-The rules engine, the board analysis, the computer player and the online protocol have tests that run on Node.js 18 or later:
+The rules, the board analysis, the computer player and the online protocol have 37 tests, which run on Node.js 18 or later:
 
 ```bash
 npm test
 ```
 
-## Layout
+### Where to start
+
+| To change… | Look in |
+| --- | --- |
+| how the computer plays and how long it thinks | `js/ai.js` (`LEVELS` at the top) |
+| the visiting birds and critters, or the moss and nests | `js/wildlife.js` |
+| what grows out of clusters: rims, platforms, lanterns | `js/structures.js`, `js/cranes.js` |
+| the gorge, the water and the light through the day | `js/world.js` |
+| the pixel look: resolution, outlines, colour grade | `js/pixel.js` |
+| the sounds (all synthesised with Web Audio) | `js/audio.js` |
+| the rules, board sizes and swap rule | `js/hex.js` |
+
+<details>
+<summary>Every file</summary>
 
 - `index.html`, `style.css`: the page, menus and HUD.
-- `js/hex.js`: the rules (moves, swap rule, win detection).
-- `js/ai.js`, `js/ai-worker.js`, `js/brain.js`: the computer player and its worker.
-- `js/analysis.js`: reads the board after each move (neighbour masks, groups, chains, threats).
-- `js/stage.js`, `js/world.js`, `js/board.js`, `js/structures.js`, `js/cranes.js`, `js/characters.js`, `js/props.js`, `js/fx.js`: the 3D scene, pieces, set pieces and effects.
-- `js/wildlife.js`: the visiting birds and critters, and the growth on older pieces.
-- `js/pixel.js`: the pixel-art pipeline (low-resolution render, outlines, colour grading, hard-edged upscale).
-- `js/geo.js`, `js/textures.js`, `js/sprites.js`: board geometry, pixel textures, and the portraits, icons and emblem.
-- `js/three.js`: loads three.js from a CDN.
 - `js/main.js`: game flow, menus, input and saving.
-- `js/online.js`, `js/netplay.js`: online play (the lobby and match, and the protocol underneath them).
-- `js/firebase-room.js`, `js/firebase-config.js`, `firebase/database.rules.json`: online play over Firebase when the page runs outside Claude.
-- `js/audio.js`: sound effects and ambience, synthesised with the Web Audio API.
+- `js/hex.js`: the rules (moves, swap rule, win detection).
+- `js/ai.js`, `js/ai-worker.js`, `js/brain.js`: the computer player (MCTS with RAVE) and its worker.
+- `js/analysis.js`: reads the board after each move (neighbour masks, groups, chains, threats) for the scenery. Nothing in it affects the rules.
+- `js/stage.js`: the scene, camera, zoom and pan.
+- `js/world.js`, `js/props.js`: the gorge, river, falls, cabin, camps and lighting.
+- `js/board.js`, `js/structures.js`, `js/cranes.js`: the board, the pieces, and what grows out of them.
+- `js/characters.js`: the two builders and the victory walk.
+- `js/wildlife.js`: birds, squirrels, marmots, moths and butterflies, and the weathering on older pieces.
+- `js/fx.js`: particles (dust, spray, smoke, sparks).
+- `js/pixel.js`: the pixel-art pipeline (low-resolution render, outlines, colour grade, hard-edged upscale).
+- `js/geo.js`, `js/textures.js`, `js/sprites.js`: geometry helpers, pixel textures, and the portraits, icons and emblem.
+- `js/three.js`: loads three.js from jsDelivr, falling back to unpkg.
+- `js/audio.js`: sound effects, music and ambience.
+- `js/online.js`, `js/netplay.js`: online play (the lobby and the match, and the protocol under them).
+- `js/firebase-room.js`, `js/firebase-config.js`, `firebase/database.rules.json`: online play over Firebase.
+- `tests/`: the Node tests.
+
+</details>
+
+## Online play
+
+The page finds its own way online. Opened as a Claude artifact, it uses the artifact's built-in live channel, and players need to be signed in to Claude. Anywhere else, such as GitHub Pages, it uses a Firebase Realtime Database. Players are signed in anonymously behind the scenes and type the name they want to show. Without either, the Online option says it isn't set up, and everything else works as usual.
+
+`js/firebase-config.js` points at this project's Firebase database. If you fork FarBank and host it yourself, point it at your own.
+
+<details>
+<summary>Setting up Firebase for your own copy (about five minutes, free plan)</summary>
+
+1. Open the [Firebase console](https://console.firebase.google.com/) and create a project. Any name works, and Google Analytics isn't needed.
+2. **Authentication** → Get started → **Sign-in method** → **Anonymous** → Enable → Save. Then go to **Settings** → **Authorized domains** and add the domain you'll serve from, for example `yourname.github.io`.
+3. **Realtime Database** → Create database → pick a location → start in **locked mode**.
+4. In the database's **Rules** tab, replace everything with the contents of [`firebase/database.rules.json`](firebase/database.rules.json), then press **Publish**. The rules let each player write only their own small record, cap its size, and keep everyone else out.
+5. **Project settings** (the gear) → General → **Your apps** → add a **Web** app and copy the `firebaseConfig` values. Firebase Hosting isn't needed. Check that the values include `databaseURL`; if they don't, the database was created after the app, so copy them again.
+6. Put those values in `js/firebase-config.js` and commit.
+
+The config values are public by design; the database rules are what keep the data safe. The free plan allows 100 players connected at once.
+
+</details>
 
 ## Credits
 
-Hex was invented by Piet Hein in 1942 and, independently, by John Nash in 1948.
+- Hex was invented by Piet Hein in 1942 and, independently, by John Nash in 1948.
+- Rendering by [three.js](https://threejs.org/). Lettering in [Pixelify Sans](https://fonts.google.com/specimen/Pixelify+Sans).
+- For more on the game: [Hex on Wikipedia](https://en.wikipedia.org/wiki/Hex_(board_game)), Ryan Hayward's [Hex page](https://webdocs.cs.ualberta.ca/~hayward/hex/), and *Hex: The Full Story* by Ryan Hayward and Bjarne Toft.
