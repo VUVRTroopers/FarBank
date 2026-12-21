@@ -1,5 +1,5 @@
 // Every sound in FarBank is synthesised with Web Audio: knocks and thuds for the pieces, plucked
-// strings for the music, and for ambience a running stream, birds, crickets and a crackling fire.
+// strings for the music, and for ambience a soft running stream, birds, crickets and a crackling fire.
 
 const A4 = 440;
 const noteHz = semis => A4 * Math.pow(2, semis / 12);
@@ -8,25 +8,6 @@ const PENTA = [-7, -5, -3, 0, 2, 5, 7, 9, 12, 14, 17, 19, 21, 24];
 
 // How loud the stream sits under the other sounds.
 const STREAM_LEVEL = 0.5;
-
-// How fast a bubble of this pitch dies away (per second), and for how long it can be heard.
-const damping = hz => 0.043 * hz + 0.0014 * Math.pow(hz, 1.5);
-const ringTime = hz => Math.min(0.12, 4.6 / damping(hz));
-
-// One bubble into L and R from sample i0: a sine that rings briefly and lifts about a tenth in
-// pitch as it closes, placed at `pan` (-1 left to 1 right). A two-pole resonator does the ringing,
-// so it costs a few sums a sample.
-function ring(L, R, i0, hz, amp, pan, SR) {
-  const dmp = damping(hz), n = Math.floor(ringTime(hz) * SR), r = Math.exp(-dmp / SR), r2 = r * r;
-  let w = 2 * Math.PI * hz / SR, a1 = 2 * r * Math.cos(w), y1 = 0, y2 = 0, x = 1;
-  const g = amp * Math.sin(w), side = (pan + 1) * Math.PI / 4, gl = g * Math.cos(side), gr = g * Math.sin(side);
-  for (let j = 0, k = i0; j < n; j++, k++) {
-    if (j && (j & 15) === 0) { w = 2 * Math.PI * hz * (1 + 0.1 * dmp * j / SR) / SR; a1 = 2 * r * Math.cos(w); }
-    const y = a1 * y1 - r2 * y2 + x;
-    x = 0; y2 = y1; y1 = y;
-    L[k] += gl * y; R[k] += gr * y;
-  }
-}
 
 // A smooth random swing between -1 and 1 that turns `per` times a second, read at ever-later times.
 function swing(per) {
@@ -38,62 +19,69 @@ function swing(per) {
   };
 }
 
-// A running stream, drawn a stretch at a time as it is needed, so it never comes round the same way
-// twice. It is made of countless small bubbles, each a sine that rings for a few milliseconds and
-// lifts a touch in pitch as it closes (bigger bubbles are lower, louder and ring longer), over a
-// soft dark wash. The bubbles come faster and slower, and higher and lower, as the water babbles,
-// with little rushes where it breaks over a stone and the odd deeper glug, each from its own place
-// across the gorge.
+// The stream's three voices: a low body, the main hush of moving water and a little brightness on
+// top. Each is noise through a gentle band-pass, breathing slowly in level (`slow` times a second,
+// by `depth`) and, for the upper two, with a faint quick shimmer that keeps it sounding like water
+// rather than wind.
+const VOICES = [
+  { hz: 230, q: 0.7, gain: 1.0, slow: 0.13, depth: 0.3, quick: 0, shimmer: 0 },
+  { hz: 520, q: 0.8, gain: 0.9, slow: 0.21, depth: 0.35, quick: 13, shimmer: 0.08 },
+  { hz: 1200, q: 0.9, gain: 0.25, slow: 0.29, depth: 0.45, quick: 17, shimmer: 0.14 },
+];
+
+// A running stream heard from up on the cliffs: a soft hush of water that slowly swells and settles,
+// with no hiss on top, no rumble underneath and nothing in it that stands out. It is drawn a stretch at
+// a time as it is needed, so it never comes round the same way twice, and each side has its own water
+// with a little in common, so it sits wide and quietly around the scene.
 class Stream {
   constructor(SR) {
     this.SR = SR;
-    this.TAIL = Math.ceil(0.13 * SR);         // room for the last bubbles to ring past the stretch
-    this.L = new Float32Array(0); this.R = new Float32Array(0); this.used = 0;
-    this.t = 0;                               // seconds drawn so far
-    this.next = 0; this.glug = 1;             // when the next bubble and the next glug come
-    this.rush = { at: -1, len: 0, next: 0.5 };
-    this.busy = swing(3); this.pitch = swing(1.5); this.swell = swing(0.4);
-    this.wash = [0, 0, 0, 0];                 // the wash's filters, two to a side
+    this.t = 0;                                  // seconds drawn so far
+    this.L = new Float32Array(0); this.R = new Float32Array(0);
+    this.flow = swing(0.06);                     // the whole stream rising and falling
+    this.k = 1 - Math.exp(-2 * Math.PI * 1800 / SR);   // softens whatever is left above the top voice
+    this.top = [0, 0];
+    this.voices = VOICES.map(v => {
+      const w = 2 * Math.PI * v.hz / SR, al = Math.sin(w) / (2 * v.q), a0 = 1 + al;
+      return {
+        ...v, b0: al / a0, a1: -2 * Math.cos(w) / a0, a2: (1 - al) / a0,
+        st: [0, 0, 0, 0, 0, 0, 0, 0],            // x1 x2 y1 y2 for each side
+        breathe: [swing(v.slow), swing(v.slow)], flick: v.quick ? [swing(v.quick), swing(v.quick)] : null,
+      };
+    });
   }
 
   // The next n samples of stream as [left, right]: views that hold until the next call.
   draw(n) {
-    const { SR, TAIL } = this, Rn = Math.random, need = n + TAIL;
-    if (this.L.length < need) {
-      const L = new Float32Array(need), R = new Float32Array(need);
-      L.set(this.L.subarray(this.used, this.used + TAIL)); R.set(this.R.subarray(this.used, this.used + TAIL));
-      this.L = L; this.R = R;
-    } else {
-      // what rang past the last stretch moves to the front
-      this.L.copyWithin(0, this.used, this.used + TAIL); this.L.fill(0, TAIL);
-      this.R.copyWithin(0, this.used, this.used + TAIL); this.R.fill(0, TAIL);
+    if (this.L.length < n) { this.L = new Float32Array(n); this.R = new Float32Array(n); }
+    const { L, R, SR, voices, k, top } = this, t0 = this.t, Rn = Math.random, B = 32;
+    L.fill(0, 0, n); R.fill(0, 0, n);
+    const gl = new Float64Array(voices.length), gr = new Float64Array(voices.length);
+    for (let i = 0; i < n; i += B) {
+      // the levels move slowly, so working them out every 32 samples is plenty
+      const t = t0 + i / SR, flow = 0.09 * (1 + 0.18 * this.flow(t));
+      voices.forEach((v, j) => {
+        gl[j] = flow * v.gain * (1 + v.depth * v.breathe[0](t)) * (v.flick ? 1 + v.shimmer * v.flick[0](t) : 1);
+        gr[j] = flow * v.gain * (1 + v.depth * v.breathe[1](t)) * (v.flick ? 1 + v.shimmer * v.flick[1](t) : 1);
+      });
+      const end = Math.min(n, i + B);
+      for (let m = i; m < end; m++) {
+        // each side's own water, with a little shared between them
+        const c = Rn() * 2 - 1, xl = (Rn() * 2 - 1) * 0.8 + c * 0.6, xr = (Rn() * 2 - 1) * 0.8 + c * 0.6;
+        let l = 0, r = 0;
+        for (let j = 0; j < voices.length; j++) {
+          const v = voices[j], s = v.st;
+          const yl = v.b0 * (xl - s[1]) - v.a1 * s[2] - v.a2 * s[3];
+          s[1] = s[0]; s[0] = xl; s[3] = s[2]; s[2] = yl;
+          const yr = v.b0 * (xr - s[5]) - v.a1 * s[6] - v.a2 * s[7];
+          s[5] = s[4]; s[4] = xr; s[7] = s[6]; s[6] = yr;
+          l += yl * gl[j]; r += yr * gr[j];
+        }
+        top[0] += k * (l - top[0]); top[1] += k * (r - top[1]);
+        L[m] = top[0]; R[m] = top[1];
+      }
     }
-    const { L, R } = this, t0 = this.t, end = t0 + n / SR;
-    // the wash: noise softened twice, a little different on each side, swelling slowly
-    const k = 1 - Math.exp(-2 * Math.PI * 600 / SR), w = this.wash;
-    let lvl = 0;
-    for (let i = 0; i < n; i++) {
-      if ((i & 63) === 0) lvl = 0.006 * (1 + 0.35 * this.swell(t0 + i / SR));
-      w[0] += k * (Rn() * 2 - 1 - w[0]); w[1] += k * (w[0] - w[1]);
-      w[2] += k * (Rn() * 2 - 1 - w[2]); w[3] += k * (w[2] - w[3]);
-      L[i] += w[1] * lvl; R[i] += w[3] * lvl;
-    }
-    // the bubbles
-    const rush = this.rush;
-    while (this.next < end) {
-      const t = this.next;
-      if (t >= rush.next) { rush.at = rush.next; rush.len = 0.12 + 0.3 * Rn(); rush.next = rush.at + rush.len - Math.log(1 - Rn()) * 1.6; }
-      const u = t - rush.at < rush.len ? Math.sin(Math.PI * (t - rush.at) / rush.len) : 0;
-      const hz = 1150 * Math.exp(0.4 * this.pitch(t) - 0.25 * u + (Rn() + Rn() + Rn() - 1.5) * 0.9);
-      if (hz > 280 && hz < 4200) ring(L, R, Math.floor((t - t0) * SR), hz, 0.066 * Math.pow(1000 / hz, 0.4) * (0.15 + 0.85 * Rn() * Rn()), Rn() * 1.6 - 0.8, SR);
-      this.next += -Math.log(1 - Rn()) / (180 * Math.exp(0.7 * this.busy(t)) * (1 + 2.5 * u));
-    }
-    // now and then a deeper glug
-    while (this.glug < end) {
-      ring(L, R, Math.floor((this.glug - t0) * SR), 210 + Rn() * 260, 0.006 + 0.008 * Rn(), (Rn() - 0.5) * 1.2, SR);
-      this.glug += -Math.log(1 - Rn()) / 0.45;
-    }
-    this.t = end; this.used = n;
+    this.t = t0 + n / SR;
     return [L.subarray(0, n), R.subarray(0, n)];
   }
 }
@@ -340,9 +328,9 @@ export class Sound {
 
   startAmbience() {
     this.water = this.makeWater();
-    // Birds by day, crickets after dusk, the fire's crackle and the water's bubbles are all short
-    // events scheduled a couple of seconds ahead. Nothing here holds a steady pitch, so no tone can
-    // hang over the game.
+    // Birds by day, crickets after dusk and the fire's crackle are short events scheduled a couple of
+    // seconds ahead, and the stream is drawn on ahead with them. Nothing here holds a steady pitch, so
+    // no tone can hang over the game.
     const tick = () => {
       if (!this.ctx) return;
       this.ambience(this.ctx.currentTime, 2);
@@ -364,20 +352,14 @@ export class Sound {
   // ---- Water ----
   // A stream running through the gorge, kept low under everything else (see Stream). It is drawn a
   // quarter of a second at a time, a few seconds ahead of the clock, in small slices a few frames
-  // apart so the game never stutters for it (more at once if the game falls behind). Each stretch overlaps the next by a few milliseconds and
-  // the two cross-fade, so if one ever came late the stream would fade out and back in, never click.
-  // Water lapping at the columns is scheduled as events on top.
+  // apart so the game never stutters for it (more at once if the game falls behind). Each stretch
+  // overlaps the next by a few milliseconds and the two cross-fade, so if one ever came late the
+  // stream would fade out and back in, never click.
   makeWater() {
     const c = this.ctx;
     const out = c.createGain(); out.gain.value = 0; out.connect(this.amb);
     out.gain.setTargetAtTime(STREAM_LEVEL, c.currentTime, 0.8);   // fades in over a couple of seconds
-    const panned = (node, pan) => {
-      if (!c.createStereoPanner) { node.connect(out); return; }
-      const p = c.createStereoPanner(); p.pan.value = pan; node.connect(p).connect(out);
-    };
-    // three places across the scene for the lapping to come from
-    const spots = [-0.5, 0, 0.5].map(pan => { const g = c.createGain(); panned(g, pan); return { pan, g }; });
-    return { out, spots, level: STREAM_LEVEL, stream: new Stream(c.sampleRate), base: 0, frame: -1, carry: null, until: 0, timer: 0 };
+    return { out, level: STREAM_LEVEL, stream: new Stream(c.sampleRate), base: 0, frame: -1, carry: null, until: 0, timer: 0 };
   }
 
   // Keeps the stream drawn about three and a half seconds ahead of `now`.
@@ -429,27 +411,8 @@ export class Sound {
     g.setTargetAtTime(w.level, t + 1, 1.6);
   }
 
-  waterEvents(t0, span) {
+  waterEvents(t0) {
     this.feedWater(t0);
-    // now and then water lapping at the columns
-    if (Math.random() < 0.2 * span) this.slosh(t0 + Math.random() * span);
-  }
-
-  // Water lapping against the columns: a soft low swell that sinks as it falls back.
-  slosh(t) {
-    const c = this.ctx, src = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
-    const len = 0.45 + Math.random() * 0.5;
-    src.buffer = this.noise; src.playbackRate.value = 0.7 + Math.random() * 0.3;
-    f.type = 'lowpass'; f.Q.value = 2;
-    f.frequency.setValueAtTime(520 + Math.random() * 200, t);
-    f.frequency.exponentialRampToValueAtTime(200, t + len);
-    g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(0.018 + Math.random() * 0.012, t + len * 0.3);
-    g.gain.exponentialRampToValueAtTime(0.0005, t + len);
-    const spots = this.water ? this.water.spots : null;
-    const out = spots ? spots[Math.floor(Math.random() * 3)].g : this.amb;
-    src.connect(f).connect(g).connect(out);
-    src.start(t, Math.random() * 1.5); src.stop(t + len + 0.05);
   }
 
   // One cricket's chirp: a short trill of three to five soft pulses, somewhere off to one side.

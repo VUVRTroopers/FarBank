@@ -136,7 +136,7 @@ npm run stamp
 - `js/pixel.js`: the pixel-art pipeline (low-resolution render, outlines, colour grade, hard-edged upscale).
 - `js/geo.js`, `js/textures.js`, `js/sprites.js`: geometry helpers, pixel textures, and the portraits, icons and emblem.
 - `js/three.js`: loads three.js from jsDelivr, falling back to unpkg.
-- `js/audio.js`: sound effects, music and ambience (the stream is thousands of tiny ringing bubbles, drawn fresh as it plays, so it is never a recording or a loop).
+- `js/audio.js`: sound effects, music and ambience (the stream is a soft, slowly breathing hush of shaped noise, drawn fresh as it plays, so it is never a recording or a loop).
 - `js/online.js`, `js/netplay.js`: online play (the lobby and the match, and the protocol under them).
 - `js/firebase-room.js`, `js/firebase-config.js`, `firebase/database.rules.json`: online play over Firebase.
 - `brand/`: the tab icons and the picture shown when a link to the game is shared. If you host your own copy, change the `og:url` and `og:image` addresses in `index.html` to yours.
