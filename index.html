@@ -24,7 +24,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="style.css?v=000f5c2d4a">
+<link rel="stylesheet" href="style.css?v=2b2dbc4816">
 </head>
 <body>
 <canvas id="view" tabindex="0" aria-label="The board. Use the arrow keys to choose a column and Enter to build on it."></canvas>
@@ -41,7 +41,12 @@
     <button id="btn-settings" class="wbtn sq" type="button" aria-label="Settings" title="Settings" data-icon="gear"></button>
   </header>
 
-  <div class="sign-wrap"><div id="sign" class="sign"><span id="sign-mark" class="sign-mark"></span><span id="sign-text">Ready</span></div></div>
+  <div class="sign-wrap">
+    <div id="sign" class="sign"><span id="sign-mark" class="sign-mark"></span><span id="sign-text">Ready</span></div>
+    <div id="odds" class="odds" hidden aria-hidden="true" title="Each side's chances, as the coach sees them">
+      <span id="odds-wood" class="odds-pct wood">50%</span><span class="odds-track"><i id="odds-fill"></i></span><span id="odds-stone" class="odds-pct stone">50%</span>
+    </div>
+  </div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <section id="card-1" class="card wood" aria-label="Woodsman">
@@ -69,10 +74,15 @@
         <p id="result-sub" class="result-sub"></p>
       </div>
     </div>
+    <div id="turns" class="turns" hidden>
+      <p class="turns-head"><b>Where it turned</b><span id="turns-note"></span></p>
+      <ol id="turns-list" class="turns-list"></ol>
+    </div>
     <div class="result-actions">
       <button id="res-again" class="wbtn primary" type="button">Play again</button>
       <button id="res-switch" class="wbtn" type="button">Switch sides</button>
       <button id="res-review" class="wbtn" type="button">Review moves</button>
+      <button id="res-turns" class="wbtn" type="button" hidden>Where it turned</button>
       <button id="res-leave" class="wbtn" type="button" hidden>Leave</button>
     </div>
   </div>
@@ -90,12 +100,24 @@
     </div>
   </div>
 
+  <div id="coach-note" class="coach-note" hidden role="status" aria-live="polite">
+    <p class="cn-head"><b id="cn-title">That one slipped</b><span id="cn-odds" class="cn-odds"></span></p>
+    <p id="cn-text" class="cn-text"></p>
+    <p id="cn-tip" class="cn-tip" hidden></p>
+    <div class="cn-actions">
+      <button id="cn-again" class="wbtn primary" type="button" title="Take the move back and find a better one">Try again</button>
+      <button id="cn-show" class="wbtn" type="button" title="Take the move back and mark the better one">Show me</button>
+      <button id="cn-keep" class="wbtn" type="button">Keep playing</button>
+    </div>
+  </div>
+
   <nav class="tools" aria-label="Game actions">
     <button id="act-pause" class="wbtn tool" type="button" data-icon="pause" data-state="false" title="Pause (P)" aria-pressed="false" hidden><span>Pause</span></button>
     <button id="act-speed" class="wbtn tool" type="button" data-icon="pace-normal" data-pace="normal" title="Pace between moves (F)" hidden><span>Normal</span></button>
     <button id="act-swap" class="wbtn tool" type="button" data-icon="swap" title="Claim the opening (S)"><span>Swap</span></button>
     <button id="act-undo" class="wbtn tool" type="button" data-icon="undo" title="Take back (U)"><span>Undo</span></button>
     <button id="act-hint" class="wbtn tool" type="button" data-icon="hint" title="Ask for a hint (H)"><span>Hint</span></button>
+    <button id="act-heat" class="wbtn tool" type="button" data-icon="heat" title="Show where the strong moves are (G)" aria-pressed="false" hidden><span>Spots</span></button>
     <button id="act-build" class="wbtn tool primary" type="button" data-icon="play" title="Build on the chosen column (Enter)" hidden><span>Build</span></button>
     <button id="act-resign" class="wbtn tool" type="button" data-icon="flag" title="Resign"><span>Resign</span></button>
     <button id="act-claim" class="wbtn tool primary" type="button" data-icon="crown" title="Claim the win" hidden><span>Claim</span></button>
@@ -191,6 +213,7 @@
         <label><input type="radio" name="clock" value="20"><span>20 min</span></label>
       </div>
     </fieldset>
+    <label class="check" id="f-coach"><input type="checkbox" name="coach" id="opt-coach"><span><b>Coach.</b> Shows your chances as you play, explains a move that throws them away, and can mark the strong spots.</span></label>
     <label class="check"><input type="checkbox" name="swap" id="opt-swap" checked><span><b>Swap rule.</b> After the Woodsman's first build, the Mason may claim it.</span></label>
 
     <div class="menu-actions">
@@ -264,12 +287,13 @@
       <li>Two pieces with two shared empty neighbours form a <b>bridge</b>: if the opponent takes one, take the other.</li>
       <li>Blocking from a distance works better than blocking up close.</li>
       <li>The centre is strong early on; the corners are weak.</li>
+      <li>Learning? Turn on the <b>Coach</b> in the menu, and play on 7×7 or 9×9 first. The bar under the sign shows each side's chances, and a move that throws yours away is explained, with the chance to try again. <b>Spots</b> marks where the strong moves are: try finding your move first, then check.</li>
     </ul>
     <h3>Controls</h3>
     <ul>
       <li>Click or tap a column to build. On touch screens, tap once to preview and again to build.</li>
       <li>Zoom in to see the building up close: pinch the board, or scroll over it with a mouse or trackpad. Drag to look around while zoomed in; the corner button, or 0, shows the whole board again.</li>
-      <li>Keyboard: arrow keys move the cursor, Enter builds, U takes back, H gives a hint, S swaps, M lists the moves, C shows labels, + and − zoom, Esc opens the menu.</li>
+      <li>Keyboard: arrow keys move the cursor, Enter builds, U takes back, H gives a hint, G shows the strong spots (with the Coach on), S swaps, M lists the moves, C shows labels, + and − zoom, Esc opens the menu.</li>
       <li>Watching two computers: P pauses and resumes, F changes the pace between moves. While paused, open Moves to step back through the game.</li>
     </ul>
   </form>
@@ -314,36 +338,38 @@
 <script type="importmap">
 {
   "imports": {
-    "./js/ai-worker.js": "./js/ai-worker.js?v=000f5c2d4a",
-    "./js/ai.js": "./js/ai.js?v=000f5c2d4a",
-    "./js/analysis.js": "./js/analysis.js?v=000f5c2d4a",
-    "./js/audio.js": "./js/audio.js?v=000f5c2d4a",
-    "./js/board.js": "./js/board.js?v=000f5c2d4a",
-    "./js/brain.js": "./js/brain.js?v=000f5c2d4a",
-    "./js/characters.js": "./js/characters.js?v=000f5c2d4a",
-    "./js/cranes.js": "./js/cranes.js?v=000f5c2d4a",
-    "./js/firebase-config.js": "./js/firebase-config.js?v=000f5c2d4a",
-    "./js/firebase-room.js": "./js/firebase-room.js?v=000f5c2d4a",
-    "./js/fx.js": "./js/fx.js?v=000f5c2d4a",
-    "./js/geo.js": "./js/geo.js?v=000f5c2d4a",
-    "./js/hex.js": "./js/hex.js?v=000f5c2d4a",
-    "./js/main.js": "./js/main.js?v=000f5c2d4a",
-    "./js/netplay.js": "./js/netplay.js?v=000f5c2d4a",
-    "./js/online.js": "./js/online.js?v=000f5c2d4a",
-    "./js/pixel.js": "./js/pixel.js?v=000f5c2d4a",
-    "./js/props.js": "./js/props.js?v=000f5c2d4a",
-    "./js/sprites.js": "./js/sprites.js?v=000f5c2d4a",
-    "./js/stage.js": "./js/stage.js?v=000f5c2d4a",
-    "./js/structures.js": "./js/structures.js?v=000f5c2d4a",
-    "./js/textures.js": "./js/textures.js?v=000f5c2d4a",
-    "./js/three.js": "./js/three.js?v=000f5c2d4a",
-    "./js/timber.js": "./js/timber.js?v=000f5c2d4a",
-    "./js/wildlife.js": "./js/wildlife.js?v=000f5c2d4a",
-    "./js/world.js": "./js/world.js?v=000f5c2d4a"
+    "./js/ai-worker.js": "./js/ai-worker.js?v=2b2dbc4816",
+    "./js/ai.js": "./js/ai.js?v=2b2dbc4816",
+    "./js/analysis.js": "./js/analysis.js?v=2b2dbc4816",
+    "./js/audio.js": "./js/audio.js?v=2b2dbc4816",
+    "./js/board.js": "./js/board.js?v=2b2dbc4816",
+    "./js/brain.js": "./js/brain.js?v=2b2dbc4816",
+    "./js/characters.js": "./js/characters.js?v=2b2dbc4816",
+    "./js/coach.js": "./js/coach.js?v=2b2dbc4816",
+    "./js/cranes.js": "./js/cranes.js?v=2b2dbc4816",
+    "./js/firebase-config.js": "./js/firebase-config.js?v=2b2dbc4816",
+    "./js/firebase-room.js": "./js/firebase-room.js?v=2b2dbc4816",
+    "./js/fx.js": "./js/fx.js?v=2b2dbc4816",
+    "./js/geo.js": "./js/geo.js?v=2b2dbc4816",
+    "./js/hex.js": "./js/hex.js?v=2b2dbc4816",
+    "./js/main.js": "./js/main.js?v=2b2dbc4816",
+    "./js/netplay.js": "./js/netplay.js?v=2b2dbc4816",
+    "./js/online.js": "./js/online.js?v=2b2dbc4816",
+    "./js/pixel.js": "./js/pixel.js?v=2b2dbc4816",
+    "./js/props.js": "./js/props.js?v=2b2dbc4816",
+    "./js/reasons.js": "./js/reasons.js?v=2b2dbc4816",
+    "./js/sprites.js": "./js/sprites.js?v=2b2dbc4816",
+    "./js/stage.js": "./js/stage.js?v=2b2dbc4816",
+    "./js/structures.js": "./js/structures.js?v=2b2dbc4816",
+    "./js/textures.js": "./js/textures.js?v=2b2dbc4816",
+    "./js/three.js": "./js/three.js?v=2b2dbc4816",
+    "./js/timber.js": "./js/timber.js?v=2b2dbc4816",
+    "./js/wildlife.js": "./js/wildlife.js?v=2b2dbc4816",
+    "./js/world.js": "./js/world.js?v=2b2dbc4816"
   }
 }
 </script>
-<script type="module" src="js/main.js?v=000f5c2d4a"></script>
+<script type="module" src="js/main.js?v=2b2dbc4816"></script>
 <!-- stamp: end -->
 </body>
 </html>

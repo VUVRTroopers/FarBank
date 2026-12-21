@@ -453,6 +453,43 @@ export class Board3D {
     this.lastRing.visible = cell >= 0;
   }
 
+  // The coach's hot spots: empty columns glow warm where the strong moves are, brighter for stronger.
+  // spots: [{ cell, t }] with t in 0..1, or null to clear. Each glow is a flat hexagon on the column's own
+  // top, inside its rim, so it never reaches a neighbour or hides a piece.
+  setHeat(spots) {
+    this.heatSpots = spots && spots.length ? spots : null;
+    if (!this.heatSpots) { if (this.heat) this.heat.visible = false; return; }
+    if (!this.heat) {
+      const N = this.n * this.n;
+      const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+      const mesh = this.heat = new THREE.InstancedMesh(hexDisc(HEX_R * 0.8), mat, N);
+      mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(N * 3), 3);
+      mesh.renderOrder = 3; mesh.layers.set(1); mesh.frustumCulled = false;
+      this.root.add(mesh);
+    }
+    let k = 0;
+    for (const { cell, t } of this.heatSpots) {
+      if (cell < 0 || cell >= this.cells.length || this.cells[cell] !== EMPTY) continue;
+      _col.setHex(0xffd88a).multiplyScalar(0.14 + 0.46 * clamp(t, 0, 1));   // pale sunlight: no team's colour
+      this.heat.setColorAt(k++, _col);
+    }
+    this.heat.count = k;
+    this.heat.instanceColor.needsUpdate = true;
+    this.heat.visible = k > 0;
+    this.placeHeat();
+  }
+
+  placeHeat() {
+    let k = 0;
+    for (const { cell } of this.heatSpots) {
+      if (cell < 0 || cell >= this.cells.length || this.cells[cell] !== EMPTY) continue;
+      const [x, y, z] = this.cellPos(cell);
+      _o.position.set(x, y + 0.008, z); _o.rotation.set(0, 0, 0); _o.scale.setScalar(1); _o.updateMatrix();
+      this.heat.setMatrixAt(k++, _o.matrix);
+    }
+    this.heat.instanceMatrix.needsUpdate = true;
+  }
+
   setLift(i, y) { this.liftTarget[i] = y; this.active.add(i); }
   kick(i, v) { this.liftV[i] += v; this.active.add(i); }
 
@@ -900,6 +937,10 @@ export class Board3D {
       this.hintRing.scale.setScalar(1 + 0.08 * Math.sin(time * 5));
       this.mat.hint.opacity = 0.6 + 0.4 * Math.abs(Math.sin(time * 3));
     }
+    if (this.heat && this.heat.visible) {
+      if (this.active.size) this.placeHeat();
+      this.heat.material.opacity = 0.8 + 0.2 * Math.sin(time * 2.2);   // a slow breath: plainly a light, not a stone
+    }
     if (this.lastRing.visible && this.last >= 0) {
       const [x, y, z] = this.cellPos(this.last);
       this.lastRing.position.set(x, y + (this.cells[this.last] ? 0.062 : 0.01), z);   // above the rim
@@ -934,6 +975,18 @@ function worldBox(w, h, d, [cx, cy, cz] = [0, 0, 0]) {
     else if (Math.abs(nrm.getY(i)) > 0.5) uv.setXY(i, x, z);
     else uv.setXY(i, x, y);
   }
+  return g;
+}
+
+function hexDisc(R) {
+  const pos = [];
+  for (let k = 0; k < 6; k++) {
+    const a1 = (k * Math.PI) / 3, a2 = ((k + 1) * Math.PI) / 3;
+    pos.push(0, 0, 0, Math.cos(a2) * R, 0, Math.sin(a2) * R, Math.cos(a1) * R, 0, Math.sin(a1) * R);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
   return g;
 }
 

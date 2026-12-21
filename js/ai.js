@@ -17,6 +17,11 @@ export const LEVELS = {
   journeyman: { iterations: 26000, ms: 1600, temp: 0, label: 'Journeyman' },
   master: { iterations: 160000, ms: 4200, temp: 0, label: 'Master' },
   hint: { iterations: 40000, ms: 1300, temp: 0, label: 'Hint' },
+  // The coach: studying the player's position while they think (at least Master's search), and a
+  // shorter look at the position a move leaves behind.
+  coach: { iterations: 260000, ms: 9000, temp: 0, label: 'Coach' },
+  judge: { iterations: 60000, ms: 1600, temp: 0, label: 'Coach' },
+  review: { iterations: 30000, ms: 900, temp: 0, label: 'Coach' },
 };
 
 const MAX_SLOTS = 2_000_000;   // child records shared by all nodes (about 44 MB in all)
@@ -269,7 +274,9 @@ export function createSearcher(n) {
   }
 
   // Start a search. Returns a job: call run(ms) until done, then read result.
-  function start({ cells, toMove, level = 'journeyman', swapAllowed = false, swapRule = false }) {
+  // With `study`, it is the coach's look at a position rather than a move to play: no opening book or
+  // swap, and the result is a study (see summary) that can be read at any time and cut short with stop().
+  function start({ cells, toMove, level = 'journeyman', swapAllowed = false, swapRule = false, study = false }) {
     const L = LEVELS[level] || LEVELS.journeyman;
     rootCells.set(cells);
     rootToMove = toMove;
@@ -279,7 +286,8 @@ export function createSearcher(n) {
     const job = { done: false, result: null, iterations: 0, run: null };
     const finish = res => { job.done = true; job.result = res; job.run = () => job; return job; };
 
-    if (rootEmptyCount === 0) return finish({ move: -1, reason: 'full' });
+    if (rootEmptyCount === 0) return finish(study ? { study: true, value: 0.5, best: -1, moves: [], iterations: 0, visits: 0 } : { move: -1, reason: 'full' });
+    if (study) return startStudy(job, finish, L, toMove);
 
     if (swapAllowed && toMove === STONE && stones === 1) {
       const opening = cells.findIndex(v => v === WOOD);
@@ -332,6 +340,45 @@ export function createSearcher(n) {
     if (threats.length > 1 && !threats.includes(move)) move = threats[0];
     const nn = slotN[chosen];
     return { move, reason: 'search', iterations, winrate: nn > 0 ? slotW[chosen] / nn : 0.5, nodes: nodesUsed };
+  }
+
+  // The coach's study of a position: every move the search looked at, with how much attention it got
+  // (visits) and how often the side to move went on to win after it (w), best first.
+  function startStudy(job, finish, L, toMove) {
+    const scratch = Int8Array.from(rootCells);
+    const wins = winningCells(scratch, toMove);
+    if (wins.length) return finish({ study: true, value: 1, best: wins[0], moves: wins.map(m => ({ move: m, n: 1, w: 1 })), iterations: 0, visits: 0, reason: 'win' });
+    const threats = winningCells(scratch, 3 - toMove);
+    nodesUsed = 0; slotsUsed = 0;
+    rootLast = -1;
+    newNode(toMove, rootCells, rootEmpty, rootEmptyCount);
+    const t0 = now();
+    job.summary = () => summary(job.iterations, threats);
+    job.stop = () => { if (!job.done) finish(job.summary()); return job; };
+    job.run = budgetMs => {
+      const tEnd = now() + budgetMs;
+      while (!job.done) {
+        for (let k = 0; k < 64 && job.iterations < L.iterations; k++) { iterate(); job.iterations++; }
+        const t = now();
+        if (job.iterations >= L.iterations || t - t0 >= L.ms) { finish(job.summary()); break; }
+        if (t >= tEnd) break;
+      }
+      return job;
+    };
+    return job;
+  }
+
+  function summary(iterations, threats) {
+    const start0 = nodeStart[0], end0 = start0 + nodeCount[0];
+    const moves = [];
+    for (let s = start0; s < end0; s++) if (slotN[s] > 0) moves.push({ move: slotMove[s], n: slotN[s], w: slotW[s] / slotN[s] });
+    moves.sort((a, b) => b.n - a.n || b.w - a.w);
+    let top = moves[0];
+    // Facing a single winning threat, the block is the only move; the search sees that sooner or later
+    if (threats.length === 1) top = moves.find(m => m.move === threats[0]) || { move: threats[0], n: 0, w: top ? top.w : 0.5 };
+    // Facing two, the game is lost whatever is played
+    const value = threats.length > 1 ? Math.min(top ? top.w : 0, 0.02) : top ? top.w : 0.5;
+    return { study: true, value, best: top ? top.move : -1, moves: moves.slice(0, 48), iterations, visits: nodeVisits[0], threats: threats.slice(0, 4) };
   }
 
   // Convenience: run a whole search synchronously (used in the worker and in tests).

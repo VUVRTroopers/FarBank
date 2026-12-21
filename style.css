@@ -109,7 +109,7 @@ button, input, select { font: inherit; color: inherit; }
 #emblem { width: 37px; height: 30px; image-rendering: pixelated; }
 
 /* ---- hanging sign --------------------------------------------------------------------------- */
-.sign-wrap { position: absolute; left: 0; right: 0; top: var(--bar-h); display: flex; justify-content: center; transition: transform 0.5s cubic-bezier(.4, 0, .6, 1), opacity 0.35s; }
+.sign-wrap { position: absolute; left: 0; right: 0; top: var(--bar-h); display: flex; flex-direction: column; align-items: center; transition: transform 0.5s cubic-bezier(.4, 0, .6, 1), opacity 0.35s; }
 /* when the result card is up the sign is hauled up out of the way and the card takes the toolbar's place */
 .hud.ended .sign-wrap { transform: translateY(-170%); opacity: 0; }
 .hud.ended .tools { display: none; }
@@ -140,6 +140,25 @@ button, input, select { font: inherit; color: inherit; }
 .px-mark { image-rendering: pixelated; }
 .sign.win { background: repeating-linear-gradient(0deg, transparent 0 9px, rgba(0, 0, 0, 0.1) 9px 11px), linear-gradient(#b88a3a, #8a6224); color: #fff6dc; }
 
+/* the coach's chances: a little plank hung under the sign, the Woodsman's share in red from the left and
+   the Mason's in blue from the right, like the two player cards */
+.odds {
+  position: relative; margin-top: 9px;
+  display: flex; align-items: center; gap: 8px; padding: 3px 9px;
+  background: linear-gradient(#7a4f2c, #5a3820); color: var(--cream);
+  font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.5);
+  box-shadow: 0 0 0 2px var(--timber-1), inset 0 2px 0 #9a6a3e, 0 4px 0 rgba(0, 0, 0, 0.22);
+  transition: opacity 0.4s;
+}
+.odds::before, .odds::after { content: ''; position: absolute; top: -9px; width: 2px; height: 7px; background: repeating-linear-gradient(#d9c08a 0 2px, #9a7f4e 2px 4px); }
+.odds::before { left: 22%; }
+.odds::after { right: 22%; }
+.odds.unsure { opacity: 0.6; }
+.odds-pct { min-width: 3.1em; text-align: center; }
+.odds-pct.you { color: #fff3c4; text-decoration: underline 2px; text-underline-offset: 3px; }
+.odds-track { position: relative; width: 132px; height: 10px; background: var(--blue); box-shadow: 0 0 0 2px var(--timber-0), inset 0 -2px 0 var(--blue-d); overflow: hidden; }
+#odds-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 50%; background: var(--red); box-shadow: inset 0 -2px 0 var(--red-d), 2px 0 0 var(--cream); transition: width 0.7s cubic-bezier(.3, .8, .3, 1); }
+
 .toast {
   position: absolute; left: 50%; top: calc(var(--bar-h) + 76px); transform: translateX(-50%);
   max-width: min(92vw, 520px); padding: 8px 16px; text-align: center;
@@ -148,6 +167,7 @@ button, input, select { font: inherit; color: inherit; }
   clip-path: var(--notch);
   opacity: 0; transition: opacity 0.25s;
 }
+.hud.coached .toast { top: calc(var(--bar-h) + 106px); }   /* below the coach's bar */
 .toast.show { opacity: 1; }
 .toast:empty { display: none; }
 
@@ -189,7 +209,7 @@ button, input, select { font: inherit; color: inherit; }
 }
 /* zoom: a little stack in the bottom left corner; with a fine pointer, in and out as well as "whole board" */
 .zoom { position: absolute; left: 12px; bottom: 12px; display: flex; flex-direction: column; gap: 8px; }
-.zoom:not(.zoomed) #zoom-fit, .hud.ended .zoom { display: none; }
+.zoom:not(.zoomed) #zoom-fit, .hud.ended .zoom, .hud.noting .zoom { display: none; }
 #zoom-out:disabled, #zoom-in:disabled { opacity: 0.45; cursor: default; }
 @media (pointer: coarse) { #zoom-in, #zoom-out { display: none; } }
 #view.panning { cursor: grabbing; }
@@ -214,6 +234,40 @@ button, input, select { font: inherit; color: inherit; }
 .result-sub { margin: 3px 0 0; font-size: 16px; color: var(--ink-soft); }
 .result-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
 .result-actions .wbtn { flex: 1 1 auto; }
+
+/* ---- the coach's note after a slip: it takes the toolbar's place until answered ------------------ */
+.coach-note {
+  position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%);
+  width: min(540px, calc(100vw - 24px));
+  padding: 10px 14px 12px; color: var(--ink);
+  background: var(--parch);
+  box-shadow: 0 0 0 3px var(--timber-1), 0 0 0 6px var(--timber-3), 0 0 0 9px var(--timber-1), 0 10px 0 rgba(0, 0, 0, 0.3);
+  animation: rise 0.4s cubic-bezier(.2, 1.3, .4, 1);
+}
+.hud.noting .tools { display: none; }
+.cn-head { margin: 0; display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 19px; }
+.cn-odds { font-size: 16px; font-weight: 600; color: var(--red-d); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cn-text { margin: 4px 0 0; font-size: 16px; line-height: 1.3; }
+.cn-tip { margin: 6px 0 0; padding: 5px 8px; font-size: 14px; line-height: 1.3; color: var(--ink-soft); background: var(--parch-2); box-shadow: inset 3px 0 0 var(--gold); }
+.cn-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.cn-actions .wbtn { flex: 1 1 auto; min-height: 40px; padding: 6px 12px; font-size: 16px; }
+
+/* where it turned: the player's biggest swings, on the result card */
+.turns { margin-top: 10px; }
+.turns-head { margin: 0 0 4px; display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 16px; }
+.turns-head span { font-size: 14px; color: var(--ink-soft); }
+.turns-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; }
+.turns-list button {
+  width: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center;
+  padding: 5px 9px; border: 0; text-align: left; font: inherit; font-size: 14px; color: var(--ink); cursor: pointer;
+  background: var(--parch-2); box-shadow: inset 0 0 0 2px var(--parch-3), inset 0 -3px 0 var(--parch-3);
+}
+.turns-list button:hover { background: #ecdab4; }
+.turns-list button:focus-visible { outline: 3px solid var(--red); outline-offset: 1px; }
+.turns-list .tn-move { font-weight: 700; white-space: nowrap; }
+.turns-list .tn-why { line-height: 1.25; }
+.turns-list .tn-odds { font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--red-d); font-weight: 600; }
+.turns-list .tn-empty { font-size: 14px; color: var(--ink-soft); padding: 2px 0; }
 
 /* ---- online: the lobby in the menu, the waiting card, an absent player ---------------------- */
 .lobby { margin-top: 12px; padding: 10px 12px 12px; background: var(--parch-2); box-shadow: inset 0 0 0 2px var(--parch-3); }
@@ -339,12 +393,22 @@ fieldset.seg:disabled { opacity: 0.45; }
   .sign { margin-top: 10px; font-size: 16px; padding: 6px 14px; min-height: 36px; }
   .sign::before, .sign::after { top: -13px; height: 10px; }
   .toast { top: calc(var(--bar-h) + 120px); }
+  .hud.coached .toast { top: calc(var(--bar-h) + 148px); }
   .tools { bottom: 8px; gap: 6px; padding: 6px; max-width: calc(100vw - 12px); }
   .zoom { left: 8px; bottom: 80px; }
   .wbtn.tool { width: 46px; min-height: 46px; padding: 4px; }
   .wbtn.tool span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .result { bottom: 12px; padding: 10px 12px 12px; }
   .result-title { font-size: 22px; }
+  .coach-note { bottom: 8px; padding: 8px 10px 10px; }
+  .cn-head { font-size: 17px; }
+  .cn-text { font-size: 15px; }
+  .cn-tip { font-size: 13px; }
+  .cn-actions .wbtn { font-size: 15px; padding: 5px 8px; min-height: 38px; }
+  .odds { margin-top: 7px; font-size: 13px; padding: 2px 7px; }
+  .odds::before, .odds::after { top: -8px; height: 6px; }
+  .odds-track { width: 104px; }
+  .turns-list button { font-size: 13px; gap: 7px; }
   .result-head .portrait { width: 48px; height: 48px; }
   .ledger { left: 8px; right: 8px; width: auto; top: auto; bottom: 72px; height: min(46vh, 360px); }
   dialog.sheet form { padding: 18px 18px 18px; }
@@ -374,7 +438,21 @@ fieldset.seg:disabled { opacity: 0.45; }
   .card .portrait-frame { width: 38px; height: 38px; padding: 2px; }
   .who .role { display: none; }
   .who .name { font-size: 15px; }
-  .toast { top: calc(var(--bar-h) + 8px); }
+  .toast, .hud.coached .toast { top: calc(var(--bar-h) + 24px); }
+  .odds { margin-top: 4px; }
+  .odds::before, .odds::after { display: none; }
+  /* the note becomes words on the left, buttons on the right */
+  .coach-note { bottom: 6px; width: min(900px, calc(100vw - 16px)); padding: 6px 10px 7px; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; align-items: center; }
+  .cn-head, .cn-text { grid-column: 1; }
+  .cn-head { font-size: 16px; }
+  .cn-text { font-size: 13px; margin-top: 2px; }
+  .cn-tip { display: none; }
+  .cn-actions { grid-column: 2; grid-row: 1 / span 2; margin-top: 0; flex-wrap: nowrap; gap: 6px; }
+  .cn-actions .wbtn { min-height: 36px; padding: 4px 10px; font-size: 14px; }
+  .result:has(> .turns:not([hidden])) { flex-wrap: wrap; }
+  .turns { order: 3; flex: 1 0 100%; margin-top: 2px; }
+  .turns-list { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+  .turns-list .tn-why { display: none; }
   .tools { bottom: 6px; gap: 6px; padding: 5px; }
   .wbtn.tool { width: 44px; min-height: 44px; padding: 3px; }
   .wbtn.tool span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }

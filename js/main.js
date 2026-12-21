@@ -12,6 +12,8 @@ import { STAND } from './board.js';
 import { HEX_R, clamp } from './geo.js';
 import { Online } from './online.js';
 import { encodeMoves, cleanName } from './netplay.js';
+import { Coach } from './coach.js';
+import { explain, critique, TIPS } from './reasons.js';
 
 const $ = id => document.getElementById(id);
 const STORE_KEY = 'farbank.v1';
@@ -25,13 +27,14 @@ const PACE = { slow: { ms: 2600, label: 'Slow' }, normal: { ms: 1200, label: 'No
 const PACES = ['slow', 'normal', 'fast'];
 const DEFAULT_SETTINGS = { sound: true, ambience: true, volume: 0.8, light: 'passing', pixel: 'medium', confirm: 'touch', motion: 'system', coords: false, pace: 'normal' };
 // level: the computer's skill against you, or the Mason's when two computers play; levelw: the Woodsman's then.
-const DEFAULT_SETUP = { mode: 'cpu', side: 'wood', level: 'journeyman', levelw: 'master', n: 11, clock: 0, swap: true };
+const DEFAULT_SETUP = { mode: 'cpu', side: 'wood', level: 'journeyman', levelw: 'master', n: 11, clock: 0, swap: true, coach: false };
 // A position to show behind the title menu before the first game.
 const SAMPLE = 'f6 e7 g5 f7 h4 c8 g4 d7 e5 d6 c5 c6 i3 g8';
 
 const sound = new Sound();
 const brain = new Brain();
 const online = new Online();
+const coach = new Coach();
 let stage = null;
 
 const app = {
@@ -63,6 +66,10 @@ const app = {
   starting: false,       // a new game is being set up on the board
   startTok: 0,     // a finished game picked up after a reload: no second celebration
   net: { clockAt: 0, clockSaved: 0, awaySince: 0, claimTold: false, asked: null },
+  // the coach (games against the computer with the Coach on): the study of the position in front of the
+  // player, the judging of their last move, what it made of each of their moves (by ply), the note on
+  // screen, whether the hot spots are showing, and a look back over a finished game
+  coach: { ponder: null, judging: null, gen: 0, log: [], note: null, heat: false, turns: null },
 };
 
 // ---- small helpers ---------------------------------------------------------------------------
@@ -198,6 +205,7 @@ function syncSetupForm() {
     if (el) el.checked = true;
   }
   $('opt-swap').checked = s.swap;
+  $('opt-coach').checked = !!s.coach;
   setupFormState();
 }
 
@@ -212,6 +220,7 @@ function readSetupForm() {
     n: [7, 9, 11, 13].includes(Number(val('n'))) ? Number(val('n')) : 11,
     clock: [0, 5, 10, 20].includes(Number(val('clock'))) ? Number(val('clock')) : 0,
     swap: $('opt-swap').checked,
+    coach: $('opt-coach').checked,
   };
 }
 
@@ -227,6 +236,7 @@ function setupFormState() {
   $('f-level').hidden = net;
   $('f-level-legend').textContent = watch ? 'Mason' : 'Computer\'s skill';
   $('f-clock').disabled = watch;
+  $('f-coach').hidden = mode !== 'cpu';
   $('f-online').hidden = $('host-head').hidden = !net;
   $('menu-start').textContent = watch ? 'Start watching' : net ? 'Host a game' : 'New game';
   $('menu-start').disabled = net && !online.usable;
@@ -384,6 +394,7 @@ async function newGame(setup, opts = {}) {
 async function setUpGame(setup, opts) {
   app.token++;
   brain.cancel();
+  resetCoach();
   if (app.cancelCelebration) app.cancelCelebration();
   app.thinking = false; app.hinting = false; app.celebrating = false; app.skipCelebration = null;
   stage.resetZoom();                               // every game opens on the whole board
@@ -438,6 +449,7 @@ function resume(saved) {
   if (!g || g.over) return false;
   app.token++;
   brain.cancel();
+  resetCoach();
   app.seats = { [WOOD]: saved.seats?.[WOOD] === 'cpu' ? 'cpu' : 'human', [STONE]: saved.seats?.[STONE] === 'cpu' ? 'cpu' : 'human' };
   app.used = { ...DEFAULT_SETUP, ...saved.used };
   app.saved = null;
@@ -494,6 +506,7 @@ function nextTurn() {
   turnSign();
   updateCards(); updateTools();
   castWatch();
+  coachTurn();
   if (app.seats[p] === 'cpu') { think(); return; }
   if (app.seats[p] === 'remote') { refreshHover(); return; }
   if ((vsCpu() || onlineGame()) && g.moves.length) sound.play('turn', { delay: 0.35 });
@@ -539,10 +552,14 @@ async function think() {
 }
 
 function playMove(cell) {
-  const g = app.game, p = g.toMove;
+  const g = app.game, p = g.toMove, ply = g.moves.length, lastQ = g.lastCell;
+  // the coach judges the player's builds (not an opening made under the swap rule)
+  const before = coachOn() && app.seats[p] === 'human' && !(ply === 0 && g.swapRule) ? posOf(g) : null;
   const m = g.play(cell);
   if (!m) return false;
   clearPending();
+  if (app.seats[p] === 'human') { hideNote(); setHeat(false); }
+  if (before) judgeMove(g, before, cell, ply, lastQ);
   const board = stage.board;
   board.setHint(-1);
   board.place(cell, p, { fast: reducedMotion() });
@@ -561,6 +578,8 @@ function doSwap() {
   const m = g.swap();
   if (!m) return;
   clearPending();
+  hideNote();
+  setHeat(false);
   stage.board.setHint(-1);
   stage.board.swap(m.from, m.to);
   stage.board.setLastMove(m.to);
@@ -836,6 +855,7 @@ function bindKeys() {
     else if (k === 'f' && watching()) cyclePace();
     else if (k === 'u') undo();
     else if (k === 'h') hint();
+    else if (k === 'g') toggleHeat();
     else if (k === 's') { if (humanCanAct() && app.game.canSwap()) doSwap(); }
     else if (k === 'm') toggleLedger();
     else if (k === 'c') toggleCoords();
@@ -868,6 +888,12 @@ function undo() {
   brain.cancel();
   app.thinking = false;
   clearPending();
+  // the coach's verdicts on moves now taken back no longer count
+  const c = app.coach;
+  c.gen++; c.judging = null; c.ponder = null; c.turns = null;
+  hideNote();
+  setHeat(false);
+  $('turns').hidden = true;
   if (!vsCpu()) g.undo();
   else {
     let tookHuman = false;
@@ -892,6 +918,7 @@ function undo() {
   }
   board.setLastMove(g.lastCell);
   board.setHint(-1);
+  c.log.length = Math.min(c.log.length, g.moves.length);
   announce('Move taken back.');
   updateLight();
   updateLedger();
@@ -899,26 +926,265 @@ function undo() {
   nextTurn();
 }
 
+// ---- the coach -------------------------------------------------------------------------------
+// With the Coach on, a second search (coach.js, in a worker of its own) studies the player's position
+// while they think. The bar under the sign shows each side's chances; when a move throws the player's
+// away, a note says why and offers to take it back; Spots shows where the strong moves are. Hints use
+// the same search, Coach or not.
+
+const coachOn = () => !!app.used && app.used.mode === 'cpu' && !!app.used.coach && !!humanSide();
+const posOf = g => ({ n: g.n, cells: Int8Array.from(g.cells), toMove: g.toMove });
+const pct = v => `${Math.round(clamp(v, 0, 1) * 100)}%`;
+const SLIP = 0.1;            // a move that costs this much of the player's chance gets a note…
+const SLIP_FROM = 0.12;      // …unless the game was already this far gone,
+const STILL_WINNING = 0.75;  // or it still leaves them this well placed
+
+// A study that has looked far enough for a hint: `iterations` deep, or `ms` gone and a fair look taken.
+function studied(s, iterations, ms) {
+  return new Promise(resolve => {
+    const t0 = performance.now();
+    let finished = false, off = null, timer = 0;
+    const done = () => { if (finished) return; finished = true; clearInterval(timer); off && off(); resolve(s.latest); };
+    const check = sum => { if (s.done || sum.iterations >= iterations || (performance.now() - t0 >= ms && sum.iterations >= 24000)) done(); };
+    off = s.onProgress(check);
+    if (finished) { off(); return; }
+    timer = setInterval(() => s.latest && check(s.latest), 200);
+    s.promise.then(done, done);
+  });
+}
+
+// Forget everything the coach knew of the game: a new game, a resumed one, a different kind of game.
+function resetCoach() {
+  coach.cancel();
+  const c = app.coach;
+  c.gen++; c.ponder = null; c.judging = null; c.log = []; c.turns = null;
+  hideNote(false);
+  setHeat(false);
+  showOdds(false);
+  setOdds(0.5, true);
+}
+
+function setOdds(wood, unsure = false) {
+  const w = Math.round(clamp(wood, 0, 1) * 100);
+  // nothing is certain until it is: 1% to 99% until the search sees a forced win
+  const shown = unsure ? w : clamp(w, wood >= 1 ? 100 : 1, wood <= 0 ? 0 : 99);
+  $('odds-fill').style.width = `${shown}%`;
+  $('odds-wood').textContent = `${shown}%`;
+  $('odds-stone').textContent = `${100 - shown}%`;
+  $('odds').classList.toggle('unsure', unsure);
+}
+// The player's chance, as the side `p` it belongs to.
+const setOddsFor = (p, v, unsure = false) => setOdds(p === WOOD ? v : 1 - v, unsure);
+
+function showOdds(on) {
+  const el = $('odds');
+  if (el.hidden === !on) return;
+  el.hidden = !on;
+  $('hud').classList.toggle('coached', on);
+  const you = humanSide();
+  $('odds-wood').classList.toggle('you', you === WOOD);
+  $('odds-stone').classList.toggle('you', you === STONE);
+  measureAndLayout(true);
+}
+
+// Each turn: the bar while a coached game is on, and a study of the position whenever it's the player's.
+function coachTurn() {
+  const g = app.game;
+  const on = coachOn() && app.phase === 'play' && !g.over;
+  showOdds(on);
+  if (on && app.seats[g.toMove] === 'human') ponder();
+}
+
+// The study of the position in front of the player: the bar and the hot spots follow it as it deepens.
+async function ponder() {
+  const g = app.game, ply = g.moves.length, gen = app.coach.gen;
+  const live = () => app.game === g && g.moves.length === ply && app.coach.gen === gen && app.phase === 'play' && !g.over;
+  if (app.coach.judging) { await app.coach.judging; if (!live()) return null; }
+  const cur = app.coach.ponder;
+  if (cur && cur.ply === ply && cur.gen === gen && cur.game === g) return cur.study;
+  const pos = posOf(g), known = coach.known(pos);
+  if (known && ply) setOddsFor(g.toMove, known.value);   // seen before (a take-back): the bar is right at once
+  const s = coach.study(pos, 'coach');
+  app.coach.ponder = { study: s, ply, gen, game: g };
+  if (!ply) { setOdds(0.5, true); return s; }    // the opening: the swap rule makes it a matter of taste
+  s.onProgress(sum => {
+    if (!live() || !app.coach.ponder || app.coach.ponder.study !== s) return;
+    if (sum.iterations >= 3000 || s.done) setOddsFor(g.toMove, sum.value, sum.iterations < 12000 && !s.done);
+    if (app.coach.heat) drawHeat(sum);
+  });
+  return s;
+}
+
+// The player has built: how did it change their chances? Runs alongside the computer's reply.
+function judgeMove(g, before, cell, ply, lastQ) {
+  const gen = app.coach.gen, p = before.toMove;
+  app.coach.ponder = null;
+  const job = coach.judge(before, cell, posOf(g)).then(v => {
+    if (app.coach.judging === job) app.coach.judging = null;
+    const m = g.moves[ply];
+    if (app.game !== g || app.coach.gen !== gen || !m || m.kind !== 'place' || m.cell !== cell) return;
+    const e = app.coach.log[ply] = { ply, p, move: cell, before: v.before, after: v.after, best: v.best, cells: before.cells, lastQ };
+    if (g.moves.length === ply + 1 && !g.over) setOddsFor(p, v.after);
+    if (g.over || app.phase !== 'play' || app.review >= 0) return;
+    if (e.move !== e.best && e.best >= 0 && e.before - e.after >= SLIP && e.before >= SLIP_FROM && e.after < STILL_WINNING) showNote(g, e);
+    else praise(g, e, v.study);
+  }, () => { if (app.coach.judging === job) app.coach.judging = null; });
+  app.coach.judging = job;
+}
+
+// A hard move found: say so, now and then. Only when every other move was clearly worse.
+function praise(g, e, study) {
+  if (e.move !== e.best || e.before < 0.25 || e.before > 0.92 || g.moves.length !== e.ply + 1) return;
+  const floor = Math.max(300, 0.01 * (study.visits || 0));
+  let alt = 0;
+  for (const m of study.moves) if (m.move !== e.move && m.n >= floor) alt = Math.max(alt, m.w);
+  if (e.before - alt < 0.15) return;
+  const why = explain(e.cells, g.n, e.p, e.move);
+  if (why.kind === 'none') return;
+  toast(`Well found: it ${why.text}.`, 3600);
+  announce(`Well found: it ${why.text}.`);
+}
+
+// Tips explain the shapes behind a note, the first two times each comes up.
+const TIPS_KEY = 'farbank-tips';
+function tipFor(name) {
+  if (!name || !TIPS[name]) return '';
+  let seen = {};
+  try { seen = JSON.parse(localStorage.getItem(TIPS_KEY) || '{}') || {}; } catch { seen = {}; }
+  if ((seen[name] || 0) >= 2) return '';
+  seen[name] = (seen[name] || 0) + 1;
+  try { localStorage.setItem(TIPS_KEY, JSON.stringify(seen)); } catch { /* fine */ }
+  return TIPS[name];
+}
+
+// What a slip missed, in words: the common mistake it was (if it was one) and the better move.
+function slipWords(n, e) {
+  const better = cellName(n, e.best);
+  const why = explain(e.cells, n, e.p, e.best);
+  const slip = critique(e.cells, n, e.p, e.move, e.best, e.lastQ);
+  if (slip && slip.kind === 'cut' && slip.cell === e.best) return { text: slip.text, why, slip, tip: slip.tip };
+  const text = `${slip ? slip.text + ' ' : ''}Better was ${better}: it ${why.text}.`;
+  return { text, why, slip, tip: (slip && slip.tip) || why.tip };
+}
+
+function showNote(g, e) {
+  const words = slipWords(g.n, e);
+  app.coach.note = e;
+  $('cn-title').textContent = `Building on ${cellName(g.n, e.move)} ${e.before - e.after >= 0.3 ? 'cost you dearly' : 'let your chances slip'}`;
+  $('cn-odds').textContent = `${pct(e.before)} → ${pct(e.after)}`;
+  $('cn-text').textContent = words.text;
+  const tip = tipFor(words.tip);
+  $('cn-tip').textContent = tip;
+  $('cn-tip').hidden = !tip;
+  $('coach-note').hidden = false;
+  $('hud').classList.add('noting');
+  sound.play('hint');
+  measureAndLayout(true);
+}
+
+function hideNote(layout = true) {
+  app.coach.note = null;
+  if ($('coach-note').hidden) return;
+  $('coach-note').hidden = true;
+  $('hud').classList.remove('noting');
+  if (layout) measureAndLayout(true);
+}
+
+// Take the slip back: to try again, or to see the better move marked.
+function noteBack(show) {
+  const e = app.coach.note, g = app.game;
+  hideNote();
+  if (!e || !canUndo()) return;
+  undo();
+  if (app.game !== g || g.moves.length !== e.ply) return;
+  if (show && g.cells[e.best] === EMPTY) {
+    stage.board.setHint(e.best);
+    stage.ensureVisible(...stage.board.cellPos(e.best), 70);
+    const why = explain(e.cells, g.n, e.p, e.best);
+    toast(`Better: ${cellName(g.n, e.best)}. It ${why.text}.`, 5200);
+    announce(`Taken back. The better move was ${cellName(g.n, e.best)}: it ${why.text}.`);
+  } else toast('Taken back. Find a better build.', 2600);
+}
+
+// Hot spots: the moves the coach likes, glowing warmer the more it likes them. For the position in front
+// of the player only; they go out when the player builds.
+function setHeat(on) {
+  app.coach.heat = on;
+  $('act-heat').setAttribute('aria-pressed', String(on));
+  $('act-heat').classList.toggle('primary', on);
+  if (!on && stage) stage.board.setHeat(null);
+}
+
+async function toggleHeat() {
+  if (app.coach.heat) { setHeat(false); sound.play('click'); return; }
+  if (!coachOn() || !humanCanAct() || !app.game.moves.length) return;
+  setHeat(true);
+  sound.play('hint');
+  const s = await ponder();
+  if (s && s.latest && app.coach.heat) drawHeat(s.latest);
+  if (!s || !app.coach.heat) return;
+  const g = app.game, ply = g.moves.length;
+  const sum = await studied(s, 12000, 1500);
+  if (!app.coach.heat || app.game !== g || g.moves.length !== ply || !sum) return;
+  const names = sum.moves.slice(0, 3).map(m => cellName(g.n, m.move));
+  if (names.length) announce(`Strong spots: ${names.join(', ')}.`);
+}
+
+// Brightness blends how much attention the search gave a move with how well it scored: the search
+// pours nearly all its attention into its favourite, so attention alone would light one column. Moves
+// that score well below the favourite stay dark, and at most eight light up.
+function drawHeat(sum) {
+  if (!stage || sum.iterations < 6000 || !sum.moves.length) return;
+  const lead = sum.moves[0], top = lead.n, floor = Math.max(40, 0.0005 * (sum.visits || sum.iterations));
+  const spots = [];
+  for (const m of sum.moves) {
+    const gap = lead.w - m.w;
+    if (m !== lead && (m.n < floor || gap > 0.15)) continue;
+    const t = m === lead ? 1 : 0.5 * Math.sqrt(m.n / top) + 0.5 * (1 - Math.max(0, gap) / 0.15) ** 2;
+    if (t >= 0.12) spots.push({ cell: m.move, t: Math.min(t, 0.92) });
+  }
+  spots.sort((a, b) => b.t - a.t);
+  if (spots.length) spots[0].t = 1;
+  stage.board.setHeat(spots.slice(0, 8));
+}
+
 async function hint() {
   if (!humanCanAct() || app.hinting || onlineGame()) return;
-  const g = app.game, ply = g.moves.length;
+  const g = app.game, ply = g.moves.length, p = g.toMove;
+  const live = () => app.game === g && g.moves.length === ply && app.phase === 'play';
   app.hinting = true;
   updateTools();
-  setSign('Looking for a good spot…', KIND[g.toMove], { swing: false });
+  setSign('Looking for a good spot…', KIND[p], { swing: false });
   try {
-    const res = await brain.think({ n: g.n, cells: g.cells, toMove: g.toMove, level: 'hint', swapAllowed: g.canSwap(), swapRule: g.swapRule });
-    if (app.game !== g || g.moves.length !== ply || app.phase !== 'play') return;
-    if (res.move === 'swap') {
-      const btn = $('act-swap');
-      btn.classList.remove('pulse'); void btn.offsetWidth; btn.classList.add('pulse');
-      toast('Hint: claim the opening with Swap.');
-      announce('Hint: swap.');
-    } else if (Number.isInteger(res.move) && res.move >= 0) {
-      stage.board.setHint(res.move);
-      const where = cellName(g.n, res.move);
-      toast(`Hint: try ${where}.`);
-      announce(`Hint: ${where}.`);
+    // the opening and the swap belong to the computer player's own judgement, which knows the swap rule
+    if (!ply || g.canSwap()) {
+      const res = await brain.think({ n: g.n, cells: g.cells, toMove: p, level: 'master', swapAllowed: g.canSwap(), swapRule: g.swapRule });
+      if (!live()) return;
+      if (res.move === 'swap') {
+        const btn = $('act-swap');
+        btn.classList.remove('pulse'); void btn.offsetWidth; btn.classList.add('pulse');
+        toast('Hint: claim the opening with Swap. That opening is too strong to leave.');
+        announce('Hint: swap.');
+      } else if (Number.isInteger(res.move) && res.move >= 0) {
+        stage.board.setHint(res.move);
+        const where = cellName(g.n, res.move);
+        const why = !ply && g.swapRule ? ': strong enough to be worth having, not so strong the Mason will claim it' : ply && g.swapRule ? ': that opening is weak enough to leave the Woodsman' : '';
+        toast(`Hint: try ${where}${why}.`, 4800);
+        announce(`Hint: ${where}.`);
+      }
+      sound.play('hint');
+      return;
     }
+    const s = coachOn() ? await ponder() : coach.study(posOf(g), 'coach');
+    if (!s || !live()) return;
+    const sum = await studied(s, 100000, 2600);
+    if (!coachOn()) coach.stop(s);
+    if (!live()) return;
+    if (!sum || sum.best < 0) throw new Error('no move');
+    stage.board.setHint(sum.best);
+    const where = cellName(g.n, sum.best), why = explain(g.cells, g.n, p, sum.best);
+    toast(`Hint: try ${where}. It ${why.text}.`, 5200);
+    announce(`Hint: ${where}. It ${why.text}.`);
     sound.play('hint');
   } catch (err) {
     if (!(err && err.cancelled)) toast('No hint this time.');
@@ -927,6 +1193,86 @@ async function hint() {
     if (app.game === g && app.phase === 'play') turnSign();
     updateTools();
   }
+}
+
+// ---- where it turned: the player's biggest swings in a finished game ---------------------------
+
+// The player's moves the coach can judge: every build, bar an opening made under the swap rule.
+function judgedPlies(g, p) {
+  const out = [];
+  for (let k = 0; k < g.moves.length; k++) {
+    const m = g.moves[k];
+    if (m.player === p && m.kind === 'place' && !(k === 0 && g.swapRule)) out.push(k);
+  }
+  return out;
+}
+
+// Fill in what the coach didn't see during play, then show the three biggest swings on the result card.
+async function whereItTurned() {
+  const g = app.game, p = humanSide();
+  if (!g || !g.over || !p || app.coach.turns) return;
+  const gen = app.coach.gen;
+  const plies = judgedPlies(g, p);
+  const missing = plies.filter(k => !app.coach.log[k]);
+  const btn = $('res-turns');
+  if (missing.length) {
+    btn.disabled = true;
+    app.coach.turns = 'working';
+    // the chance of the side to move before each move it lacks, and after it (the reply's position)
+    const need = new Set();
+    for (const k of missing) { need.add(k); if (k + 1 < g.moves.length) need.add(k + 1); }
+    const order = [...need].sort((a, b) => a - b);
+    const posAt = k => ({ n: g.n, cells: g.cellsAt(k), toMove: g.moves[k].player });
+    const values = new Map();
+    let res;
+    try {
+      res = await coach.goOver(order.map(posAt), (i, r) => {
+        values.set(order[i], r);
+        btn.textContent = `Going over it… ${Math.round(((i + 1) / order.length) * 100)}%`;
+      }, () => app.game !== g || app.coach.gen !== gen);
+    } catch { res = null; }
+    if (app.game !== g || app.coach.gen !== gen) return;
+    if (!res) { app.coach.turns = null; btn.disabled = false; btn.textContent = 'Where it turned'; toast('Couldn\'t go over the game this time.'); return; }
+    for (const k of missing) {
+      const r0 = values.get(k), r1 = values.get(k + 1), m = g.moves[k];
+      if (!r0) continue;
+      const after = k + 1 >= g.moves.length ? (g.winner === p ? 1 : 0) : r1 ? 1 - r1.value : r0.value;
+      app.coach.log[k] = { ply: k, p, move: m.cell, before: r0.value, after, best: r0.best, cells: g.cellsAt(k), lastQ: k > 0 && g.moves[k - 1].kind === 'place' ? g.moves[k - 1].cell : -1 };
+    }
+  }
+  app.coach.turns = plies.map(k => app.coach.log[k]).filter(Boolean);
+  btn.hidden = true; btn.disabled = false; btn.textContent = 'Where it turned';
+  renderTurns();
+}
+
+function renderTurns() {
+  const g = app.game, list = app.coach.turns;
+  if (!g || !Array.isArray(list)) { $('turns').hidden = true; return; }
+  const swings = list.filter(e => e.best >= 0 && e.best !== e.move && e.before - e.after >= 0.08)
+    .sort((a, b) => (b.before - b.after) - (a.before - a.after)).slice(0, 3).sort((a, b) => a.ply - b.ply);
+  const won = g.winner === humanSide();
+  $('turns-note').textContent = swings.length ? 'Tap one to see it' : '';
+  $('turns-list').innerHTML = !swings.length
+    ? `<li class="tn-empty">${won ? 'No big swings: every move held up. Well played!' : 'No single big slip: the computer pulled ahead a little at a time.'}</li>`
+    : swings.map(e => {
+      const words = slipWords(g.n, e);
+      return `<li><button type="button" data-turn="${e.ply}"><span class="tn-move">Move ${e.ply + 1} · ${esc(cellName(g.n, e.move))}</span>` +
+        `<span class="tn-why">${esc(words.text)}</span><span class="tn-odds">${pct(e.before)} → ${pct(e.after)}</span></button></li>`;
+    }).join('');
+  $('turns').hidden = false;
+  measureAndLayout(true);
+}
+
+// Step back to the position before a swing, with the better move marked.
+function showTurn(ply) {
+  const g = app.game, e = app.coach.log[ply];
+  if (!g || !e || !canStudy()) return;
+  if ($('ledger').hidden) toggleLedger(true);
+  showPly(ply);
+  stage.board.setHint(e.best);
+  stage.ensureVisible(...stage.board.cellPos(e.best), 70);
+  setSign(`Move ${ply + 1}: ${cellName(g.n, e.best)} was better than ${cellName(g.n, e.move)}`, KIND[e.p], { swing: false });
+  announce(`Move ${ply + 1}. ${slipWords(g.n, e).text}`);
 }
 
 function askResign() {
@@ -959,6 +1305,8 @@ function updateTools() {
   $('act-swap').disabled = !(human && g.canSwap());
   $('act-undo').disabled = !canUndo();
   $('act-hint').disabled = !human || app.hinting;
+  $('act-heat').hidden = !coachOn() || watching();
+  $('act-heat').disabled = !(human && g.moves.length) && !app.coach.heat;
   $('act-resign').disabled = !play || app.celebrating || watching() || (vsCpu() || onlineGame() ? !humanSide() : false) || (onlineGame() && online.phase !== 'playing');
   $('act-moves').disabled = !g;
   $('act-build').hidden = app.pending < 0;
@@ -1030,6 +1378,15 @@ function bindTools() {
   click('act-swap', () => { if (humanCanAct() && app.game.canSwap()) doSwap(); });
   click('act-undo', () => undo());
   click('act-hint', () => hint());
+  click('act-heat', () => toggleHeat());
+  click('cn-again', () => { sound.play('click'); noteBack(false); });
+  click('cn-show', () => { sound.play('click'); noteBack(true); });
+  click('cn-keep', () => { sound.play('click'); hideNote(); });
+  click('res-turns', () => { sound.play('click'); whereItTurned(); });
+  $('turns-list').addEventListener('click', e => {
+    const b = e.target.closest('button[data-turn]');
+    if (b) { sound.play('click'); showTurn(Number(b.dataset.turn)); }
+  });
   click('act-build', () => { if (app.pending >= 0) { const c = app.pending; app.pending = -1; $('act-build').hidden = true; playMove(c); } });
   click('act-resign', () => askResign());
   click('act-claim', () => askClaim());
@@ -1489,6 +1846,7 @@ function showPly(k) {
     stage.cast.wood.goHome(); stage.cast.stone.goHome();
   }
   app.review = k;
+  board.setHint(-1);
   board.sync(g.cellsAt(k));
   const m = g.moves[k - 1];
   board.setLastMove(!m ? -1 : m.kind === 'swap' ? m.to : m.cell);
@@ -1505,6 +1863,7 @@ function exitReview(restore) {
   if (app.review < 0) return;
   app.review = -1;
   const g = app.game;
+  if (stage) stage.board.setHint(-1);
   if (!restore || !g) return;
   const board = stage.board;
   board.sync(g.cells);
@@ -1544,6 +1903,9 @@ async function endGame() {
   app.thinking = false;
   app.celebrating = true;
   clearPending();
+  hideNote(false);
+  setHeat(false);
+  showOdds(false);
   stage.board.setHover(-1, WOOD, false);
   stage.board.setHint(-1);
   updateCards(); updateTools();
@@ -1716,6 +2078,12 @@ function showResult() {
   $('res-again').textContent = watching() ? 'Watch again' : 'Play again';
   $('res-leave').hidden = !net;
   if (net) updateRematch();
+  // against the computer: where the game turned, at once if the coach saw every move, else on request
+  const p = humanSide(), judged = vsCpu() && p ? judgedPlies(g, p) : [];
+  $('res-turns').hidden = !judged.length || !!app.coach.turns;
+  if (Array.isArray(app.coach.turns)) renderTurns();
+  else $('turns').hidden = true;
+  if (judged.length && !app.coach.turns && judged.every(k => app.coach.log[k])) whereItTurned();
   $('result').hidden = false;
   $('hud').classList.add('ended');
   measureAndLayout(true);
@@ -1811,6 +2179,9 @@ function showHud() {
 // Where an element rests when nothing is moving it: its layout box, ignoring transforms. The sign and the
 // toolbar slide away when a game ends and slide back when the next begins; measured mid-slide, the board
 // would be framed into space the sign is about to take back.
+// The turn sign, with the coach's bar hung under it when that is showing.
+const signBox = () => restingBox($('odds').hidden ? $('sign') : $('odds'));
+
 function restingBox(el) {
   let top = 0, left = 0;
   for (let e = el; e; e = e.offsetParent) { top += e.offsetTop; left += e.offsetLeft; }
@@ -1826,7 +2197,8 @@ function measureAndLayout(smooth = false) {
   let ins = { top: 24, bottom: 24, left: 12, right: 12 };
   if (!hud.hidden) {
     const r = el => el.getBoundingClientRect();
-    const sign = restingBox($('sign')), tools = restingBox(hud.querySelector('.tools'));
+    const sign = signBox(), note = $('coach-note');
+    const tools = restingBox(note.hidden ? hud.querySelector('.tools') : note);
     app.signBottom = sign.bottom;
     ins.top = sign.bottom + 10;
     ins.bottom = H - tools.top + 10;
@@ -1919,11 +2291,11 @@ async function boot(data) {
   addEventListener('resize', () => measureAndLayout());
   new ResizeObserver(() => measureAndLayout()).observe(document.body);
   // a longer message can wrap the sign onto a second line: make room for it
-  new ResizeObserver(() => { if (!$('hud').hidden && restingBox($('sign')).bottom !== app.signBottom) measureAndLayout(true); }).observe($('sign'));
+  new ResizeObserver(() => { if (!$('hud').hidden && signBox().bottom !== app.signBottom) measureAndLayout(true); }).observe($('sign'));
   document.addEventListener('visibilitychange', () => { if (!document.hidden) last = performance.now(); });
   matchMedia('(prefers-reduced-motion: reduce)').addEventListener?.('change', applySettings);
   window.claude?.hot?.snapshot?.(() => snapshot());
-  window.__farbank = { app, stage, sound, brain, online };   // a handle for debugging from the console
+  window.__farbank = { app, stage, sound, brain, online, coach };   // a handle for debugging from the console
 
   // first frame, then lift the curtain
   requestAnimationFrame(frame);
