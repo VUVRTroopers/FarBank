@@ -505,16 +505,19 @@ export class Board3D {
     const N = this.n * this.n;
     for (const c of this.locked) { this.liftTarget[c] = this.lift[c] = this.liftV[c] = 0; this.active.add(c); }
     this.locked.clear();
-    for (let i = 0; i < N; i++) {
-      this.clearPiece(i);
-      if (cells[i]) this.makePiece(i, cells[i], 1);
-    }
-    this.cells.set(cells);
+    this.lit.fill(0);
+    // Every piece part and link goes, drawn or not, before the position is built: a part still easing out
+    // when the reset came (a removal, a win's flourish) is wiped with the rest instead of left behind.
     const zero = new THREE.Matrix4().makeScale(0, 0, 0);
-    for (const m of [...this.I.gangway, this.I.wall, this.I.ramp, this.I.stub]) {
+    for (const m of [this.I.stilt, this.I.frame, ...this.I.boards, this.I.base, this.I.mid, this.I.cap, ...this.I.gangway, this.I.wall, this.I.ramp, this.I.stub]) {
       for (let k = 0; k < m.count; k++) m.setMatrixAt(k, zero);
       m.instanceMatrix.needsUpdate = true;
     }
+    for (let i = 0; i < N; i++) {
+      this.pieceState[i] = null;
+      if (cells[i]) this.makePiece(i, cells[i], 1);
+    }
+    this.cells.set(cells);
     this.links.clear();
     this.slotLink.clear();
     this.refreshLinks(true);
@@ -527,6 +530,9 @@ export class Board3D {
     this.tweens.cancel(this.cellTok[i]);
     return (this.cellTok[i] = {});
   }
+  // The owner of what is animating the cell's piece now, for a flourish on a piece that is already built:
+  // the next renew() (the piece taken off, or built over) stops it too.
+  owner(i) { return this.cellTok[i] || (this.cellTok[i] = {}); }
 
   clearPiece(i) {
     const st = this.pieceState[i];
@@ -641,9 +647,13 @@ export class Board3D {
       p.squash = 0;
       this.tweens.add(k * 0.025 * speed, 0.22 * speed, t => { p.drop = d0 + easeIn(t) * 0.6; this.writePart(p, s0 * (1 - easeIn(t))); }, null, tok);
     });
-    this.tweens.add(0.36 * speed, 0, () => { if (this.cells[i] === EMPTY && this.pieceState[i] === st) this.clearPiece(i); }, null, tok);
+    // The piece is forgotten only once its last part has gone. Forgotten sooner, a reset (or anything
+    // else that stops these steps) would leave its last boards hanging over an empty cell, where
+    // nothing knows to clear them.
+    const end = ((st.parts.length - 1) * 0.025 + 0.22) * speed;
+    this.tweens.add(end, 0, () => { if (this.cells[i] === EMPTY && this.pieceState[i] === st) this.clearPiece(i); }, null, tok);
     if (!silent) this.sound('lift');
-    return 0.4 * speed;
+    return end;
   }
 
   // The Mason claims the opening: the deck comes apart and a tower rises at the mirrored cell.
@@ -657,9 +667,11 @@ export class Board3D {
       const [x, , z] = this.cellPos(from);
       st.parts.forEach((p, k) => {
         const s0 = p.s ?? 1, d0 = p.drop || 0;
+        p.squash = 0;
         this.tweens.add(k * 0.03, 0.35, t => { p.drop = d0 + easeOut(t) * 0.9; this.writePart(p, s0 * (1 - t)); }, null, tok);
       });
-      this.tweens.add(0.45, 0, () => { if (this.pieceState[from] === st) this.clearPiece(from); }, null, tok);
+      // forgotten once its last part has gone (see remove)
+      this.tweens.add((st.parts.length - 1) * 0.03 + 0.35, 0, () => { if (this.pieceState[from] === st) this.clearPiece(from); }, null, tok);
       this.fx.burst(16, x, 0.3, z, () => ({ dx: (Math.random() - 0.5) * 0.4, dz: (Math.random() - 0.5) * 0.4, vx: (Math.random() - 0.5) * 0.8, vy: 1 + Math.random(), vz: (Math.random() - 0.5) * 0.8, color: Math.random() < 0.5 ? 0xc46636 : 0xffd9a0, size: 2, life: 0.8, gravity: 2.5 }));
     }
     this.sound('swap');
@@ -823,7 +835,7 @@ export class Board3D {
       const st = this.pieceState[cell];
       if (st) for (const p of st.parts) { p.glow = this.lit[cell]; this.writePart(p, 1); }
       for (const l of this.links.values()) if (l.a === cell || l.b === cell) this.writeLink(l, l.s ?? 1);
-    });
+    }, null, this.owner(cell));
   }
 
   // The victory wave reaches a piece of the winning path: it flashes, drops into place with a little
@@ -843,7 +855,7 @@ export class Board3D {
     if (st) this.tweens.add(0, 0.42, t => {
       const sq = 0.18 * Math.sin(Math.PI * Math.min(1, t * 1.5)) * (1 - t);
       for (const p of st.parts) { p.squash = sq; this.writePart(p, p.s ?? 1); }
-    }, () => { for (const p of st.parts) { p.squash = 0; this.writePart(p, p.s ?? 1); } });
+    }, () => { for (const p of st.parts) { p.squash = 0; this.writePart(p, p.s ?? 1); } }, this.owner(cell));
     this.lightCell(cell, { burst: false });
     const [x, , z] = this.cellPos(cell), winner = this.winner;
     const cols = winner === WOOD ? [0xffe2a8, 0xffb060, 0xfff6e0] : [0xd6ecff, 0x8cc4ff, 0xffffff];

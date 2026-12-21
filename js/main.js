@@ -416,12 +416,18 @@ async function setUpGame(setup, opts) {
   const g = app.game = opts.game || new HexGame({ n: setup.n, swap: setup.swap });
   const board = stage.board;
   board.clearVictory();
-  // clear the old pieces off the board with a quick flourish
+  // Clear the old pieces off the board with a quick flourish, timed on the board's own clock and spread
+  // over half a second at most, so it has finished by the reset below. The reset stops anything of it
+  // still to come, so no removal meant for the old game can land on a piece of the new one.
   if (old && old.n === g.n && !opts.resumed) {
-    let k = 0;
-    for (let i = 0; i < old.cells.length; i++) if (board.cells[i] !== EMPTY) { const cell = i; setTimeout(() => board.cells[cell] !== EMPTY && app.game === g && board.remove(cell, { fast: true, silent: true }), k++ * 14); }
-    if (k) sound.play('swap');
-    await sleep(Math.min(500, k * 14) + 300);
+    const left = [];
+    for (let i = 0; i < board.cells.length; i++) if (board.cells[i] !== EMPTY) left.push(i);
+    if (left.length) {
+      const step = Math.min(0.014, 0.5 / left.length);
+      left.forEach((cell, k) => board.tweens.add(k * step, 0, () => { if (board.cells[cell] !== EMPTY) board.remove(cell, { fast: true, silent: true }); }));
+      sound.play('swap');
+      await sleep(((left.length - 1) * step + 0.32) * 1000 + 40);
+    }
     if (app.game !== g) return;
   }
   board.sync(g.cells);
