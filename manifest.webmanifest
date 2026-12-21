@@ -1,0 +1,56 @@
+{
+  "id": "./",
+  "name": "FarBank",
+  "short_name": "FarBank",
+  "description": "Hex, the classic connection game, on a pixel-art frontier gorge. Build a timber bridge from bank to bank, or a stone wall from falls to falls, against the computer, a friend, or online.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": [
+    "fullscreen",
+    "standalone"
+  ],
+  "orientation": "any",
+  "background_color": "#1c120b",
+  "theme_color": "#1c120b",
+  "categories": [
+    "games",
+    "entertainment"
+  ],
+  "icons": [
+    {
+      "src": "brand/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "brand/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "brand/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "brand/screenshot-phone.webp",
+      "sizes": "780x1688",
+      "type": "image/webp",
+      "form_factor": "narrow",
+      "label": "A game on a phone: red timber decks and blue stone towers race across the gorge"
+    },
+    {
+      "src": "brand/screenshot-wide.webp",
+      "sizes": "1440x810",
+      "type": "image/webp",
+      "form_factor": "wide",
+      "label": "A game at golden hour, with the log cabin, campfire and falls around the board"
+    }
+  ]
+}

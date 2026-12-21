@@ -9,6 +9,8 @@
   <br><br>
   <a href="https://vuvrtroopers.github.io/FarBank/"><b>Play it in your browser</b></a>
   &nbsp;·&nbsp;
+  <a href="#put-it-on-your-home-screen">Install it</a>
+  &nbsp;·&nbsp;
   <a href="#run-it-yourself">Run it yourself</a>
   &nbsp;·&nbsp;
   <a href="#a-short-history-of-hex">A short history of Hex</a>
@@ -20,7 +22,7 @@ The Woodsman wants a bridge from the near bank to the far one. The Mason wants a
 
 Someone always gets across. Hex is a game that can't end in a draw.
 
-FarBank is about 10,000 lines of plain JavaScript, with no build step and no game assets: every model, texture, portrait and sound is made by code when the page loads. The only pictures are the tab icon and the link preview in `brand/`.
+FarBank is about 10,000 lines of plain JavaScript, with no build step and no game assets: every model, texture, portrait and sound is made by code when the page loads. The only pictures are the icons and the link preview in `brand/`.
 
 <p align="center">
   <img src="docs/screenshots/victory.gif" alt="The last deck goes down, a wave of light runs along the winning chain from bank to bank, and the result card slides up: the Woodsman wins." width="800">
@@ -38,7 +40,7 @@ FarBank is about 10,000 lines of plain JavaScript, with no build step and no gam
   </tr>
   <tr>
     <td><sub><b>Top:</b> zoom in and the crews come out. Groups of three raise cranes and hoists, and older pieces gather moss, nests and visiting birds. <b>Bottom:</b> by night, lanterns burn along each side's longest chain.</sub></td>
-    <td><sub>On a phone held upright the board turns to fill the screen. Pinch to zoom.</sub></td>
+    <td><sub>On a phone held upright the board turns to fill the screen. Turn the phone and the camera swings round with it. Pinch to zoom.</sub></td>
   </tr>
 </table>
 
@@ -70,6 +72,15 @@ That's the whole rulebook. The depth is in shapes like the one Hex players call 
 - **Online play** with an open-games lobby. The host picks side, board size, swap rule and clock. Dropped connections and reloads pick the game back up, and rematches swap sides.
 - 7×7 to 13×13 boards, game clocks, undo, hints, move review, keyboard play and a reduced-motion setting.
 - Four pixel sizes, from Chunky to Sharp, which draws the scene at your screen's own resolution.
+- **An app for your home screen** that opens full screen and plays offline (see below).
+
+## Put it on your home screen
+
+From the [GitHub Pages site](https://vuvrtroopers.github.io/FarBank/), FarBank installs like an app. It opens full screen, follows your phone as you turn it, and plays without a connection: everything but online games.
+
+- **Android, or Chrome and Edge on a computer:** open the game's menu and choose **Install app**.
+- **iPhone and iPad:** in Safari, tap **Share**, then **Add to Home Screen**. **Install app** in the menu shows the same steps.
+- **Mac:** in Safari, choose **File › Add to Dock**.
 
 ## A short history of Hex
 
@@ -99,13 +110,15 @@ python3 -m http.server 8000
 
 Then open http://localhost:8000. There's nothing to install or build: edit a file and reload the page. It has to be served over HTTP rather than opened from disk, because it uses ES modules. three.js and the font come from CDNs, so it needs an internet connection.
 
+The offline copy (`sw.js`) stays off on localhost, so a saved copy never hides the change you just made. To try it, open http://localhost:8000/?sw.
+
 The rules, the board analysis, the computer player and the online protocol have tests, which run on Node.js 18 or later:
 
 ```bash
 npm test
 ```
 
-Before you publish a change to `js/` or `style.css`, stamp the page with a new version code, so visitors' browsers fetch the new files instead of mixing them with cached old ones. `npm test` fails until you do.
+Before you publish a change to `js/` or `style.css`, stamp the page with a new version code, so visitors' browsers fetch the new files instead of mixing them with cached old ones. The same code tells installed copies to replace their offline files. `npm test` fails until you do.
 
 ```bash
 npm run stamp
@@ -148,9 +161,11 @@ npm run stamp
 - `js/audio.js`: sound effects, music and ambience (the stream is a soft, slowly breathing hush of shaped noise, drawn fresh as it plays, so it is never a recording or a loop).
 - `js/online.js`, `js/netplay.js`: online play (the lobby and the match, and the protocol under them).
 - `js/firebase-room.js`, `js/firebase-config.js`, `firebase/database.rules.json`: online play over Firebase.
-- `brand/`: the tab icons and the picture shown when a link to the game is shared. If you host your own copy, change the `og:url` and `og:image` addresses in `index.html` to yours.
+- `brand/`: the tab and app icons, and the picture shown when a link to the game is shared. If you host your own copy, change the `og:url` and `og:image` addresses in `index.html` to yours.
+- `manifest.webmanifest`: what makes it installable: the name, icons, colours and full-screen display.
+- `sw.js`: the service worker that keeps an offline copy. Its list of files is written by `npm run stamp`.
 - `tests/`: the Node tests.
-- `tools/stamp.mjs`: stamps `index.html` with a version code, so browsers never mix old and new files (`npm run stamp`).
+- `tools/stamp.mjs`: stamps `index.html` and `sw.js` with a version code, so browsers never mix old and new files (`npm run stamp`).
 
 </details>
 

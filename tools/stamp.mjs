@@ -9,10 +9,14 @@
 // every module through the page's import map. Workers have no import map, so the AI worker carries the
 // code itself and passes it on to the search it loads; only that search's own import of the rules
 // (js/hex.js) goes unstamped inside the worker.
-// `npm test` checks that the stamp is current.
+//
+// The service worker (sw.js) gets the same code, and the list of files it saves for offline play:
+// the page, every stamped script and the stylesheet, the scripts the worker loads unstamped, the
+// manifest and the icons, plus three.js and the font from their CDNs.
+// `npm test` checks that both stamps are current.
 
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
@@ -53,9 +57,66 @@ export function stamped(html, v, root = ROOT) {
   return out.replace(/href="style\.css(\?v=[0-9a-f]*)?"/, `href="style.css?v=${v}"`);
 }
 
+// The modules a worker reaches through relative imports from ai.js: those load without the stamp.
+export function unstamped(root = ROOT) {
+  const seen = new Set(), todo = ['ai.js'];
+  while (todo.length) {
+    const src = readFileSync(join(root, 'js', todo.pop()), 'utf8');
+    for (const m of src.matchAll(/^\s*(?:import|export)\b[^'"]*?from\s*['"]\.\/([\w-]+\.js)['"]/gm)) {
+      if (!seen.has(m[1])) { seen.add(m[1]); todo.push(m[1]); }
+    }
+  }
+  return [...seen].sort();
+}
+
+// What the service worker saves at install.
+export function offlineFiles(v, root = ROOT) {
+  const brand = readdirSync(join(root, 'brand')).filter(f => f.endsWith('.png') && f !== 'preview.png').sort();
+  return [
+    './',
+    `style.css?v=${v}`,
+    ...modules(root).map(m => `js/${m}?v=${v}`),
+    ...unstamped(root).map(m => `js/${m}`),
+    'manifest.webmanifest',
+    ...brand.map(f => `brand/${f}`),
+  ];
+}
+
+// The CDN files the game can't start without: three.js (the first source js/three.js tries) and the font.
+export function libraries(root = ROOT) {
+  const three = readFileSync(join(root, 'js', 'three.js'), 'utf8');
+  const ver = three.match(/const VERSION = '([^']+)'/)[1];
+  const first = three.match(/`(https:[^`]+)`/)[1].replace('${VERSION}', ver);
+  const html = readFileSync(join(root, 'index.html'), 'utf8');
+  const font = html.match(/<link rel="stylesheet" href="(https:\/\/fonts\.googleapis\.com\/[^"]+)"/)[1].replace(/&amp;/g, '&');
+  return [first, font];
+}
+
+const SW_BEGIN = '// stamp: begin', SW_END = '// stamp: end';
+export function swStamped(src, v, root = ROOT) {
+  const a = src.indexOf(SW_BEGIN), b = src.indexOf(SW_END);
+  if (a < 0 || b < a) throw new Error('sw.js has no stamp markers');
+  const list = xs => '[\n' + xs.map(x => `  ${JSON.stringify(x)},\n`).join('') + ']';
+  const block = [
+    SW_BEGIN,
+    `const VERSION = '${v}';`,
+    `const FILES = ${list(offlineFiles(v, root))};`,
+    `const LIBRARIES = ${list(libraries(root))};`,
+    SW_END,
+  ].join('\n');
+  return src.slice(0, a) + block + src.slice(b + SW_END.length);
+}
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  const file = join(ROOT, 'index.html'), v = version();
+  const v = version();
+  const file = join(ROOT, 'index.html');
   const before = readFileSync(file, 'utf8'), after = stamped(before, v);
   if (after !== before) writeFileSync(file, after);
   console.log(after !== before ? `index.html stamped ${v}` : `index.html already stamped ${v}`);
+  const sw = join(ROOT, 'sw.js');
+  if (existsSync(sw)) {
+    const b = readFileSync(sw, 'utf8'), a = swStamped(b, v);
+    if (a !== b) writeFileSync(sw, a);
+    console.log(a !== b ? `sw.js stamped ${v}` : `sw.js already stamped ${v}`);
+  }
 }

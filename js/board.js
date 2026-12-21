@@ -357,9 +357,14 @@ export class Board3D {
     }
   }
 
-  // The camera has turned: hide banners that would stand between it and the board.
+  // The view has settled on a turn: what faces the camera (growth, climbing critters) follows it.
   setYaw(yaw) {
     this.yaw = yaw;
+    this.showBanners(yaw);
+  }
+
+  // The camera stands at this angle (also while it swings): hide banners that would stand between it and the board.
+  showBanners(yaw) {
     const fx = Math.sin(yaw), fz = Math.cos(yaw);     // towards the camera
     for (const b of this.banners || []) {
       const [ox, oz] = this.outward[b.side];

@@ -5,12 +5,17 @@
 <title>FarBank</title>
 <meta name="claude:search" content="FarBank is a game of Hex, the connection board game, set on a pixel-art frontier gorge. One player builds a timber bridge across a river of basalt columns while the other raises a stone wall from the upper falls to the lower falls, playing against a computer opponent, a friend on the same device or a friend online from an open-games lobby, or watching two computer players of any skill play each other. Isometric 3D pixel art with waterfalls, campfires, changing daylight and two little builders who celebrate the win.">
 <link rel="artifact-thumbnail" href="brand/preview.png">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1c120b">
 <meta name="description" content="Hex, the classic connection game, on a pixel-art frontier gorge. Build a timber bridge from bank to bank, or a stone wall from falls to falls, against the computer, a friend, or online.">
 <link rel="icon" href="brand/favicon-16.png" sizes="16x16" type="image/png">
 <link rel="icon" href="brand/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="brand/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="FarBank">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="FarBank">
 <meta property="og:title" content="FarBank">
@@ -24,9 +29,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="style.css?v=141c4dc645">
+<link rel="stylesheet" href="style.css?v=c577dba4a9">
 </head>
 <body>
+<div id="safe-probe" class="safe-probe" aria-hidden="true"></div>
 <canvas id="view" tabindex="0" aria-label="The board. Use the arrow keys to choose a column and Enter to build on it."></canvas>
 
 <div id="loading" class="loading" role="status">
@@ -223,6 +229,7 @@
     <div class="menu-links">
       <button id="menu-rules" class="link" type="button">How to play</button>
       <button id="menu-settings" class="link" type="button">Settings</button>
+      <button id="menu-install" class="link" type="button" hidden>Install app</button>
     </div>
   </form>
 </dialog>
@@ -310,6 +317,17 @@
   </form>
 </dialog>
 
+<dialog id="install" class="sheet small-sheet" aria-labelledby="install-title">
+  <form method="dialog">
+    <h2 id="install-title">Install FarBank</h2>
+    <p>Put FarBank on your home screen. It opens full screen like any other app, and plays without a connection (except online games).</p>
+    <ol id="install-steps" class="install-steps"></ol>
+    <div class="menu-actions">
+      <button class="wbtn primary" value="ok">Got it</button>
+    </div>
+  </form>
+</dialog>
+
 <div id="sr" class="sr-only" aria-live="polite"></div>
 
 <div id="fail" class="loading" hidden role="alert">
@@ -338,38 +356,38 @@
 <script type="importmap">
 {
   "imports": {
-    "./js/ai-worker.js": "./js/ai-worker.js?v=141c4dc645",
-    "./js/ai.js": "./js/ai.js?v=141c4dc645",
-    "./js/analysis.js": "./js/analysis.js?v=141c4dc645",
-    "./js/audio.js": "./js/audio.js?v=141c4dc645",
-    "./js/board.js": "./js/board.js?v=141c4dc645",
-    "./js/brain.js": "./js/brain.js?v=141c4dc645",
-    "./js/characters.js": "./js/characters.js?v=141c4dc645",
-    "./js/coach.js": "./js/coach.js?v=141c4dc645",
-    "./js/cranes.js": "./js/cranes.js?v=141c4dc645",
-    "./js/firebase-config.js": "./js/firebase-config.js?v=141c4dc645",
-    "./js/firebase-room.js": "./js/firebase-room.js?v=141c4dc645",
-    "./js/fx.js": "./js/fx.js?v=141c4dc645",
-    "./js/geo.js": "./js/geo.js?v=141c4dc645",
-    "./js/hex.js": "./js/hex.js?v=141c4dc645",
-    "./js/main.js": "./js/main.js?v=141c4dc645",
-    "./js/netplay.js": "./js/netplay.js?v=141c4dc645",
-    "./js/online.js": "./js/online.js?v=141c4dc645",
-    "./js/pixel.js": "./js/pixel.js?v=141c4dc645",
-    "./js/props.js": "./js/props.js?v=141c4dc645",
-    "./js/reasons.js": "./js/reasons.js?v=141c4dc645",
-    "./js/sprites.js": "./js/sprites.js?v=141c4dc645",
-    "./js/stage.js": "./js/stage.js?v=141c4dc645",
-    "./js/structures.js": "./js/structures.js?v=141c4dc645",
-    "./js/textures.js": "./js/textures.js?v=141c4dc645",
-    "./js/three.js": "./js/three.js?v=141c4dc645",
-    "./js/timber.js": "./js/timber.js?v=141c4dc645",
-    "./js/wildlife.js": "./js/wildlife.js?v=141c4dc645",
-    "./js/world.js": "./js/world.js?v=141c4dc645"
+    "./js/ai-worker.js": "./js/ai-worker.js?v=c577dba4a9",
+    "./js/ai.js": "./js/ai.js?v=c577dba4a9",
+    "./js/analysis.js": "./js/analysis.js?v=c577dba4a9",
+    "./js/audio.js": "./js/audio.js?v=c577dba4a9",
+    "./js/board.js": "./js/board.js?v=c577dba4a9",
+    "./js/brain.js": "./js/brain.js?v=c577dba4a9",
+    "./js/characters.js": "./js/characters.js?v=c577dba4a9",
+    "./js/coach.js": "./js/coach.js?v=c577dba4a9",
+    "./js/cranes.js": "./js/cranes.js?v=c577dba4a9",
+    "./js/firebase-config.js": "./js/firebase-config.js?v=c577dba4a9",
+    "./js/firebase-room.js": "./js/firebase-room.js?v=c577dba4a9",
+    "./js/fx.js": "./js/fx.js?v=c577dba4a9",
+    "./js/geo.js": "./js/geo.js?v=c577dba4a9",
+    "./js/hex.js": "./js/hex.js?v=c577dba4a9",
+    "./js/main.js": "./js/main.js?v=c577dba4a9",
+    "./js/netplay.js": "./js/netplay.js?v=c577dba4a9",
+    "./js/online.js": "./js/online.js?v=c577dba4a9",
+    "./js/pixel.js": "./js/pixel.js?v=c577dba4a9",
+    "./js/props.js": "./js/props.js?v=c577dba4a9",
+    "./js/reasons.js": "./js/reasons.js?v=c577dba4a9",
+    "./js/sprites.js": "./js/sprites.js?v=c577dba4a9",
+    "./js/stage.js": "./js/stage.js?v=c577dba4a9",
+    "./js/structures.js": "./js/structures.js?v=c577dba4a9",
+    "./js/textures.js": "./js/textures.js?v=c577dba4a9",
+    "./js/three.js": "./js/three.js?v=c577dba4a9",
+    "./js/timber.js": "./js/timber.js?v=c577dba4a9",
+    "./js/wildlife.js": "./js/wildlife.js?v=c577dba4a9",
+    "./js/world.js": "./js/world.js?v=c577dba4a9"
   }
 }
 </script>
-<script type="module" src="js/main.js?v=141c4dc645"></script>
+<script type="module" src="js/main.js?v=c577dba4a9"></script>
 <!-- stamp: end -->
 </body>
 </html>

@@ -24,6 +24,11 @@
   --gold: #e8c060;
   --focus: #ffd36b;
   --bar-h: 56px;
+  /* the screen's safe area: a notch, rounded corners, the home bar (zero on most screens) */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
   --font: 'Pixelify Sans', ui-rounded, 'Trebuchet MS', system-ui, sans-serif;
   --notch: polygon(0 4px, 4px 4px, 4px 0, calc(100% - 4px) 0, calc(100% - 4px) 4px, 100% 4px, 100% calc(100% - 4px), calc(100% - 4px) calc(100% - 4px), calc(100% - 4px) 100%, 4px 100%, 4px calc(100% - 4px), 0 calc(100% - 4px));
 }
@@ -96,12 +101,17 @@ button, input, select { font: inherit; color: inherit; }
 .link:focus-visible { outline: 3px solid var(--red); outline-offset: 2px; }
 
 /* ---- top bar -------------------------------------------------------------------------------- */
-.hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
+.hud { position: fixed; inset: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left); pointer-events: none; z-index: 5; }
+/* the board's framing reads the safe area through this (main.js, safeInsets) */
+.safe-probe { position: fixed; inset: 0; padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left); visibility: hidden; pointer-events: none; z-index: -1; }
 .hud > * { pointer-events: auto; }
 .hud > .sign-wrap, .hud > .toast { pointer-events: none; }
 .bar {
-  position: absolute; top: 0; left: 0; right: 0; height: var(--bar-h);
-  display: flex; align-items: center; justify-content: space-between; padding: 0 10px;
+  /* reaches past the safe area to the screen's edges (behind a status bar or a notch); its buttons stay inside */
+  position: absolute; top: calc(-1 * var(--safe-top)); left: calc(-1 * var(--safe-left)); right: calc(-1 * var(--safe-right));
+  height: calc(var(--bar-h) + var(--safe-top));
+  display: flex; align-items: center; justify-content: space-between;
+  padding: var(--safe-top) calc(10px + var(--safe-right)) 0 calc(10px + var(--safe-left));
   background: linear-gradient(rgba(30, 18, 10, 0.94), rgba(30, 18, 10, 0.8));
   box-shadow: 0 3px 0 var(--timber-0), inset 0 -2px 0 var(--timber-3);
 }
@@ -219,7 +229,7 @@ button, input, select { font: inherit; color: inherit; }
 /* ---- result panel --------------------------------------------------------------------------- */
 .result {
   position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%);
-  width: min(560px, calc(100vw - 24px));
+  width: min(560px, calc(100% - 24px));
   padding: 12px 16px 14px; color: var(--ink);
   background: var(--parch);
   box-shadow: 0 0 0 3px var(--timber-1), 0 0 0 7px var(--timber-3), 0 0 0 10px var(--timber-1), 0 12px 0 rgba(0, 0, 0, 0.3);
@@ -238,7 +248,7 @@ button, input, select { font: inherit; color: inherit; }
 /* ---- the coach's note after a slip: it takes the toolbar's place until answered ------------------ */
 .coach-note {
   position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%);
-  width: min(540px, calc(100vw - 24px));
+  width: min(540px, calc(100% - 24px));
   padding: 10px 14px 12px; color: var(--ink);
   background: var(--parch);
   box-shadow: 0 0 0 3px var(--timber-1), 0 0 0 6px var(--timber-3), 0 0 0 9px var(--timber-1), 0 10px 0 rgba(0, 0, 0, 0.3);
@@ -289,6 +299,9 @@ button, input, select { font: inherit; color: inherit; }
 .lobby-name > span { white-space: nowrap; }
 .lobby-name input { flex: 1 1 auto; min-width: 0; min-height: 40px; padding: 6px 10px; border: 0; font: inherit; font-weight: 400; color: var(--ink); background: var(--parch); box-shadow: inset 0 0 0 2px var(--parch-3); }
 .lobby-name input:focus-visible { outline: 3px solid var(--red); outline-offset: 2px; }
+.install-steps { margin: 10px 0 4px; padding-left: 1.4em; }
+.install-steps li { margin: 4px 0; }
+.install-steps b { color: var(--timber-1); }
 .linkish { padding: 0; border: 0; background: none; font: inherit; color: var(--red); text-decoration: underline; cursor: pointer; }
 .lobby-note:empty { display: none; }
 .host-head { margin: 14px 0 0; font-size: 15px; font-weight: 600; color: var(--ink-soft); }
@@ -320,7 +333,8 @@ button, input, select { font: inherit; color: inherit; }
 
 /* ---- dialogs -------------------------------------------------------------------------------- */
 dialog.sheet {
-  width: min(600px, calc(100vw - 20px)); max-height: calc(100% - 20px);
+  width: min(600px, calc(100vw - 20px - 2 * max(var(--safe-left), var(--safe-right))));
+  max-height: calc(100% - 20px - 2 * max(var(--safe-top), var(--safe-bottom)));
   margin: auto; padding: 0; border: 0; overflow: auto; overscroll-behavior: contain;
   background: var(--parch); color: var(--ink);
   box-shadow: inset 0 0 0 3px var(--timber-1), inset 0 0 0 8px var(--timber-3), inset 0 0 0 11px var(--timber-1);
@@ -328,7 +342,7 @@ dialog.sheet {
 dialog.sheet::backdrop { background: rgba(14, 8, 3, 0.55); }
 dialog.sheet form { padding: 22px 26px 22px; }
 dialog.menu::backdrop { background: linear-gradient(rgba(14, 8, 3, 0.25), rgba(14, 8, 3, 0.55)); }
-dialog.small-sheet { width: min(420px, calc(100vw - 20px)); }
+dialog.small-sheet { width: min(420px, calc(100vw - 20px - 2 * max(var(--safe-left), var(--safe-right)))); }
 dialog h2 { margin: 0; font-size: 28px; line-height: 1.05; }
 dialog h3 { margin: 18px 0 4px; font-size: 19px; }
 dialog p, dialog li { font-size: 17px; }
@@ -394,7 +408,7 @@ fieldset.seg:disabled { opacity: 0.45; }
   .sign::before, .sign::after { top: -13px; height: 10px; }
   .toast { top: calc(var(--bar-h) + 120px); }
   .hud.coached .toast { top: calc(var(--bar-h) + 148px); }
-  .tools { bottom: 8px; gap: 6px; padding: 6px; max-width: calc(100vw - 12px); }
+  .tools { bottom: 8px; gap: 6px; padding: 6px; max-width: calc(100% - 12px); }
   .zoom { left: 8px; bottom: 80px; }
   .wbtn.tool { width: 46px; min-height: 46px; padding: 4px; }
   .wbtn.tool span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
@@ -442,7 +456,7 @@ fieldset.seg:disabled { opacity: 0.45; }
   .odds { margin-top: 4px; }
   .odds::before, .odds::after { display: none; }
   /* the note becomes words on the left, buttons on the right */
-  .coach-note { bottom: 6px; width: min(900px, calc(100vw - 16px)); padding: 6px 10px 7px; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; align-items: center; }
+  .coach-note { bottom: 6px; width: min(900px, calc(100% - 16px)); padding: 6px 10px 7px; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; align-items: center; }
   .cn-head, .cn-text { grid-column: 1; }
   .cn-head { font-size: 16px; }
   .cn-text { font-size: 13px; margin-top: 2px; }
@@ -457,7 +471,7 @@ fieldset.seg:disabled { opacity: 0.45; }
   .wbtn.tool { width: 44px; min-height: 44px; padding: 3px; }
   .wbtn.tool span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   /* the result card becomes one row: words on the left, buttons on the right */
-  .result { bottom: 8px; padding: 8px 10px; width: min(880px, calc(100vw - 16px)); display: flex; align-items: center; gap: 12px; }
+  .result { bottom: 8px; padding: 8px 10px; width: min(880px, calc(100% - 16px)); display: flex; align-items: center; gap: 12px; }
   .result-head { flex: 1 1 auto; min-width: 0; gap: 10px; }
   .result-head .portrait { width: 40px; height: 40px; }
   .result-title { font-size: 19px; }

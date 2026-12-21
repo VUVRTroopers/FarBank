@@ -27,7 +27,9 @@ export class Stage {
     this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 170);
     this.camera.layers.enable(1);
     this.world.setCameraDistance(DIST);
-    this.yaw = 0;
+    this.yaw = 0;                                  // the camera turn the view is fitted for
+    this.camYaw = 0;                               // where the camera stands now (they differ while it swings round)
+    this.turn = null;                              // the camera swinging round to a new turn, see layout()
     this.yawMode = 'auto';
     this.pxTarget = PIXEL_TARGETS.medium;
     this.pxScale = 1;                              // Sharp: how many of its art pixels make one of Fine's (see layout)
@@ -56,6 +58,7 @@ export class Stage {
     this.board.build(n);
     this.setYaw(this.yaw);                         // also places the camera, which layout() only moves on a turn
     this.cast.place();
+    this.base = null;                              // a new board is framed afresh: no swing, no easing
     this.layout();
   }
 
@@ -88,19 +91,37 @@ export class Stage {
   }
 
   // Fit the board in the space the HUD leaves, picking whichever camera turn gives bigger cells.
+  // When the screen itself changes shape (a phone turned on its side) and the other turn now fits
+  // better, the camera swings round to it, keeping any zoom on the same spot.
   layout(smooth = false) {
     if (!this.n) return;
     const W = this.cssW, H = this.cssH, dpr = this.dpr, ins = this.insets;
     const availW = Math.max(60, W - ins.left - ins.right), availH = Math.max(60, H - ins.top - ins.bottom);
     const fit = yaw => { const e = this.extent(yaw); return { yaw, e, s: Math.max(e.w / availW, e.h / availH) }; };
     const land = fit(0), tall = fit(PORTRAIT_YAW);
-    // Prefer the composed (landscape) view unless turning gives clearly bigger cells. While a panel
-    // squeezes the board for a moment (smooth changes), keep the current turn.
-    const auto = this.yawMode === 'auto' && tall.s < land.s / 1.18 ? tall : land;
-    const pick = smooth && this.base ? (this.yaw === PORTRAIT_YAW ? tall : land) : auto;
+    // A panel opening or closing (a smooth change) only squeezes the board for a moment: keep the turn
+    // and ease. A new screen size is framed afresh.
+    const sameScreen = !!this.base && this.base.W === W && this.base.H === H;
+    smooth = smooth && sameScreen;
+    // Prefer the composed (landscape) view unless turning gives clearly bigger cells. Once turned, stay
+    // turned until that is clearly no longer so, so a screen near the line doesn't flip back and forth.
+    const gain = land.s / tall.s;                  // over 1: the turned view's cells are bigger
+    const stay = this.base && this.yaw === PORTRAIT_YAW ? 1.08 : 1.18;
+    const auto = this.yawMode === 'auto' && gain > stay ? tall : land;
+    const pick = smooth ? (this.yaw === PORTRAIT_YAW ? tall : land) : auto;
     const turned = pick.yaw !== this.yaw;
-    if (turned) {                                  // a new turn: the zoom's offsets mean nothing in it
-      this.setYaw(pick.yaw);
+    if (turned) {
+      // Swing round, unless this is a board's first framing or motion is reduced. A zoom stays on the
+      // spot at the middle of the free area, at the same closeness.
+      const swing = !!this.base && !this.reduced;
+      const keep = swing && this.zoomed ? this.zoomSpot() : null;
+      this.yaw = pick.yaw;
+      if (swing) {
+        // What faces the camera (cranes, growth, climbing critters) takes the new turn now, as the
+        // screen itself flips, and then holds still while the camera swings round past it.
+        this.board.setYaw(pick.yaw);
+        this.turn = { from: this.camYaw, to: pick.yaw, t: 0, dur: 0.85, keep, fit: null };
+      } else this.setYaw(pick.yaw);
       this.zoom = { z: 1, ox: 0, oy: 0 }; this.zoomGoal = null;
     }
     const s = pick.s * 1.02;
@@ -117,23 +138,69 @@ export class Stage {
     this.pr.setSize(W, H, dpr, P);
     const e = pick.e;
     // the fitted view: scale, the board's centre in view units and the free area's centre on screen
-    const to = { s, cx: e.cx, cy: e.cy, scx: ins.left + availW / 2, scy: ins.top + availH / 2, aw: availW, ah: availH, ew: e.w, eh: e.h, s0 };
-    if (smooth && !turned && this.base && !this.reduced) this.baseTween = { from: { ...this.base }, to, t: 0, dur: 0.65 };
+    const to = { s, cx: e.cx, cy: e.cy, scx: ins.left + availW / 2, scy: ins.top + availH / 2, aw: availW, ah: availH, ew: e.w, eh: e.h, s0, W, H };
+    if (this.turn) {                               // the swing frames each step itself, towards this
+      this.turn.fit = to;
+      this.baseTween = null;
+      this.swingStep(0);
+      return;
+    }
+    if (smooth && !turned && !this.reduced) this.baseTween = { from: { ...this.base }, to, t: 0, dur: 0.65 };
     else { this.baseTween = null; this.base = to; }
     this.applyView();
   }
 
-  // The deepest zoom: no closer than about two cells across the free area, and never more than ZOOM_MAX.
-  maxZoom() {
-    const b = this.base;
-    return b ? clamp(Math.min(b.aw, b.ah) * b.s / 2.1, 1.5, ZOOM_MAX) : 1;
+  // Where a zoom is looking: the board point at the middle of the free area, and the view's scale.
+  // (Read from the view itself: the screen may already have changed size.)
+  zoomSpot() {
+    const b = this.base, v = this.view;
+    if (!b || !v) return null;
+    const p = this.groundAtView(b.cx + this.zoom.ox, b.cy + this.zoom.oy, 0.3);
+    return { x: p.x, y: 0.3, z: p.z, s: v.s };
   }
+
+  // One step of the camera's swing to a new turn: the camera at its eased angle, the board fitted to
+  // the free area from there, and a kept zoom still on its spot. The art pixel is the new turn's
+  // throughout, so the picture doesn't change grain mid-swing.
+  swingStep(dt) {
+    const tn = this.turn, f = tn.fit;
+    if (!f) return;
+    tn.t += dt;
+    const u = Math.min(1, tn.t / tn.dur), k = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+    const yaw = tn.from + (tn.to - tn.from) * k;
+    this.placeCamera(yaw);
+    const e = this.extent(yaw);
+    this.base = k >= 1 ? f : { ...f, s: Math.max(e.w / f.aw, e.h / f.ah) * 1.02, cx: e.cx, cy: e.cy, ew: e.w, eh: e.h };
+    if (tn.keep) {
+      const q = tn.keep, cy = Math.cos(yaw), sy = Math.sin(yaw), se = Math.sin(CAMERA_ELEVATION), ce = Math.cos(CAMERA_ELEVATION);
+      const vx = q.x * cy - q.z * sy, vy = q.y * ce - (q.x * sy + q.z * cy) * se;
+      // ease the scale from where it was to the same closeness in the new framing, as far as the zoom allows
+      const end = f.s / clamp(f.s / q.s, 1, this.maxZoomFor(f));
+      const sNow = Math.exp(Math.log(q.s) + (Math.log(end) - Math.log(q.s)) * k);
+      this.zoom = { z: Math.max(1, this.base.s / sNow), ox: vx - this.base.cx, oy: vy - this.base.cy };
+    }
+    if (k >= 1) { this.turn = null; this.yaw = tn.to; }
+    this.applyView();
+  }
+
+  // The swing ends at once (a pinch or a pan takes over, or a new board).
+  endSwing() {
+    if (!this.turn) return;
+    const tn = this.turn;
+    tn.keep = null;
+    if (tn.fit) { tn.t = tn.dur; this.swingStep(0); }
+    else { this.turn = null; this.setYaw(tn.to); }
+  }
+
+  // The deepest zoom: no closer than about two cells across the free area, and never more than ZOOM_MAX.
+  maxZoom() { return this.maxZoomFor(this.base); }
+  maxZoomFor(b) { return b ? clamp(Math.min(b.aw, b.ah) * b.s / 2.1, 1.5, ZOOM_MAX) : 1; }
 
   // The board's cells as half-planes in view units (n·p <= d): the hull of the corner cells' centres.
   cellHull() {
-    const key = `${this.n}:${this.yaw}`;
+    const key = `${this.n}:${this.camYaw}`;
     if (this._hull && this._hull.key === key) return this._hull.planes;
-    const n = this.n, L = this.board.layout, yaw = this.yaw;
+    const n = this.n, L = this.board.layout, yaw = this.camYaw;
     const cy = Math.cos(yaw), sy = Math.sin(yaw), se = Math.sin(CAMERA_ELEVATION);
     const pts = [L.pos(0, 0), L.pos(0, n - 1), L.pos(n - 1, n - 1), L.pos(n - 1, 0)]
       .map(p => ({ x: p.x * cy - p.z * sy, y: -(p.x * sy + p.z * cy) * se }));
@@ -180,6 +247,7 @@ export class Stage {
   // Zoom by `factor` about a screen point (CSS px), which stays over the same spot of the board.
   zoomAt(factor, px, py, { smooth = true } = {}) {
     if (!this.base) return;
+    this.endSwing();
     const v = this.view, H = this.cssH;
     const from = this.zoomGoal && this.zoomGoal.z ? this.zoomGoal.z : this.zoom.z;
     const z = clamp(from * factor, 1, this.maxZoom());
@@ -191,6 +259,7 @@ export class Stage {
   // Slide the view with the pointer: dx, dy in CSS px.
   panBy(dx, dy) {
     if (!this.base) return;
+    this.endSwing();
     this.zoomGoal = null;
     const s = this.view.s;
     this.zoom.ox -= dx * s; this.zoom.oy += dy * s;
@@ -199,6 +268,7 @@ export class Stage {
 
   // Back to the whole board.
   resetZoom({ smooth = true } = {}) {
+    if (this.turn) this.turn.keep = null;
     if (smooth && !this.reduced && this.base) this.zoomGoal = { z: 1, ox: 0, oy: 0 };
     else { this.zoomGoal = null; this.zoom = { z: 1, ox: 0, oy: 0 }; if (this.base) this.applyView(); }
   }
@@ -239,15 +309,24 @@ export class Stage {
     if (zoomed !== this.wasZoomed) { this.wasZoomed = zoomed; if (this.onZoom) this.onZoom(zoomed); }
   }
 
+  // Turn the view at once (no swing).
   setYaw(yaw) {
     this.yaw = yaw;
+    this.turn = null;
+    this.placeCamera(yaw);
+    this.board.setYaw(yaw);
+  }
+
+  // Stand the camera at a turn; the sun turns with it, and banners that would block the board hide.
+  placeCamera(yaw) {
+    this.camYaw = yaw;
     const el = CAMERA_ELEVATION;
     this.camera.position.set(DIST * Math.cos(el) * Math.sin(yaw), DIST * Math.sin(el), DIST * Math.cos(el) * Math.cos(yaw));
     this.camera.up.set(0, 1, 0);
     this.camera.lookAt(0, 0, 0);
     this.camera.updateMatrixWorld();
     this.world.yaw = yaw;
-    this.board.setYaw(yaw);
+    this.board.showBanners(yaw);
   }
 
   showLabels(on) {
@@ -257,9 +336,13 @@ export class Stage {
 
   // Ground point under a screen position (CSS px from the canvas's top left), on the plane y = h.
   groundAt(px, py, h = 0) {
-    const cam = this.camera, v = this.view, s = v.s;
-    const vx = v.x + px * s, vy = v.y + (this.cssH - py) * s;
-    const e = cam.matrixWorld.elements;
+    const v = this.view, s = v.s;
+    return this.groundAtView(v.x + px * s, v.y + (this.cssH - py) * s, h);
+  }
+
+  // The same for a point in view units (the camera's own right and up).
+  groundAtView(vx, vy, h = 0) {
+    const e = this.camera.matrixWorld.elements;
     const ox = e[12] + e[0] * vx + e[4] * vy, oy = e[13] + e[1] * vx + e[5] * vy, oz = e[14] + e[2] * vx + e[6] * vy;
     const dx = -e[8], dy = -e[9], dz = -e[10];
     const t = (h - oy) / dy;
@@ -281,6 +364,7 @@ export class Stage {
 
   frame(dt, time) {
     let moved = false;
+    if (this.turn) this.swingStep(dt);             // swinging round to a new turn (frames itself)
     if (this.baseTween) {                          // a panel opened or closed: the fitted view eases over
       const vt = this.baseTween;
       vt.t += dt;

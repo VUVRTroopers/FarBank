@@ -342,6 +342,56 @@ function bindMenu() {
   $('btn-settings').addEventListener('click', () => { sound.play('click'); syncSettingsForm(); $('settings').showModal(); });
 }
 
+// ---- the installed app -------------------------------------------------------------------------
+
+// Running as an installed app, or inside Claude (a sandboxed frame, where installing has no place)?
+const installedApp = () => ['fullscreen', 'standalone', 'minimal-ui'].some(m => matchMedia(`(display-mode: ${m})`).matches) || navigator.standalone === true;
+const framed = () => !!window.claude || window.top !== window;
+
+// The menu's "Install app": the browser's own install prompt where it offers one (Chrome, Edge,
+// Samsung Internet), else the steps for browsers that install from their own menus (Safari, Firefox
+// on Android). Hidden in the installed app, inside Claude, and where neither applies.
+function bindInstall() {
+  const btn = $('menu-install');
+  if (installedApp() || framed() || !isSecureContext) return;
+  const ua = navigator.userAgent;
+  const ios = /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  const macSafari = !ios && /Macintosh/.test(ua) && /Safari\//.test(ua) && !/Chrome|Chromium|Edg\/|Firefox|OPR\//.test(ua);
+  const firefoxAndroid = /Android/.test(ua) && /Firefox\//.test(ua);
+  const steps = ios ? ['Tap the <b>Share</b> button (a square with an arrow), in the toolbar or under its <b>•••</b> button.', 'Choose <b>Add to Home Screen</b>. Scroll down the list if you don\'t see it.', 'Tap <b>Add</b>.']
+    : macSafari ? ['In the menu bar, choose <b>File</b>, then <b>Add to Dock</b>.', 'Click <b>Add</b>.']
+    : firefoxAndroid ? ['Open the browser menu (<b>⋮</b>).', 'Choose <b>Install</b> (or <b>Add to Home screen</b>).']
+    : null;
+  let prompt = null;
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); prompt = e; btn.hidden = false; });
+  addEventListener('appinstalled', () => { prompt = null; btn.hidden = true; toast('FarBank is installed. Open it from your home screen or app list.', 4200); });
+  if (steps) {
+    $('install-steps').innerHTML = steps.map(t => `<li>${t}</li>`).join('');
+    btn.hidden = false;
+  }
+  btn.addEventListener('click', async () => {
+    sound.play('click');
+    if (prompt) {
+      const p = prompt;
+      prompt = null;
+      p.prompt();
+      const { outcome } = await p.userChoice.catch(() => ({ outcome: 'dismissed' }));
+      if (outcome === 'accepted' || !steps) btn.hidden = true;   // the browser offers its prompt again later if it was dismissed
+    } else if (steps) $('install').showModal();
+  });
+}
+
+// Keep a copy of the game for offline play (sw.js). Not inside Claude, and not while developing on
+// localhost unless asked for with ?sw (a saved copy would hide the changes being made).
+function registerOffline() {
+  if (!('serviceWorker' in navigator) || !isSecureContext || framed()) return;
+  const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+  if (local && !new URLSearchParams(location.search).has('sw')) return;
+  const go = () => navigator.serviceWorker.register('sw.js').catch(err => console.warn('FarBank: offline copy unavailable', err));
+  // after the game has loaded, so saving the copy doesn't compete with starting up
+  setTimeout(go, 2500);
+}
+
 // A yes/no question in a built-in dialog (the page cannot use confirm()).
 function ask({ title, text, ok, no = 'Keep playing', danger = true }, onOk, onNo) {
   const d = $('confirm');
@@ -2194,13 +2244,22 @@ function restingBox(el) {
   return { top, left, bottom: top + el.offsetHeight, right: left + el.offsetWidth, width: el.offsetWidth, height: el.offsetHeight };
 }
 
+// The screen's safe area (a notch, rounded corners, the home bar), in CSS px. The HUD keeps inside it
+// by itself (see .hud in the style sheet); the board's framing reads it here.
+function safeInsets() {
+  const cs = getComputedStyle($('safe-probe'));
+  const px = v => parseFloat(v) || 0;
+  return { top: px(cs.paddingTop), right: px(cs.paddingRight), bottom: px(cs.paddingBottom), left: px(cs.paddingLeft) };
+}
+
 // Fit the board in the space between the HUD's panels.
 // With `smooth`, the camera eases to the new framing (a panel opened or closed).
-function measureAndLayout(smooth = false) {
+// With `ifChanged`, nothing happens unless the screen or the panels changed since the last fit.
+function measureAndLayout(smooth = false, ifChanged = false) {
   if (!stage) return;
   const W = innerWidth, H = innerHeight;
-  const hud = $('hud');
-  let ins = { top: 24, bottom: 24, left: 12, right: 12 };
+  const hud = $('hud'), safe = safeInsets();
+  let ins = { top: 24 + safe.top, bottom: 24 + safe.bottom, left: 12 + safe.left, right: 12 + safe.right };
   if (!hud.hidden) {
     const r = el => el.getBoundingClientRect();
     const sign = signBox(), note = $('coach-note');
@@ -2229,7 +2288,11 @@ function measureAndLayout(smooth = false) {
       ins.bottom = H - result.offsetTop + 10;
     }
   }
-  stage.fit(W, H, Math.min(devicePixelRatio || 1, 3), ins, smooth);
+  const dpr = Math.min(devicePixelRatio || 1, 3);
+  const key = [W, H, dpr, ins.top, ins.bottom, ins.left, ins.right].map(v => Math.round(v * 4)).join();
+  if (ifChanged && key === app.layoutKey) return;
+  app.layoutKey = key;
+  stage.fit(W, H, dpr, ins, smooth);
 }
 
 // ---- start-up --------------------------------------------------------------------------------
@@ -2282,7 +2345,7 @@ async function boot(data) {
   }
   window.__farbankStarted = true;
   decorate();
-  bindSettings(); bindMenu(); bindTools(); bindBoardInput(); bindKeys(); bindZoomTools();
+  bindSettings(); bindMenu(); bindTools(); bindBoardInput(); bindKeys(); bindZoomTools(); bindInstall();
   stage.onZoom = zoomed => updateZoomTools(zoomed);
   await fontsReady();
   const n = netResume === 'resume' ? online.settings.n : current && !current.over ? current.n : app.setup.n;
@@ -2294,13 +2357,26 @@ async function boot(data) {
   else showSample(n);
   updateLight(true);
 
-  addEventListener('resize', () => measureAndLayout());
-  new ResizeObserver(() => measureAndLayout()).observe(document.body);
+  // Turning a phone: browsers report the new size at different moments (some a beat after the
+  // event), so look again as it settles. A look that finds nothing changed leaves the view alone,
+  // so a panel's easing isn't cut short.
+  let settling = [];
+  const settle = () => {
+    measureAndLayout(false, true);
+    for (const t of settling) clearTimeout(t);
+    settling = [120, 350, 800].map(ms => setTimeout(() => measureAndLayout(false, true), ms));
+  };
+  addEventListener('resize', settle);
+  addEventListener('orientationchange', settle);
+  screen.orientation?.addEventListener?.('change', settle);
+  window.visualViewport?.addEventListener('resize', settle);
+  new ResizeObserver(() => measureAndLayout(false, true)).observe(document.body);
   // a longer message can wrap the sign onto a second line: make room for it
   new ResizeObserver(() => { if (!$('hud').hidden && signBox().bottom !== app.signBottom) measureAndLayout(true); }).observe($('sign'));
   document.addEventListener('visibilitychange', () => { if (!document.hidden) last = performance.now(); });
   matchMedia('(prefers-reduced-motion: reduce)').addEventListener?.('change', applySettings);
   window.claude?.hot?.snapshot?.(() => snapshot());
+  registerOffline();
   window.__farbank = { app, stage, sound, brain, online, coach };   // a handle for debugging from the console
 
   // first frame, then lift the curtain
