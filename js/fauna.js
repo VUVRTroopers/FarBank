@@ -765,7 +765,7 @@ class Duck extends Animal {
     for (const w of this.wings) w.visible = wings > 0;
     if (wings > 0) { this.flap += dt * (wings > 0.5 ? 13 : 2); const a = wings > 0.5 ? Math.sin(this.flap) * 0.9 : 0.15; for (const w of this.wings) w.rotation.z = a; }
     // a faint wake while it paddles
-    if (moving && !this.flying && out > 0.6 && this.kind !== 'duckling') { this.wake -= dt; if (this.wake <= 0) { this.wake = 0.45; this.f.wake(this.x - Math.sin(this.yaw) * 0.06, this.z - Math.cos(this.yaw) * 0.06, this.yaw); } }
+    if (moving && !this.flying && out > 0.6 && this.kind !== 'duckling') { this.wake -= dt; if (this.wake <= 0) { this.wake = 0.8; this.f.wake(this.x - Math.sin(this.yaw) * 0.06, this.z - Math.cos(this.yaw) * 0.06, this.yaw); } }
     this.root.scale.setScalar((this.minLen ? this.f.minScale(this.minLen, 1.5) : this.f.minScale(0.15, 3)) * out);
     this.sync();
     this.watchFor(dt);
@@ -1835,13 +1835,14 @@ export class Fauna {
     }
   }
 
-  // Two flecks either side of a swimmer's tail, drifting apart as they fade: a small V spreading behind it.
+  // Two flecks either side of a swimmer's tail, parting as they fade: a small V spreading behind it. One
+  // pair at a time, so it reads as a ripple and never as a dotted trail.
   wake(x, z, yaw, size = 1) {
     const sx = Math.cos(yaw), sz = -Math.sin(yaw), back = 0.03 * size;
     for (const side of [-1, 1]) {
       this.stage.fx.emit(x + sx * side * 0.025 * size, WATER_Y + 0.008, z + sz * side * 0.025 * size, {
-        vx: (sx * side * 0.07 - Math.sin(yaw) * back) * size, vz: (sz * side * 0.07 - Math.cos(yaw) * back) * size,
-        color: 0xe2f0f2, size: 1, life: 0.7, alpha: 0.4, drag: 0.6,
+        vx: (sx * side * 0.17 - Math.sin(yaw) * back) * size, vz: (sz * side * 0.17 - Math.cos(yaw) * back) * size,
+        color: 0xe2f0f2, size: 1, life: 0.55, alpha: 0.35, drag: 0.6,
       });
     }
   }
