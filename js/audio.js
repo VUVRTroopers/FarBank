@@ -363,6 +363,15 @@ export class Sound {
         this.hit(t, { type: 'lowpass', freq: 600, q: 0.7, gain: 0.26, decay: 0.14 });
         this.hit(t + 0.01, { freq: 2200, q: 3, gain: 0.08, attack: 0.001, decay: 0.03 });
         break;
+      case 'chop':       // the Woodsman showing off: a deep thunk into the block, and the log splitting
+        this.tone(t, { freq: 150, to: 88, type: 'triangle', gain: 0.17, decay: 0.12 });
+        this.hit(t, { freq: 820, q: 1.6, gain: 0.12, attack: 0.001, decay: 0.06 });
+        this.hit(t + 0.035, { freq: 1900, q: 2.5, gain: 0.045, attack: 0.001, decay: 0.03 });
+        break;
+      case 'tink':       // the Mason's mallet on a block, lightly: a small dull click of stone
+        this.tone(t, { freq: 420 + Math.random() * 40, to: 360, type: 'triangle', gain: 0.05, decay: 0.05 });
+        this.hit(t, { freq: 2100 + Math.random() * 300, q: 4, gain: 0.05, attack: 0.001, decay: 0.025 });
+        break;
       case 'clap':       // the keeper clapping, over on the far bank
         this.hit(t, { freq: 1300 + Math.random() * 200, q: 0.9, gain: 0.05, attack: 0.001, decay: 0.03 });
         break;

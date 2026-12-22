@@ -1,6 +1,6 @@
 // Taps on the scenery around the board. None of them is a move and none of them is announced: they are
 // small things to find, for players who have time between moves.
-//   • a creature: it reacts in its own way (fauna.js), the keeper waves, a builder downs tools to wave;
+//   • a creature: it reacts in its own way (fauna.js), the keeper waves, a builder answers in his own way;
 //   • the cabin: someone knocks, and the keeper comes to the door to see who it was (keeper.js);
 //   • the water: rings spread, the ducks shy away, sometimes a fish jumps;
 //   • the falls: spray and, in daylight, a little rainbow, and now and then a salmon leaps;
@@ -55,13 +55,18 @@ export class Taps {
     }
   }
 
-  // The builders at their camps: a tap near one and they turn and wave.
+  // The builders at their camps: a tap near one and he reacts in a way of his own (characters.js). Short
+  // with you on the third tap running, he has the other one look over to see what the fuss is.
   pokeCast(px, py) {
     const st = this.stage;
     for (const c of [st.cast.wood, st.cast.stone]) {
-      if (!c.root.visible || (c.mode !== 'idle' && c.mode !== 'watch')) continue;
+      if (!c.root.visible || (c.mode !== 'idle' && c.mode !== 'watch' && c.mode !== 'act')) continue;
       const p = c.root.position, q = st.toScreen(p.x, p.y + 0.4, p.z);
-      if (Math.hypot(q.x - px, q.y - py) < Math.max(18, 0.42 / st.view.s)) { if (!st.reduced) c.wave(); return true; }
+      if (Math.hypot(q.x - px, q.y - py) >= Math.max(18, 0.42 / st.view.s)) continue;
+      if (st.reduced) return true;
+      const did = c.react({ night: (st.world.nightness || 0) > 0.5 });
+      if (did === 'huff' && c.other) c.other.glance(c.root.position);
+      return true;
     }
     return false;
   }

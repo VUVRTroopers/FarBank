@@ -17,6 +17,7 @@ import THREE from './three.js';
 import { part, merge, box, clamp, lerp } from './geo.js';
 import { WATER_Y } from './world.js';
 import { sightings } from './sightings.js';
+import { Bow, BOW_SQUASH } from './bow.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = list => list[Math.floor(Math.random() * list.length)];
@@ -26,6 +27,27 @@ const TAU = Math.PI * 2;
 const CELL = 0.3;                        // the habitat grid's spacing
 const SMALL = 1, BIG = 2;                // habitat fit: clear of the board on screen for a small creature, a tall one
 const DOWNSTREAM = { x: Math.sqrt(3) / 2, z: 0.5 };
+
+// A flight path's points with the distance flown to each, and its whole length.
+function withLength(way) {
+  let s = 0;
+  way.pts.forEach((p, k) => { if (k) { const q = way.pts[k - 1]; s += Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z); } p.s = s; });
+  way.len = s;
+  return way;
+}
+// The same way flown backwards: in from out of sight, down to where it began.
+function reversed(way) { return withLength({ ...way, yaw: way.yaw + Math.PI, pts: way.pts.slice().reverse().map(p => ({ x: p.x, y: p.y, z: p.z })) }); }
+// Where a flier is a fraction e of the way along a path, and which way it is heading there.
+function alongPath(pts, len, e, out) {
+  const s = clamp(e, 0, 1) * len;
+  let k = 1;
+  while (k < pts.length - 1 && pts[k].s < s) k++;
+  const a = pts[k - 1], b = pts[k], u = b.s > a.s ? clamp((s - a.s) / (b.s - a.s), 0, 1) : 1;
+  out.x = a.x + (b.x - a.x) * u; out.y = a.y + (b.y - a.y) * u; out.z = a.z + (b.z - a.z) * u;
+  out.yaw = Math.atan2(b.x - a.x, b.z - a.z);
+  return out;
+}
+const _fp = { x: 0, y: 0, z: 0, yaw: 0 };
 
 // ---- shapes ------------------------------------------------------------------------------------------
 // Each faces +z with its feet (or its waterline) at y = 0, in the plain blocky style of the builders.
@@ -704,13 +726,12 @@ class Duck extends Animal {
       // along a curve: flapping, then gliding in with the feet down; a splash where it meets the water
       this.flying = true;
       const T = s.time, u = Math.min(1, this.t / T), e = s.land ? 1 - (1 - u) * (1 - u) : u * u;
-      const a = s.from, b = s.via, c = s.to, w = 1 - e;
-      this.x = w * w * a.x + 2 * w * e * b.x + e * e * c.x;
-      this.y = w * w * a.y + 2 * w * e * b.y + e * e * c.y;
-      this.z = w * w * a.z + 2 * w * e * b.z + e * e * c.z;
-      const dx = c.x - a.x, dz = c.z - a.z;
-      this.goal = Math.atan2(dx, dz); this.turn(dt, 6);
-      wings = s.land && u > 0.75 ? 0.15 : 1;
+      alongPath(s.pts, s.len, e, _fp);
+      this.x = _fp.x; this.y = _fp.y; this.z = _fp.z;
+      this.goal = _fp.yaw; this.turn(dt, 6);
+      // going, it patters along the surface a moment, kicking up spray, before it lifts clear
+      if (!s.land && this.y < WATER_Y + 0.05 && Math.random() < dt * 22) this.f.splash(this.x, this.z, 1, 0.5);
+      wings = s.land && u > 0.75 ? 0.15 : !s.land && u < 0.3 ? 1.3 : 1;
       want.tilt = s.land && u > 0.75 ? -0.45 : -0.1;
       if (u >= 1) {
         if (s.land) { this.f.splash(this.x, this.z, 10, 0.9); this.f.sound('splash'); this.y = WATER_Y; }
@@ -732,17 +753,12 @@ class Duck extends Animal {
     } else if (s.do === 'wander') {
       this.wander(); this.next(); return;
     } else if (s.do === 'takeoff') {
-      // a run across the water, wings beating, then up and away
-      this.flying = true; wings = 1.3;
-      const sp = 0.4 + this.t * 1.6;
-      this.x += Math.sin(this.yaw) * sp * dt; this.z += Math.cos(this.yaw) * sp * dt;
-      this.y = WATER_Y + Math.max(0, this.t - 0.35) * 0.5;
-      if (Math.random() < dt * 22) this.f.splash(this.x, this.z, 1, 0.5);
-      if (this.t > 0.7) {
-        const to = this.f.skyExit(this.x, this.y, this.z, this.yaw);
-        this.plan = [{ do: 'fly', from: { x: this.x, y: this.y, z: this.z }, via: { x: (this.x + to.x) / 2, y: this.y + 0.6, z: (this.z + to.z) / 2 }, to, time: Math.hypot(to.x - this.x, to.z - this.z) / 2.6 }];
-        this.next();
-      }
+      // it picks its way up and out of the gorge, clear of the cliffs, the trees and the board, turns into
+      // it, and goes (straight up off the water, as a dabbling duck can, if there is no clear way along)
+      if (!s.way) s.way = this.f.flightOut(this.x, WATER_Y, this.z, { clear: 0.3, prefer: this.yaw }) || this.f.springOut(this.x, this.z, this.yaw);
+      this.goal = s.way.yaw; this.turn(dt, 8);
+      want.tilt = -0.12;
+      if (this.t > 0.4 || Math.abs(wrap(this.goal - this.yaw)) < 0.2) { this.plan = [{ do: 'fly', pts: s.way.pts, len: s.way.len, time: s.way.len / 2.5 }]; this.next(); }
     } else if (s.do === 'follow') {
       // a duckling, or the drake keeping by the hen
       moving = this.keepUp(dt, s);
@@ -910,30 +926,33 @@ class Heron extends Animal {
     if (s.do === 'fly') {
       // great slow wingbeats, neck drawn in, legs trailing; the wings spread wide to brake at the end
       const T = s.time, u = Math.min(1, this.t / T), e = s.land ? 1 - (1 - u) * (1 - u) : u * u;
-      const a = s.from, b = s.via, c = s.to, w = 1 - e;
-      this.x = w * w * a.x + 2 * w * e * b.x + e * e * c.x;
-      this.y = w * w * a.y + 2 * w * e * b.y + e * e * c.y;
-      this.z = w * w * a.z + 2 * w * e * b.z + e * e * c.z;
-      this.goal = Math.atan2(c.x - a.x, c.z - a.z); this.turn(dt, 3);
+      alongPath(s.pts, s.len, e, _fp);
+      this.x = _fp.x; this.y = _fp.y; this.z = _fp.z;
+      this.goal = _fp.yaw; this.turn(dt, 3);
       const braking = s.land && u > 0.8;
       want = braking ? { body: -0.7, n1: -0.2, n2: 1.0, head: 0.2, legs: 0.2, step: 0 } : { body: 0, n1: -0.9, n2: 2.2, head: 0, legs: 1.4, step: 0 };
       wings = braking ? 2 : 1;
       if (u >= 1) { if (s.land) { this.f.splash(this.x, this.z, 6, 0.6); this.y = WATER_Y - 0.1; } this.next(); if (!s.land) { this.done = true; return; } }
     } else if (s.do === 'stand') {
+      // it stands looking out over the open water, never into the bank
+      if (s.face == null) s.face = this.f.openWay(this.x, this.z);
+      this.goal = s.face; this.turn(dt, 1.2);
       if (this.t > s.time) this.next();
     } else if (s.do === 'hunch') {
       want = { body: -0.3, n1: -0.6, n2: 1.9, head: 0.05, legs: 0, step: 0 };
       if (this.t > s.time) this.next();
     } else if (s.do === 'wade') {
       // one slow deliberate step, a leg lifted high
-      if (!s.from) { s.from = { x: this.x, z: this.z }; s.to = s.to || this.f.waterNear(this.x, this.z, 0.06, 0.16, null, [0.08, 0.6]) || s.from; this.goal = Math.atan2(s.to.x - this.x, s.to.z - this.z); }
+      if (!s.from) { s.from = { x: this.x, z: this.z }; s.to = s.to || this.f.waterNear(this.x, this.z, 0.06, 0.16, null, [0.24, 0.75]) || s.from; this.goal = Math.atan2(s.to.x - this.x, s.to.z - this.z); }
       const u = Math.min(1, this.t / 1.6);
       this.x = s.from.x + (s.to.x - s.from.x) * ease(u); this.z = s.from.z + (s.to.z - s.from.z) * ease(u);
       this.turn(dt, 2);
       want.step = Math.sin(u * Math.PI);
       if (u >= 1) this.next();
     } else if (s.do === 'aim') {
-      // the neck draws slowly back and down, the bill on the water
+      // the neck draws slowly back and down, the bill on the water (open water: it turns from the bank first)
+      if (s.face == null) s.face = this.f.openWay(this.x, this.z);
+      this.goal = s.face; this.turn(dt, 1.5);
       want = { body: -0.2, n1: 0.1, n2: 1.4, head: 0.9, legs: 0, step: 0 };
       if (this.t > s.time) this.next();
     } else if (s.do === 'strike') {
@@ -946,8 +965,8 @@ class Heron extends Animal {
       want = { body: -0.45, n1: -0.2, n2: 0.8, head: this.t < 1.1 ? -0.3 - Math.abs(Math.sin(this.t * 7)) * 0.3 : 0.1, legs: 0, step: 0 };
       if (this.t > s.time) { this.catch.visible = false; this.next(); }
     } else if (s.do === 'takeoff') {
-      const to = this.f.skyExit(this.x, this.y + 0.3, this.z, this.yaw);
-      this.plan = [{ do: 'fly', from: { x: this.x, y: this.y, z: this.z }, via: { x: this.x + (to.x - this.x) * 0.3, y: this.y + 1.2, z: this.z + (to.z - this.z) * 0.3 }, to, time: Math.hypot(to.x - this.x, to.z - this.z) / 1.7 }];
+      const way = this.f.flightOut(this.x, this.y, this.z, { clear: 0.5, climbs: [0.4, 0.6, 0.85, 1.2, 1.6], prefer: this.yaw }) || this.f.springOut(this.x, this.z, this.yaw);
+      this.plan = [{ do: 'fly', pts: way.pts, len: way.len, time: way.len / 1.7 }];
       this.f.splash(this.x, this.z, 6, 0.6);
       this.next();
     } else if (s.do === 'hunt') {
@@ -1016,13 +1035,14 @@ class Fish extends Animal {
 
 // A small bird or an owl, flushed out of a tree: away on quick wingbeats to beyond the screen's edge.
 class Flyer extends Animal {
-  constructor(f, kind, from, to) {
+  constructor(f, kind, from, to, way = null) {
     super(f, kind);
+    this.way = way;
     const g = f.geo[kind];
     this.mesh(g.body, this.root, null, false);
     this.wings = [1, -1].map(s => { const p = this.pivot(this.root, [s * (kind === 'owl' ? 0.04 : 0.022), 0.01, 0], 'YXZ'); p.rotation.y = s > 0 ? 0 : Math.PI; this.mesh(g.wing, p, null, false); return p; });
     this.from = from; this.to = to; this.via = { x: (from.x + to.x) / 2, y: Math.max(from.y, to.y) + 0.5, z: (from.z + to.z) / 2 };
-    this.time = Math.hypot(to.x - from.x, to.z - from.z) / (kind === 'owl' ? 1.6 : 2.4);
+    this.time = (way ? way.len : Math.hypot(to.x - from.x, to.z - from.z)) / (kind === 'owl' ? 1.6 : 2.4);
     this.size = kind === 'owl' ? 0.16 : 0.09;
     this.yaw = Math.atan2(to.x - from.x, to.z - from.z);
     this.x = from.x; this.y = from.y; this.z = from.z;
@@ -1030,9 +1050,12 @@ class Flyer extends Animal {
   update(dt) {
     this.age += dt;
     const u = Math.min(1, this.age / this.time), w = 1 - u, a = this.from, b = this.via, c = this.to;
-    this.x = w * w * a.x + 2 * w * u * b.x + u * u * c.x;
-    this.y = w * w * a.y + 2 * w * u * b.y + u * u * c.y;
-    this.z = w * w * a.z + 2 * w * u * b.z + u * u * c.z;
+    if (this.way) { alongPath(this.way.pts, this.way.len, u, _fp); this.x = _fp.x; this.y = _fp.y; this.z = _fp.z; this.yaw = _fp.yaw; }
+    else {
+      this.x = w * w * a.x + 2 * w * u * b.x + u * u * c.x;
+      this.y = w * w * a.y + 2 * w * u * b.y + u * u * c.y;
+      this.z = w * w * a.z + 2 * w * u * b.z + u * u * c.z;
+    }
     const beat = this.kind === 'owl' ? Math.sin(this.age * 6) * 0.7 : Math.sin(this.age * 26) * 0.9;
     for (const wg of this.wings) wg.rotation.z = beat;
     this.root.scale.setScalar(this.f.minScale(this.size, 3));
@@ -1056,6 +1079,8 @@ export class Fauna {
     this.next = {};
     this.counts = {};
     this.shakes = [];
+    this.bow = new Bow(stage);
+    this.lastMist = 0;
   }
 
   sound(name, opts) { const s = this.stage.board && this.stage.board.sound; if (s) s(name, opts); }
@@ -1066,6 +1091,7 @@ export class Fauna {
     this.next = { big: rand(16, 32), rabbit: rand(8, 18), duck: rand(22, 40), fish: rand(6, 14), dragonfly: rand(25, 50) };
     if (this.reeds && this.reeds.mesh) this.root.remove(this.reeds.mesh);
     this.reeds = null;                                  // placed afresh once the new board is in view (update)
+    this.bow.hide();
   }
 
   clear() {
@@ -1084,6 +1110,11 @@ export class Fauna {
     if (!this.n || !st.view || !st.base) return;
     if (!this.reeds) this.placeReeds();
     this.updateShakes(dt);
+    this.bow.update(dt);
+    // the spray thrown up as a game is won: in daylight, often enough, a bow stands in it
+    const mist = this.world.mist || 0;
+    if (mist > 0.7 && mist > this.lastMist + 0.3 && this.daypart() !== 'night' && Math.random() < 0.5) this.later(0.8, () => this.rainbow());
+    this.lastMist = mist;
     if (st.reduced) { if (this.list.length) this.clear(); return; }
     this.clock += dt;
     this.swayReeds(dt);
@@ -1140,7 +1171,7 @@ export class Fauna {
         room[k] = clear(x, z);
         if (w.clearOfBoard(x, y, z, 0.2, 0.1, 0.75)) fit[k] |= SMALL;
         if ((fit[k] & SMALL) && w.clearOfBoard(x, y, z, 0.8, 0.28, 1.05)) fit[k] |= BIG;
-      } else if (y < WATER_Y - 0.08 && !upper && !(beyond <= 0 && tN > 0 && tF > 0)) {
+      } else if (y < WATER_Y - 0.08 && !upper && this.wetAt(x, z)) {
         if (z > w.zEsc(x) - 1.7) continue;
         if (falls && Math.hypot(x - falls.x, z - falls.z) < 1.3) continue;
         kind[k] = 2; water.push(k);
@@ -1152,8 +1183,11 @@ export class Fauna {
     const edge = new Float32Array(N);
     for (const type of [1, 2]) edgeDistance(kind, nx, nz, type, edge);
     for (const k of land) room[k] = Math.min(room[k], edge[k]);
-    for (const k of water) room[k] = edge[k];
+    // near the shore, measure the open water round the spot itself: a cell's centre can be well short of
+    // a cliff's foot or a wall's face on the cell grid
+    for (const k of water) { const i = k % nx, j = (k - i) / nx; room[k] = edge[k] > 1.2 ? edge[k] : Math.min(edge[k], this.roomAt(X0 + (i + 0.5) * CELL, Z0 + (j + 0.5) * CELL)); }
     this.hab = { nx, nz, X0, Z0, kind, fit, room, ground, land, water };
+    this.canopy = null;
     return this.hab;
   }
 
@@ -1273,10 +1307,136 @@ export class Fauna {
       if (from) a = Math.atan2(x - from.x, z - from.z) + rand(-0.8, 0.8);
       const d = rand(min, max), p = { x: x + Math.sin(a) * d, z: z + Math.cos(a) * d };
       if (!test(this.cellAt(p.x, p.z)) || !this.inView(p.x, WATER_Y, p.z, 0.1, 16)) continue;
-      if (!this.line(x, z, p.x, p.z, k => k >= 0 && this.hab.kind[k] === 2)) continue;
+      if (!this.swimLine(x, z, p.x, p.z, 0.1)) continue;
       return p;
     }
     return null;
+  }
+
+  // ---- open water -------------------------------------------------------------------------------------
+  // The river over its bed: not the foot of a cliff or the bank, not under the board, and not where the
+  // Mason's walls at its two ends stand out over the water.
+  wetAt(x, z) {
+    const w = this.world;
+    if (w.heightAt(x, z) > WATER_Y - 0.03) return false;
+    const { tN, tF, dU, dD } = w.info(x, z);
+    return !(tN > -0.25 && tF > -0.25 && dU > -0.47 && dD > -0.47);
+  }
+  // How far open water runs every way round (x, z), up to `max`: the room a swimmer has there.
+  roomAt(x, z, max = 0.9) {
+    if (!this.wetAt(x, z)) return 0;
+    for (let r = 0.06; r <= max + 1e-6; r += 0.06) for (let k = 0; k < 12; k++) {
+      const a = (k + r * 5) * TAU / 12;
+      if (!this.wetAt(x + Math.sin(a) * r, z + Math.cos(a) * r)) return r - 0.06;
+    }
+    return max;
+  }
+  // Can a swimmer `half` wide each side paddle straight from a to b in open water all the way?
+  swimLine(ax, az, bx, bz, half = 0.1) {
+    const d = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(d / 0.08)), px = (bz - az) / (d || 1), pz = -(bx - ax) / (d || 1);
+    for (let i = 0; i <= n; i++) {
+      const x = ax + ((bx - ax) * i) / n, z = az + ((bz - az) * i) / n;
+      if (!this.wetAt(x, z) || !this.wetAt(x + px * half, z + pz * half) || !this.wetAt(x - px * half, z - pz * half)) return false;
+    }
+    return true;
+  }
+  // The way from (x, z) with the most open water ahead: where a heron looks out over the river.
+  openWay(x, z, reach = 0.8) {
+    let best = 0, bd = -1;
+    for (let k = 0; k < 16; k++) {
+      const a = (k * TAU) / 16;
+      let d = 0;
+      while (d < reach && this.wetAt(x + Math.sin(a) * (d + 0.05), z + Math.cos(a) * (d + 0.05))) d += 0.05;
+      if (d > bd) { bd = d; best = a; }
+    }
+    return best;
+  }
+
+  // ---- flight -----------------------------------------------------------------------------------------
+  // Whatever flies keeps clear of all that is solid: the ground and the trees on it, the cliffs of the
+  // gorge, the cabin and the camps, and the board with its walls, its kerbs and everything on it. A way
+  // up and out of sight from a point (or, run backwards, a way in to it) goes straight in plan, climbing
+  // as it goes; of all the ways round, it takes the gentlest climb that clears everything it passes over.
+
+  // The tops of the trees, bushes, cabin and camps, on a grid (made once per board).
+  canopyAt(x, z) {
+    const w = this.world, { X0, X1, Z0, Z1 } = w.extent, G = 0.25;
+    if (!this.canopy) {
+      const nx = Math.ceil((X1 - X0) / G) + 1, nz = Math.ceil((Z1 - Z0) / G) + 1, top = new Float32Array(nx * nz).fill(-99);
+      const put = (cx, cz, r, t) => {
+        for (let j = Math.max(0, Math.floor((cz - r - Z0) / G)); j <= Math.min(nz - 1, Math.ceil((cz + r - Z0) / G)); j++)
+          for (let i = Math.max(0, Math.floor((cx - r - X0) / G)); i <= Math.min(nx - 1, Math.ceil((cx + r - X0) / G)); i++)
+            if (Math.hypot(X0 + i * G - cx, Z0 + j * G - cz) <= r + G * 0.75) top[j * nx + i] = Math.max(top[j * nx + i], t);
+      };
+      const fl = w.flora || {};
+      for (const [x, y, z, s] of fl.pines || []) put(x, z, 0.64 * s, y + 1.92 * s);
+      for (const [x, y, z, s] of fl.rounds || []) put(x, z, 0.5 * s, y + 1.42 * s);
+      for (const [x, y, z, s] of fl.bushes || []) put(x, z, 0.3 * s, y + 0.42 * s);
+      for (const sp of Object.values(w.spots || {})) put(sp.x, sp.z, Math.min(sp.r || 1, 1.2), w.heightAt(sp.x, sp.z) + 1.7);   // cabin, camps
+      this.canopy = { nx, nz, top, G };
+    }
+    const c = this.canopy, i = Math.round((x - X0) / c.G), j = Math.round((z - Z0) / c.G);
+    return i < 0 || j < 0 || i >= c.nx || j >= c.nz ? -99 : c.top[j * c.nx + i];
+  }
+
+  // The lowest a flier with `clear` to spare may pass over (x, z). Over open water, the water itself.
+  floorAt(x, z, clear) {
+    const w = this.world, g = w.heightAt(x, z);
+    let top = g > WATER_Y - 0.04 ? g + 0.1 : -99;
+    const { tN, tF, dU, dD } = w.info(x, z);
+    if (tN > -0.8 && tF > -0.8 && dU > -0.85 && dD > -0.85) top = Math.max(top, 1.3);   // the board and all on it
+    top = Math.max(top, this.canopyAt(x, z));
+    return top <= -99 ? WATER_Y - 0.15 : top + clear;   // (a wading bird stands a little way into it)
+  }
+
+  // Straight out along (dx, dz) from (x, y0, z), climbing `r` up for each one along: points every 0.15,
+  // out to where it is out of sight. Null if it would come too close to anything on the way. From the
+  // water it skims the surface a moment first, gathering speed; from a perch it is free of its own tree
+  // for the first `skip`.
+  climbOut(x, y0, z, dx, dz, r, clear, skip = 0) {
+    const STEP = 0.15, water = Math.abs(y0 - WATER_Y) < 0.15, pts = [{ x, y: y0, z }];
+    let y = y0;
+    for (let k = 1, s = STEP; k < 300; k++, s += STEP) {
+      const px = x + dx * s, pz = z + dz * s;
+      const rate = y > 3.2 ? r * 0.3 : water && s < 0.5 ? r * (s / 0.5) ** 2 : r;
+      y += STEP * rate;
+      if (s > skip && y < this.floorAt(px, pz, clear)) return null;
+      pts.push({ x: px, y, z: pz });
+      if (k % 3 === 0 && s > 2 && this.hidden(px, y, pz, 0.25)) return pts;
+    }
+    return null;
+  }
+
+  // The best way up and out of sight from (x, y, z): { pts, len, yaw }, or null. `prefer` leans the
+  // choice towards a heading (the way a bird already faces); `climbs` are the climbs it can manage,
+  // gentlest first.
+  flightOut(x, y, z, { clear = 0.3, climbs = [0.5, 0.75, 1.05, 1.5], prefer = null, skip = 0 } = {}) {
+    const N = 24, a0 = Math.random() * TAU;
+    for (const r of climbs) {
+      let best = null;
+      for (let t = 0; t < N; t++) {
+        const a = a0 + (t / N) * TAU, pts = this.climbOut(x, y, z, Math.sin(a), Math.cos(a), r, clear, skip);
+        if (!pts) continue;
+        const score = pts.length * 0.15 + (prefer == null ? 0 : (1 - Math.cos(wrap(a - prefer))) * 2.5);
+        if (!best || score < best.score) best = { pts, score, yaw: a };
+      }
+      if (best) return withLength(best);
+    }
+    return null;
+  }
+
+  // When no straight way clears everything: up off the water nearly straight (as a dabbling duck can),
+  // to well above the gorge and its trees, and away down the river.
+  springOut(x, z, yaw) {
+    const pts = [], top = 4.4, hx = Math.sin(yaw) * 0.08, hz = Math.cos(yaw) * 0.08;
+    for (let y = WATER_Y; y < top; y += 0.15) pts.push({ x: x + hx * (y - WATER_Y), y, z: z + hz * (y - WATER_Y) });
+    let { x: px, z: pz } = pts[pts.length - 1];
+    for (let k = 0; k < 300; k++) {
+      px += DOWNSTREAM.x * 0.15; pz += DOWNSTREAM.z * 0.15;
+      pts.push({ x: px, y: top + k * 0.02, z: pz });
+      if (k % 3 === 0 && this.hidden(px, top, pz, 0.25)) break;
+    }
+    return withLength({ pts, yaw });
   }
 
   // Somewhere up in the sky beyond the edge of the screen, roughly ahead of a bird heading `yaw`.
@@ -1466,22 +1626,23 @@ export class Fauna {
     const k = this.spotInView(2, 0.45, SMALL, 0.15);
     if (k < 0) return false;
     const c = this.centreOf(k);
-    const from = this.skyEntry(c.x, WATER_Y, c.z);
-    if (!from) return false;
+    // in from out of sight by a way that clears the cliffs, the trees and the board, gliding down to land
+    const way = this.flightOut(c.x, WATER_Y, c.z, { clear: 0.3 });
+    if (!way) return false;
     const stay = rand(45, 90);
-    const make = (look, at) => {
-      const d = this.add(new Duck(this, look));
+    const make = (look, w) => {
+      const d = this.add(new Duck(this, look)), inb = reversed(w), p0 = inb.pts[0];
       d.stay = stay;
-      d.place(from.x, from.z, Math.atan2(at.x - from.x, at.z - from.z));
-      d.y = from.y;
-      d.plan = [{ do: 'fly', land: true, from: { ...from }, via: { x: (from.x + at.x) / 2, y: WATER_Y + 1.4, z: (from.z + at.z) / 2 }, to: { x: at.x, y: WATER_Y, z: at.z }, time: Math.hypot(at.x - from.x, at.z - from.z) / 2.4 }];
+      d.place(p0.x, p0.z, inb.yaw);
+      d.y = p0.y;
+      d.plan = [{ do: 'fly', land: true, pts: inb.pts, len: inb.len, time: inb.len / 2.4 }];
       return d;
     };
-    const hen = make('hen', c);
+    const hen = make('hen', way);
     hen.plan.push({ do: 'idle', time: rand(2, 4) }, { do: 'wander' });
     hen.seenAs = 'ducks';
-    const p = this.waterNear(c.x, c.z, 0.2, 0.35) || c;
-    const drake = make('drake', p);
+    const p = this.waterNear(c.x, c.z, 0.2, 0.35);
+    const drake = make('drake', (p && this.flightOut(p.x, WATER_Y, p.z, { clear: 0.3, prefer: way.yaw })) || way);
     drake.plan = [{ ...drake.plan[0], time: drake.plan[0].time * 1.08 }, { do: 'follow', mother: hen, lead: hen, gap: 0.22 }];
     drake.mate = hen; hen.mate = null;
     return true;
@@ -1679,17 +1840,18 @@ export class Fauna {
 
   // A heron flies in to wade near the bank.
   spawnHeron() {
-    const k = this.spotInView(2, 0.12, BIG, 0.55, 500, kk => this.hab.room[kk] <= 0.6);
+    const k = this.spotInView(2, 0.25, BIG, 0.55, 500, kk => this.hab.room[kk] <= 0.75);
     if (k < 0) return false;
     const c = this.centreOf(k);
-    const from = this.skyEntry(c.x, WATER_Y, c.z);
-    if (!from) return false;
+    const way = this.flightOut(c.x, WATER_Y - 0.1, c.z, { clear: 0.5, climbs: [0.4, 0.6, 0.85, 1.2] });
+    if (!way) return false;
+    const inb = reversed(way), p0 = inb.pts[0];
     const h = this.add(new Heron(this));
     h.stay = rand(45, 85);
-    h.place(from.x, from.z, Math.atan2(c.x - from.x, c.z - from.z));
-    h.y = from.y;
+    h.place(p0.x, p0.z, inb.yaw);
+    h.y = p0.y;
     h.seenAs = 'heron';
-    h.plan = [{ do: 'fly', land: true, from: { ...from }, via: { x: (from.x + c.x) / 2, y: WATER_Y + 1.8, z: (from.z + c.z) / 2 }, to: { x: c.x, y: WATER_Y - 0.1, z: c.z }, time: Math.hypot(c.x - from.x, c.z - from.z) / 1.6 }, { do: 'stand', time: rand(3, 6) }, { do: 'hunt' }];
+    h.plan = [{ do: 'fly', land: true, pts: inb.pts, len: inb.len, time: inb.len / 1.6 }, { do: 'stand', time: rand(3, 6) }, { do: 'hunt' }];
     return true;
   }
 
@@ -1735,22 +1897,31 @@ export class Fauna {
         size: Math.random() < 0.3 ? 2 : 1, life: rand(0.8, 1.4), gravity: 2.2, alpha: 0.9,
       });
     }
-    if (this.daypart() !== 'night' && nearUpper) this.rainbow(base);
+    if (nearUpper) this.rainbow(p);
     if (nearUpper && Math.random() < 0.4) this.later(0.5, () => this.add(new Fish(this, { x: base.x + DOWNSTREAM.x * 0.4, z: base.z + DOWNSTREAM.z * 0.4 }, { dir: Math.atan2(-DOWNSTREAM.x, -DOWNSTREAM.z), up: 3, along: 0.6, salmon: true })));
   }
 
-  // A small bow of colour hanging in the spray, facing whoever is watching.
-  rainbow(at) {
-    const yaw = this.cameraYaw(), rx = Math.cos(yaw), rz = -Math.sin(yaw);
-    const cols = [0xff6b5a, 0xffa94d, 0xffe066, 0x8ce99a, 0x74c0fc, 0x9775fa];
-    const cx = at.x + Math.sin(yaw) * 0.6, cz = at.z + Math.cos(yaw) * 0.6, cy = WATER_Y + 0.1;
-    cols.forEach((col, i) => {
-      const R = 1.05 - i * 0.07;
-      for (let a = 0.12; a < Math.PI - 0.12; a += 0.07) {
-        this.stage.fx.emit(cx + rx * Math.cos(a) * R, cy + Math.sin(a) * R * 0.9, cz + rz * Math.cos(a) * R, { color: col, size: 1, life: 2.6, alpha: 0.55, shrink: 0 });
+  // A rainbow in the spray at the foot of the upper falls (bow.js), a little in front of it (below where
+  // they were tapped, if they were), as big as will stay clear of the board on screen. By night only now
+  // and then, as a pale moonbow.
+  rainbow(near = null) {
+    const f = this.world.fallPoints && this.world.fallPoints.upper;
+    if (!f) return false;
+    const cam = this.cameraDir(), yaw = this.cameraYaw(), c = near && Math.hypot(near.x - f.x, near.z - f.z) < 3 ? near : f;
+    const foot = { x: c.x + DOWNSTREAM.x * 0.5 + cam.x * 0.7, y: WATER_Y + 0.02, z: c.z + DOWNSTREAM.z * 0.5 + cam.z * 0.7 };
+    const rx = Math.cos(yaw), rz = -Math.sin(yaw);    // across the screen; the bow stands upright, stretched
+    for (const R of [1.6, 1.3, 1.05, 0.85]) {
+      let clear = true;
+      for (let a = 0; a <= Math.PI + 1e-6 && clear; a += Math.PI / 10) {
+        const k = Math.cos(a) * R * 1.4, h = Math.sin(a) * R * 1.4 / BOW_SQUASH;
+        clear = this.world.clearOfBoardFrom(yaw, foot.x + rx * k, foot.y + h, foot.z + rz * k, 0, 0.05, 0.4);
       }
-    });
-    sightings.saw('rainbow');
+      if (!clear) continue;
+      if (!this.bow.show(foot, R)) return false;
+      sightings.saw(this.bow.night ? 'moonbow' : 'rainbow');
+      return true;
+    }
+    return false;
   }
 
   // A tree shakes: needles or leaves fall, and sometimes a bird bursts out of it (at night, an owl).
@@ -1773,11 +1944,23 @@ export class Fauna {
       for (let k = 0; k < n; k++) this.later(k * rand(0.1, 0.25) + 0.15, () => {
         const from = { x: x + rand(-0.2, 0.2), y: crown, z: z + rand(-0.2, 0.2) };
         const to = this.skyExit(from.x, from.y, from.z, rand(0, TAU));
-        this.add(new Flyer(this, kind, from, to));
+        this.add(new Flyer(this, kind, from, to, this.flightOut(from.x, from.y, from.z, { clear: 0.2, climbs: [0.3, 0.6, 1.0], skip: 1.0 })));
         if (kind === 'owl') sightings.saw('owl-flushed');
       });
       if (!night) this.sound('chirp');
     }
+  }
+
+  // A bird or two (an owl, after dark) startled off a perch at `from`, `delay` seconds from now, and away
+  // out of sight.
+  flushBird(from, n = 1, delay = 0) {
+    const night = this.daypart() === 'night', kind = night ? 'owl' : 'bird';
+    for (let k = 0; k < (night ? 1 : n); k++) this.later(delay + k * rand(0.08, 0.22), () => {
+      const p = { x: from.x + rand(-0.15, 0.15), y: from.y, z: from.z + rand(-0.1, 0.1) };
+      this.add(new Flyer(this, kind, p, this.skyExit(p.x, p.y, p.z, rand(0, TAU)), this.flightOut(p.x, p.y, p.z, { clear: 0.2, climbs: [0.3, 0.6, 1.0], skip: 0.9 })));
+      if (kind === 'owl') sightings.saw('owl-flushed');
+    });
+    if (!night) this.later(delay, () => this.sound('chirp'));
   }
 
   // A bush rustles, and sometimes a rabbit bolts out of it.

@@ -19,8 +19,9 @@ import { LAMPS } from './analysis.js';
 import { Cranes } from './cranes.js';
 import { clumpFloor } from './timber.js';
 
-// Rim band: outer line just inside the column top, this wide and this tall.
-const RIM = { d: 0.468, w: 0.09, h: 0.05 };
+// Rim band: outer line just inside the column top, this wide and this tall: a slim kerb in the owner's
+// colour, so it reads as a crisp line round the piece and leaves the column's own stone inside it.
+const RIM = { d: 0.468, w: 0.05, h: 0.045 };
 export const RIM_COLORS = {
   [WOOD]: { top: 0xb03f27, side: 0x5c1d12 },
   [STONE]: { top: 0x5f88bd, side: 0x2f4c78 },
@@ -39,8 +40,12 @@ function prism(poly, y0, y1, top, side) {
   const pos = [], col = [];
   const cTop = new THREE.Color(top), cSide = new THREE.Color(side);
   const push = (c, ...v) => { for (let i = 0; i < v.length; i += 3) { pos.push(v[i], v[i + 1], v[i + 2]); col.push(c.r, c.g, c.b); } };
+  // The top always faces up, whichever way round the outline runs: wound the wrong way it was culled,
+  // and what showed through it was the ground in the band's own shadow, a smeared brown ribbon.
+  let area = 0;
+  for (let i = 0; i < poly.length; i++) { const [ax, az] = poly[i], [bx, bz] = poly[(i + 1) % poly.length]; area += ax * bz - bx * az; }
   for (let i = 1; i + 1 < poly.length; i++) {
-    const [ax, az] = poly[0], [bx, bz] = poly[i + 1], [cx, cz] = poly[i];
+    const [ax, az] = poly[0], [bx, bz] = poly[area < 0 ? i : i + 1], [cx, cz] = poly[area < 0 ? i + 1 : i];
     push(cTop, ax, y1, az, bx, y1, bz, cx, y1, cz);
   }
   for (let i = 0; i < poly.length; i++) {

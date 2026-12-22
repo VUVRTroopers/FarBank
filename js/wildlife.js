@@ -14,7 +14,7 @@
 import THREE from './three.js';
 import { part, merge, box, clamp, SQ3 } from './geo.js';
 import { WOOD, STONE, DIRS } from './hex.js';
-import { GANGPLANK } from './timber.js';
+import { GANGPLANK, DECK_A } from './timber.js';
 import { sightings } from './sightings.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -52,7 +52,7 @@ const MOTH = 0xf4ecd6;
 const AGES = [7, 13, 19, 27, 36];        // moves a piece must stand before each stage of growth
 const NEST_AFTER = 9;                    // moves a crane must stand before a bird nests on it
 const HATCH_AFTER = 8;                   // and moves more before the eggs hatch
-const PER = { moss: 30, mush: 4 };       // growth instances per cell
+const PER = { moss: 46, mush: 4 };       // growth instances per cell
 const FLOWER = { stem: 0x5e8a34, white: 0xf6f2e8, eye: 0xf2c94c, yellow: 0xf0d24a, seed: 0xf4f1ea };
 const LICHEN = [0xb7c35a, 0xa6b64e, 0xc6cd78];
 const FOXFIRE = [0xd5e2c0, 0xc4d4aa];
@@ -855,7 +855,13 @@ export class Wildlife {
     if (!w0.length || !w1.length) return null;
     const pt = (c, [x, z], y) => ({ fn: out => this.cellPoint(c, x, y, z, out) });
     const spot = c => pt(c, this.craneOn(WOOD, c) ? this.deck(-0.12, 0.15) : this.deck(rand(-0.08, 0.08), rand(-0.08, 0.06)), S.deckTop);
-    const between = (a, c, f, y) => ({ fn: out => { const qa = L.posOf(a), qc = L.posOf(c); const la = b.lift[a] || 0, lc = b.lift[c] || 0; return out.set(qa.x + (qc.x - qa.x) * f, y + la + (lc - la) * f, qa.z + (qc.z - qa.z) * f); } });
+    // a point a fraction f of the way from a's middle to c's: on a's boards, the gangway, or c's boards,
+    // each at its own lift (a deck still settling carries what stands on it)
+    const between = (a, c, f, y) => ({ fn: out => {
+      const qa = L.posOf(a), qc = L.posOf(c), la = b.lift[a] || 0, lc = b.lift[c] || 0;
+      const lift = f <= DECK_A ? la : f >= 1 - DECK_A ? lc : la + (lc - la) * (f - DECK_A) / (1 - 2 * DECK_A);
+      return out.set(qa.x + (qc.x - qa.x) * f, y + lift, qa.z + (qc.z - qa.z) * f);
+    } });
     const sit = (dur, more = {}) => { if (!chase) steps.push({ type: 'sit', dur, nibble: Math.random() < 0.25, ...more, stage: 'deck' }); };
     const add = (list, stage) => { for (const s of list) { s.stage = stage; steps.push(s); } };
     const choose = ways => (way && ways.find(w => w.kind === way)) || pickW(ways);    // a test may ask for one
@@ -869,10 +875,15 @@ export class Wildlife {
       else { run(spot(c), 1); sit(rand(0.6, 1.8)); }
     };
     visit(first);
+    // from deck to deck: to the edge of the boards, a little hop down onto the gangway (it lies a step
+    // lower), along it, and a hop up onto the next deck's boards. Never through either.
+    const hop = (to, h) => steps.push({ type: 'jump', to, dur: chase ? 0.12 : 0.17, h, stage: 'deck' });
     for (let k = 1; k < path.length; k++) {
       const a = path[k - 1], c = path[k];
-      run(between(a, c, 0.36, S.walkTop), 1.1);
-      run(between(a, c, 0.64, S.walkTop), 1.1);
+      run(between(a, c, DECK_A - 0.04, S.deckTop), 1.1);
+      hop(between(a, c, DECK_A + 0.06, S.walkTop), 0.016);
+      run(between(a, c, 1 - DECK_A - 0.06, S.walkTop), 1.1);
+      hop(between(a, c, 1 - DECK_A + 0.04, S.deckTop), 0.024);
       if (k < path.length - 1 || Math.random() < 0.6 || (climb && c === path[lampAt])) visit(c);
     }
     add(this.squirrelWay(last, choose(w1), true), 'out');
@@ -1308,6 +1319,39 @@ export class Wildlife {
       const apo = y => Math.cos(Math.PI / 6) * (0.36 - (y / (0.2 * S.K)) * 0.02) * S.K;   // the base's half-width at height y
       const onBase = (a, y, along = 0, out = 0.004) => [Math.sin(a) * (apo(y) + out) + Math.cos(a) * along, y, Math.cos(a) * (apo(y) + out) - Math.sin(a) * along];
       const midApo = Math.cos(Math.PI / 6) * 0.3 * S.K + 0.004;
+      const BATTER = Math.atan2(0.02 * Math.cos(Math.PI / 6), 0.2);     // how far the base's faces lean in
+      const lean = (a, roll = 0) => [-BATTER, a, roll];                   // lying flat on a face of the base
+      // moss grown up from the foot of a face, where the damp stays: a ragged run of clumps, tallest in the
+      // middle and darkest at the root, a few paler tips, and a tuft or two out on the ground before it
+      const cushion = (a, along, w, hmax) => {
+        const items = [], cols = Math.max(3, Math.round(w / 0.024)), cw = w / cols;
+        let tips = 0;
+        for (let c = 0; c < cols; c++) {
+          const u = along - w / 2 + cw * (c + 0.5), mid = 1 - Math.abs(((c + 0.5) / cols) * 2 - 1);
+          const h = hmax * (0.3 + 0.7 * mid) * R(0.65, 1.1);
+          items.push(moss(onBase(a, h / 2, u, 0.0045), [cw * 1.04, h, 0.009], lean(a), MOSS[c % 2]));
+          if (tips < 2 && rnd() < 0.5) { tips++; items.push(moss(onBase(a, h + 0.005, u + R(-0.004, 0.004), 0.004), [cw * R(0.45, 0.7), 0.011, 0.007], lean(a), MOSS[2 + (c % 2)])); }
+        }
+        const ground = (u, d, sz, col) => moss([Math.sin(a) * (apo(0) + d) + Math.cos(a) * u, sz[1] / 2, Math.cos(a) * (apo(0) + d) - Math.sin(a) * u], sz, [0, a + R(-0.35, 0.35), 0], col);
+        items.push(ground(along + w * R(-0.3, 0.3), R(0.01, 0.016), [R(0.03, 0.045), R(0.009, 0.014), R(0.014, 0.02)], MOSS[1]));
+        if (w > 0.1) items.push(ground(along + w * (rnd() < 0.5 ? -0.42 : 0.42), R(0.006, 0.012), [0.018, 0.008, 0.014], MOSS[0]));
+        return items;
+      };
+      // ivy rooted at the foot of a face: a thin woody stem wandering up, leaves either side of it, the
+      // youngest at the top paler and smaller
+      const ivyRun = (a, along) => {
+        const items = [], STEM = 0x4d3a22;
+        let u = along;
+        for (const [y0, y1] of [[0, 0.075], [0.07, 0.15], [0.145, 0.21]]) {
+          items.push(moss(onBase(a, (y0 + y1) / 2, u, 0.003), [0.006, y1 - y0, 0.005], lean(a), STEM));
+          u += R(-0.012, 0.012);
+        }
+        [[0.03, -1], [0.06, 1], [0.1, -1], [0.13, 1], [0.175, -1]].forEach(([y, sd], k) => {
+          const sz = 0.026 - k * 0.002;
+          items.push(moss(onBase(a, y, along + sd * 0.014 + R(-0.004, 0.004), 0.0045), [sz, sz * 0.85, 0.007], lean(a, sd * 0.5), MOSS[k < 3 ? 1 + (k % 2) : 3]));
+        });
+        return items;
+      };
       const ledge = (v, r = 0.345) => { const a = (v + 0.5) * SIXTH; return [Math.sin(a) * r, S.ledge, Math.cos(a) * r, a]; };
       // 1. a patch of moss low on a face the camera sees (above the rim, which stays clear); or rosettes of
       // yellow-green lichen
@@ -1315,8 +1359,13 @@ export class Wildlife {
       if (f1 >= 0 && vars[0] === 'lichen') {
         const a = f1 * SIXTH;
         stages.push([[-0.045, 0.072, 0.03], [0.018, 0.098, 0.026], [0.052, 0.066, 0.02], [-0.012, 0.128, 0.022], [0.04, 0.135, 0.016]]
-          .map(([al, y, sz], k) => moss(onBase(a, y, al + R(-0.01, 0.01), 0.003), [sz, sz * 0.85, 0.006], [0, a, R(0, 1.5)], LICHEN[k % 3])));
-      } else if (f1 >= 0) { const a = f1 * SIXTH; stages.push([moss(onBase(a, 0.085, R(-0.04, 0.04)), [0.12, 0.045, 0.012], [0, a, 0]), moss(onBase(a, 0.118, R(-0.05, 0.05)), [0.05, 0.025, 0.012], [0, a, 0])]); }
+          .flatMap(([al, y, sz], k) => {
+            // a rosette: a square and a paler one turned across it, so it reads round
+            const at = al + R(-0.01, 0.01), roll = R(0, 1.5);
+            return [moss(onBase(a, y, at, 0.003), [sz, sz, 0.005], lean(a, roll), LICHEN[k % 2]),
+              moss(onBase(a, y, at, 0.0036), [sz * 0.72, sz * 0.72, 0.005], lean(a, roll + Math.PI / 4), LICHEN[2])];
+          }));
+      } else if (f1 >= 0) stages.push(cushion(f1 * SIXTH, R(-0.03, 0.03), 0.12, R(0.07, 0.095)));
       else stages.push([]);
       // 2. a fern on the ledge where the middle tier steps in; or a tuft of stonecrop in yellow flower
       if (corners.length) {
@@ -1334,13 +1383,17 @@ export class Wildlife {
       // 3. ivy climbing a face and on up the middle tier, round the side away from any wall
       const f3 = takeFace(rnd() < 0.5 ? 0 : 1, f1);
       if (f3 >= 0) {
-        const a = f3 * SIXTH, ivy = [0.075, 0.125, 0.175].map((y, k) => moss(onBase(a, y, k % 2 ? 0.024 : -0.022), [0.046, 0.04, 0.01], [0, a, 0], MOSS[k % 2 ? 1 : 2]));
+        const a = f3 * SIXTH, ivy = ivyRun(a, R(-0.03, 0.03));
         const sides = rnd() < 0.5 ? [1, -1] : [-1, 1];
         const s = sides.find(t => !(blocked >> ((f3 + t + 6) % 6) & 1)) ?? sides[0];
         const am = a + s * Math.PI / 6, clear = !(blocked >> ((f3 + s + 6) % 6) & 1);
-        for (const [k, y] of (clear ? [0.25, 0.3, 0.35, 0.39] : [0.25, 0.3]).entries()) {
-          const al = k % 2 ? -0.02 : 0.02;
-          ivy.push(moss([Math.sin(am) * midApo + Math.cos(am) * al, y, Math.cos(am) * midApo - Math.sin(am) * al], [0.044, 0.038, 0.01], [0, am, 0], MOSS[k % 2 ? 2 : 3]));
+        // on round the corner and up the middle tier: its stem, then leaves, smaller as they go
+        const onMid = (y, al, out = 0) => [Math.sin(am) * (midApo + out) + Math.cos(am) * al, y, Math.cos(am) * (midApo + out) - Math.sin(am) * al];
+        const top = clear ? 0.4 : 0.3;
+        ivy.push(moss(onMid((S.ledge + top) / 2, 0, -0.001), [0.006, top - S.ledge, 0.005], [0, am, 0], 0x4d3a22));
+        for (const [k, y] of (clear ? [0.26, 0.3, 0.34, 0.38] : [0.26, 0.29]).entries()) {
+          const sz = 0.024 - k * 0.003;
+          ivy.push(moss(onMid(y, (k % 2 ? -1 : 1) * 0.013, 0.0005), [sz, sz * 0.85, 0.007], [0, am, (k % 2 ? -1 : 1) * 0.5], MOSS[k % 2 ? 2 : 3]));
         }
         // a snail working its slow way up a face beside the ivy
         if (vars[2] === 'snail') { const fs = takeFace(0, f3); if (fs >= 0) ivy.push({ kind: 'snail', on: 'wall', a: fs * SIXTH, along: R(-0.05, 0.05), y0: 0.04, y1: 0.17 }); }
@@ -1357,14 +1410,23 @@ export class Wildlife {
             ...[0, 1, 2, 3, 4, 5].map(j => { const b = j * SIXTH + 0.3; return moss([cx + Math.sin(a + b) * 0.012, cy, cz + Math.cos(a + b) * 0.012], [0.012, 0.009, 0.028], [tilt * 0.8, a + b, 0], LEEK[j % 2]); }),
             moss([cx, cy + 0.006, cz], [0.016, 0.012, 0.016], [tilt * 0.8, a, 0], LEEK[2]),
           ]);
-        } else stages.push([
-          moss([Math.sin(a) * r, this.roofY(r, a) + 0.004, Math.cos(a) * r], [0.1, 0.014, 0.055], [tilt, a, 0]),
-          moss([Math.sin(a) * (r - 0.045), this.roofY(r - 0.045, a) + 0.008, Math.cos(a) * (r - 0.045)], [0.05, 0.014, 0.04], [tilt, a, 0], MOSS[3]),
-        ]);
+        } else {
+          // moss along the eaves of one face, thinning out as it creeps up: clumps lying flat on the slope
+          const fa = [0, 1, 2, 3, 4, 5].map(v => v * SIXTH).sort((x, y) => facing(y) - facing(x))[Math.floor(rnd() * 3)];
+          const slope = Math.atan2(S.roofH, S.roofR * Math.cos(Math.PI / 6));
+          const onRoof = (rr, u, lift) => { const x = Math.sin(fa) * rr + Math.cos(fa) * u, z = Math.cos(fa) * rr - Math.sin(fa) * u; return [x, this.roofY(Math.hypot(x, z), Math.atan2(x, z)) + lift, z]; };
+          const u0 = R(-0.03, 0.03);
+          stages.push([
+            moss(onRoof(0.286, u0, 0.004), [0.085, 0.008, 0.034], [slope, fa, 0], MOSS[0]),
+            moss(onRoof(0.27, u0 + R(-0.03, -0.012), 0.006), [0.042, 0.009, 0.03], [slope, fa, 0], MOSS[1]),
+            moss(onRoof(0.258, u0 + R(0.004, 0.024), 0.007), [0.032, 0.01, 0.028], [slope, fa, 0], MOSS[2]),
+            moss(onRoof(0.238, u0 + R(-0.012, 0.012), 0.008), [0.018, 0.011, 0.02], [slope, fa, 0], MOSS[3]),
+          ]);
+        }
       }
       // 5. a second patch on another face, and toadstools on the ledge
       const f5 = takeFace(2, f1), items = [];
-      if (f5 >= 0) { const a = f5 * SIXTH; items.push(moss(onBase(a, 0.08, R(-0.05, 0.05)), [0.1, 0.04, 0.012], [0, a, 0])); }
+      if (f5 >= 0) items.push(...cushion(f5 * SIXTH, R(-0.04, 0.04), 0.09, R(0.05, 0.075)));
       if (corners.length) {
         const v = corners[Math.min(corners.length - 1, 1 + Math.floor(rnd() * 2))], a = (v + 0.5) * SIXTH, t = Math.cos(a), u = -Math.sin(a);
         const [x, y, z] = ledge(v, 0.35);
@@ -1381,10 +1443,18 @@ export class Wildlife {
       }).sort((a, c) => c.front - a.front);
       const quiet = posts.filter(q => !q.lamp);                 // corners of the deck clear of the lantern
       const onDeck = (q, r, turn = 0) => { const [x, z] = this.corner(q.k, r, turn); return [x, S.deckTop, z]; };
-      const patch = (q, col) => {
-        const [x, y, z] = onDeck(q, 0.27);
-        return [moss([x, y + 0.004, z], [0.085, 0.008, 0.065], [0, -q.a + (rnd() < 0.5 ? 0 : Math.PI / 2), 0], col),
-          moss([x + R(-0.02, 0.02), y + 0.01, z + R(-0.02, 0.02)], [0.035, 0.012, 0.03], [0, -q.a, 0], MOSS[3])];
+      // a cushion of moss in a corner of the boards: a few clumps of different sizes heaped together, the
+      // highest and palest in the middle, so it has no straight edge to it
+      const patch = (q, col = P(MOSS.slice(0, 2))) => {
+        const [x, y, z] = onDeck(q, 0.27), turn = -q.a + R(-0.4, 0.4);
+        const t = [Math.cos(turn), -Math.sin(turn)], o = [Math.sin(turn), Math.cos(turn)];
+        const at = (u, v, h) => [x + t[0] * u + o[0] * v, y + h, z + t[1] * u + o[1] * v];
+        return [
+          moss(at(0, 0, 0.003), [0.064, 0.006, 0.042], [0, turn, 0], col),
+          moss(at(R(-0.016, -0.008), R(0.006, 0.012), 0.004), [0.04, 0.008, 0.034], [0, turn + 0.5, 0], MOSS[1]),
+          moss(at(R(0.01, 0.02), R(-0.01, -0.004), 0.005), [0.03, 0.01, 0.026], [0, turn - 0.4, 0], MOSS[2]),
+          moss(at(R(-0.006, 0.006), R(-0.004, 0.004), 0.008), [0.018, 0.012, 0.018], [0, turn + 0.8, 0], MOSS[3]),
+        ];
       };
       // 1. moss creeping into a corner of the boards, and a pair of toadstools beside it
       const c1 = quiet[0];
@@ -1395,9 +1465,23 @@ export class Wildlife {
       // 2. moss climbing the foot of the front stilt, and a fern in another corner
       const c2 = quiet[1], st = posts[0];
       { const [x, , z] = onDeck(c2, 0.29);
-        const foot = moss([st.x, 0.08, st.z], [0.08, 0.07, 0.08], [0, -st.a, 0], MOSS[1]);
-        if (vars[1] === 'snail') stages.push([foot, { kind: 'snail', on: 'stilt', ox: st.ox, oz: st.oz, y0: 0.13, y1: 0.24 }]);
-        else stages.push([foot, ...fern(x, S.deckTop, z, Math.atan2(c2.ox, c2.oz), 0.055)]); }
+        // the stilt's own frame: out from the deck's middle, and across, on the side the camera sees
+        const W = S.stilt.w / 2, tx = -st.oz, tz = st.ox, sd = tx * f.x + tz * f.z >= 0 ? 1 : -1;
+        const at = (r, u, y) => [st.x + st.ox * r + tx * sd * u, y, st.z + st.oz * r + tz * sd * u], yaw = [0, -st.a, 0];
+        const foot = [
+          // climbing the outer face from the ground: a broad dark root, a narrower run above, a pale tip
+          moss(at(W + 0.0045, 0, 0.027), [0.009, 0.054, 0.05], yaw, MOSS[0]),
+          moss(at(W + 0.0045, 0.008, 0.068), [0.008, 0.032, 0.03], yaw, MOSS[1]),
+          moss(at(W + 0.004, 0.012, 0.092), [0.007, 0.017, 0.015], yaw, MOSS[3]),
+          // round onto the side the camera sees, not so high
+          moss(at(0.004, W + 0.0045, 0.021), [0.042, 0.042, 0.009], yaw, MOSS[1]),
+          moss(at(0.012, W + 0.004, 0.05), [0.02, 0.017, 0.008], yaw, MOSS[2]),
+          // and a cushion on the ground about its foot
+          moss(at(W + 0.016, 0.006, 0.007), [0.026, 0.014, 0.05], [0, -st.a + 0.25, 0], MOSS[1]),
+          moss(at(0.01, W + 0.015, 0.006), [0.034, 0.012, 0.022], [0, -st.a - 0.2, 0], MOSS[0]),
+        ];
+        if (vars[1] === 'snail') stages.push([...foot, { kind: 'snail', on: 'stilt', ox: st.ox, oz: st.oz, y0: 0.13, y1: 0.24 }]);
+        else stages.push([...foot, ...fern(x, S.deckTop, z, Math.atan2(c2.ox, c2.oz), 0.055)]); }
       // 3. a cushion of moss on the very corner of the boards
       { const q = quiet[2] || quiet[0], [x, y, z] = onDeck(q, 0.36);
         const items = [moss([x, y + 0.004, z], [0.07, 0.012, 0.06], [0, -q.a, 0], MOSS[2]), moss([x - q.ox * 0.012, y + 0.014, z - q.oz * 0.012], [0.03, 0.014, 0.03], [0, 0.4, 0], MOSS[3])];

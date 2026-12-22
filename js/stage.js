@@ -28,6 +28,7 @@ export class Stage {
     this.world = new World(this.scene, this.fx);
     this.board = new Board3D(this.scene, this.world, this.fx, (name, opts) => sound && sound.play(name, opts));
     this.cast = new Cast(this.scene, this.world, this.fx);
+    this.cast.sound = (name, opts) => { const b = this.board; if (b && b.sound) b.sound(name, opts); };
     this.fauna = new Fauna(this);                  // creatures of the banks and the river
     this.keeper = new Keeper(this);                // the old keeper of the cabin on the far bank
     this.taps = new Taps(this);                    // what a tap on the scenery does
