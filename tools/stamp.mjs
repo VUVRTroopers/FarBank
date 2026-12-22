@@ -3,16 +3,16 @@
 // each file for ten minutes, and a reload refreshes the page itself but not always the scripts it
 // loads: a new page running old scripts is what that mix looks like).
 //
-//   npm run stamp      after any change under js/ or to style.css
+//   npm run stamp      after any change under js/ or fonts/, or to style.css
 //
-// The code is a hash of every script and the stylesheet. It goes on style.css and js/main.js, and on
+// The code is a hash of every script, the stylesheet and the font files. It goes on style.css and js/main.js, and on
 // every module through the page's import map. Workers have no import map, so the AI worker carries the
 // code itself and passes it on to the search it loads; only that search's own import of the rules
 // (js/hex.js) goes unstamped inside the worker.
 //
 // The service worker (sw.js) gets the same code, and the list of files it saves for offline play:
 // the page, every stamped script and the stylesheet, the scripts the worker loads unstamped, the
-// manifest and the icons, plus three.js and the font from their CDNs.
+// font files, the manifest and the icons, plus three.js from its CDN.
 // `npm test` checks that both stamps are current.
 
 import { createHash } from 'node:crypto';
@@ -27,9 +27,13 @@ export function modules(root = ROOT) {
   return readdirSync(join(root, 'js')).filter(f => f.endsWith('.js')).sort();
 }
 
+export function fonts(root = ROOT) {
+  return readdirSync(join(root, 'fonts')).filter(f => f.endsWith('.woff2')).sort().map(f => `fonts/${f}`);
+}
+
 export function version(root = ROOT) {
   const h = createHash('sha256');
-  for (const f of [...modules(root).map(m => `js/${m}`), 'style.css']) {
+  for (const f of [...modules(root).map(m => `js/${m}`), 'style.css', ...fonts(root)]) {
     h.update(f + '\0');
     h.update(readFileSync(join(root, f)));
     h.update('\0');
@@ -77,19 +81,18 @@ export function offlineFiles(v, root = ROOT) {
     `style.css?v=${v}`,
     ...modules(root).map(m => `js/${m}?v=${v}`),
     ...unstamped(root).map(m => `js/${m}`),
+    ...fonts(root),
     'manifest.webmanifest',
     ...brand.map(f => `brand/${f}`),
   ];
 }
 
-// The CDN files the game can't start without: three.js (the first source js/three.js tries) and the font.
+// The CDN file the game can't start without: three.js (the first source js/three.js tries).
 export function libraries(root = ROOT) {
   const three = readFileSync(join(root, 'js', 'three.js'), 'utf8');
   const ver = three.match(/const VERSION = '([^']+)'/)[1];
   const first = three.match(/`(https:[^`]+)`/)[1].replace('${VERSION}', ver);
-  const html = readFileSync(join(root, 'index.html'), 'utf8');
-  const font = html.match(/<link rel="stylesheet" href="(https:\/\/fonts\.googleapis\.com\/[^"]+)"/)[1].replace(/&amp;/g, '&');
-  return [first, font];
+  return [first];
 }
 
 const SW_BEGIN = '// stamp: begin', SW_END = '// stamp: end';

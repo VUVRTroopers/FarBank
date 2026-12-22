@@ -453,7 +453,7 @@ export function toonRamp(steps = [0.32, 0.55, 0.8, 1.0]) {
 export function labelTexture(text, { color = '#f4e6c4', shadow = '#2a1a0e', size = 10 } = {}) {
   const c = document.createElement('canvas');
   const g = c.getContext('2d');
-  const font = `${size}px "Tiny5", monospace`;
+  const font = `${size}px "Pixelify Sans", monospace`;
   g.font = font;
   const w = Math.ceil(g.measureText(text).width) + 4, h = size + 4;
   c.width = w; c.height = h;

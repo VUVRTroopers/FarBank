@@ -108,7 +108,7 @@ cd FarBank
 python3 -m http.server 8000
 ```
 
-Then open http://localhost:8000. There's nothing to install or build: edit a file and reload the page. It has to be served over HTTP rather than opened from disk, because it uses ES modules. three.js and the font come from CDNs, so it needs an internet connection.
+Then open http://localhost:8000. There's nothing to install or build: edit a file and reload the page. It has to be served over HTTP rather than opened from disk, because it uses ES modules. three.js comes from a CDN, so it needs an internet connection; the font is in `fonts/`.
 
 The offline copy (`sw.js`) stays off on localhost, so a saved copy never hides the change you just made. To try it, open http://localhost:8000/?sw.
 
@@ -192,7 +192,7 @@ The config values are public by design; the database rules are what keep the dat
 ## Credits
 
 - Hex was invented by Piet Hein in 1942 and, independently, by John Nash in 1948.
-- Rendering by [three.js](https://threejs.org/). Lettering in [Pixelify Sans](https://fonts.google.com/specimen/Pixelify+Sans).
+- Rendering by [three.js](https://threejs.org/). Lettering in [Pixelify Sans](https://fonts.google.com/specimen/Pixelify+Sans) by the Pixelify Sans Project Authors, under the SIL Open Font License ([`fonts/OFL.txt`](fonts/OFL.txt)). FarBank's copy has a redrawn 2 and 5, so they can't be taken for S or 8; [`tools/redraw-digits.py`](tools/redraw-digits.py) makes it.
 - For more on the game: [Hex on Wikipedia](https://en.wikipedia.org/wiki/Hex_(board_game)), Ryan Hayward's [Hex page](https://webdocs.cs.ualberta.ca/~hayward/hex/), and *Hex: The Full Story* by Ryan Hayward and Bjarne Toft.
 
 ## Licence

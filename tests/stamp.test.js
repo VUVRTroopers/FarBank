@@ -2,11 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { ROOT, version, stamped, modules, swStamped, offlineFiles, unstamped } from '../tools/stamp.mjs';
+import { ROOT, version, stamped, modules, swStamped, offlineFiles, unstamped, fonts } from '../tools/stamp.mjs';
 
 const html = readFileSync(join(ROOT, 'index.html'), 'utf8');
 
-test('index.html carries the current version stamp (run `npm run stamp` after changing js/ or style.css)', () => {
+test('index.html carries the current version stamp (run `npm run stamp` after changing js/, fonts/ or style.css)', () => {
   assert.equal(html, stamped(html, version()));
 });
 
@@ -30,6 +30,19 @@ test('the service worker saves files that exist, including the ones the AI worke
   for (const f of files) if (f !== './') assert.ok(existsSync(join(ROOT, f.split('?')[0])), `${f} is missing`);
   assert.ok(unstamped().includes('hex.js'));
   for (const m of unstamped()) assert.ok(files.includes(`js/${m}`));
+});
+
+test('the lettering is served with the game, with its licence, and saved for offline play', () => {
+  const css = readFileSync(join(ROOT, 'style.css'), 'utf8');
+  const urls = [...css.matchAll(/url\((fonts\/[^)'"]+)\)/g)].map(m => m[1]);
+  assert.ok(urls.length >= 1, 'style.css names its font files');
+  for (const u of urls) assert.ok(existsSync(join(ROOT, u)), `${u} is missing`);
+  assert.deepEqual([...urls].sort(), fonts(), 'every font file is in use, and the stamp covers them all');
+  assert.ok(existsSync(join(ROOT, 'fonts', 'OFL.txt')), 'the font licence travels with the font');
+  assert.ok(html.includes('<link rel="preload" href="fonts/pixelify-sans-latin.woff2" as="font" type="font/woff2" crossorigin>'));
+  assert.ok(!/fonts\.(googleapis|gstatic)\.com/.test(html + css), 'no font from a CDN');
+  const files = offlineFiles(version());
+  for (const f of fonts()) assert.ok(files.includes(f), `${f} is saved for offline play`);
 });
 
 test('the manifest is linked from the page and names icons that exist', () => {
