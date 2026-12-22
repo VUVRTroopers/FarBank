@@ -329,6 +329,21 @@ function bindMenu() {
   $('lobby-name').addEventListener('input', () => { clearTimeout(nameTimer); nameTimer = setTimeout(sendName, 600); });
   $('lobby-name').addEventListener('change', sendName);
   $('lobby-name').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); sendName(); $('lobby-name').blur(); } });
+  // On a phone the keyboard rises over the bottom of the screen. Once it is up, bring the name row
+  // into the part of the menu that can still be seen, if it isn't there already. When it goes down,
+  // put back any scroll the browser gave the page itself to show the box: the page never scrolls.
+  const nameBox = $('lobby-name');
+  const showNameRow = () => {
+    if (document.activeElement !== nameBox) return;
+    const menu = $('menu'), vv = window.visualViewport;
+    const m = menu.getBoundingClientRect(), row = $('lobby-name-row').getBoundingClientRect();
+    const top = Math.max(m.top, vv ? vv.offsetTop : 0) + 12;
+    const bottom = Math.min(m.bottom, vv ? vv.offsetTop + vv.height : innerHeight) - 12;
+    if (row.top < top || row.bottom > bottom) menu.scrollTop += row.top - top;
+  };
+  nameBox.addEventListener('focus', () => { for (const ms of [60, 400, 800]) setTimeout(showNameRow, ms); });
+  window.visualViewport?.addEventListener('resize', showNameRow);
+  nameBox.addEventListener('blur', () => setTimeout(() => { if (scrollX || scrollY) scrollTo(0, 0); }, 120));
   $('menu-continue').addEventListener('click', () => {
     sound.unlock();
     menu.close();
