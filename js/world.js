@@ -520,19 +520,18 @@ export class World {
   }
 
   // Is a world point clear of the board on screen, from either camera turn? (so trees never hide a cell)
-  clearOfBoard(x, y, z, top, radius) {
-    for (const yaw of [0, PORTRAIT_YAW]) if (!this.clearOfBoardFrom(yaw, x, y, z, top, radius)) return false;
+  clearOfBoard(x, y, z, top, radius, grow = 1.35) {
+    for (const yaw of [0, PORTRAIT_YAW]) if (!this.clearOfBoardFrom(yaw, x, y, z, top, radius, grow)) return false;
     return true;
   }
 
-  clearOfBoardFrom(yaw, x, y, z, top, radius) {
+  clearOfBoardFrom(yaw, x, y, z, top, radius, grow = 1.35) {
     const sin = Math.sin(CAMERA_ELEVATION), cos = Math.cos(CAMERA_ELEVATION);
     const cy = Math.cos(yaw), sy = Math.sin(yaw);
     // screen axes: right = (cos yaw, 0, -sin yaw); depth axis (towards the camera) = (sin yaw, 0, cos yaw)
     const toScreen = (px, py, pz) => { const r = px * cy - pz * sy, d = px * sy + pz * cy; return [r, py * cos - d * sin]; };
     const L = this.layout, n = this.n;
     const corners = [L.pos(0, 0), L.pos(0, n - 1), L.pos(n - 1, n - 1), L.pos(n - 1, 0)].map(p => toScreen(p.x, 0, p.z));
-    const grow = 1.35;
     const poly = corners.map(([a, b]) => [a + Math.sign(Math.round(a * 100)) * grow, b + Math.sign(Math.round(b * 100)) * grow * 0.7]);
     const [sx, syBase] = toScreen(x, y, z);
     const syTop = syBase + top * cos;
@@ -578,6 +577,20 @@ export class World {
       (isPine ? pines : rounds).push([px, y - 0.05, pz, big, r() * 6.28]);
       avoid.push([px, pz, 0.35 * big]);
     }
+    // a few low bushes along both banks, just past the Woodsman's kerb: too low to hide a cell, and cover
+    // for the squirrels that run the gangplanks
+    const rb = rng(4321 + this.n);        // their own dice, so the rocks fall where they always have
+    for (const [col, ox, oz] of [[0, -0.5, SQ3 / 2], [this.n - 1, 0.5, -SQ3 / 2]]) {
+      for (let row = 1 + rb() * 1.5; row < this.n - 1.5; row += 1.6 + rb() * 1.6) {
+        if (rb() < 0.25) continue;
+        const p = L.pos(row, col), d = 1.25 + rb() * 0.7;
+        const px = p.x + ox * d + (rb() - 0.5) * 0.3, pz = p.z + oz * d + (rb() - 0.5) * 0.3, y = height(px, pz);
+        const s = 0.62 + rb() * 0.32;
+        if (y < -0.3 || slope(px, pz) > 0.5 || !free(px, pz, 0.25 * s) || !this.clearOfBoard(px, y, pz, 0.36 * s, 0.22 * s, 0.62)) continue;
+        bushes.push([px, y, pz, s, rb() * 6]);
+        avoid.push([px, pz, 0.25 * s]);
+      }
+    }
     // rocks: along the gorge rims, in the river, scattered on banks
     for (let i = 0; i < 160; i++) {
       const px = X0 + r() * (X1 - X0), pz = Z0 + r() * (Z1 - Z0);
@@ -609,8 +622,11 @@ export class World {
       return m;
     };
     this.trees = inst(this.geo.pine, pines, i => 0.85 + ((i * 37) % 10) / 30);
-    inst(this.geo.round, rounds, i => 0.9 + ((i * 13) % 10) / 40);
-    inst(this.geo.bush, bushes);
+    this.roundTrees = inst(this.geo.round, rounds, i => 0.9 + ((i * 13) % 10) / 40);
+    this.bushes = inst(this.geo.bush, bushes);
+    // where they all stand, for the creatures that hide under them and the taps that shake them:
+    // [x, y, z, size, turn] each (a pine's y is its foot, a little below the ground)
+    this.flora = { pines, rounds, bushes };
     rocks.forEach((list, i) => inst(this.geo.rocks[i], list, j => 0.9 + ((j * 7) % 5) / 25));
   }
 
@@ -627,6 +643,7 @@ export class World {
 
   buildProps(height) {
     const S = this.spots, mat = this.mat.prop;
+    this.covers = [];          // log piles a small creature can slip into (with the bushes and trees, see flora)
     const add = (geo, x, z, rot = 0, s = 1, dy = 0) => {
       const m = new THREE.Mesh(geo, mat);
       m.position.set(x, height(x, z) + dy, z);
@@ -657,6 +674,7 @@ export class World {
       lamp.position.set(x + 0.9, y + 0.9, z + 1.2);
       this.addLamp(lamp, 3, 0.08, 'window');
       add(P.logPileGeometry(5), ...near(S.cabin, -2.1, 0.9), 0.9, 0.8);
+      this.covers.push({ kind: 'pile', x: S.cabin.x - 2.1, z: S.cabin.z + 0.9, s: 0.8 });
       add(P.fenceGeometry(2.2, 3), ...near(S.cabin, 1.6, 1.6), -0.5);
       add(P.stumpGeometry(), ...near(S.cabin, 1.9, 0.2), 1.2, 0.9);
     }
@@ -666,6 +684,7 @@ export class World {
       const s = S.camp;
       this.campfire = this.addFire(s.x + 0.4, s.z + 0.35, height, 1.0);
       add(P.logPileGeometry(3), s.x - 0.9, s.z - 0.6, 0.4);
+      this.covers.push({ kind: 'pile', x: s.x - 0.9, z: s.z - 0.6, s: 1 });
       add(P.sawhorseGeometry(), s.x - 1.0, s.z + 0.8, -0.3);
       add(P.stumpGeometry(), s.x + 1.2, s.z - 0.6, 0.6);
       add(P.tentGeometry(), s.x - 0.2, s.z - 1.5, 0.25, 1.1);

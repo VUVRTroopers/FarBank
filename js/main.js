@@ -14,6 +14,7 @@ import { Online } from './online.js';
 import { encodeMoves, cleanName } from './netplay.js';
 import { Coach } from './coach.js';
 import { explain, critique, TIPS } from './reasons.js';
+import { sightings } from './sightings.js';
 
 const $ = id => document.getElementById(id);
 const STORE_KEY = 'farbank.v1';
@@ -2432,17 +2433,30 @@ const ages = { game: null, k: -1, n: 0 };
 function updateAges() {
   const g = app.game, wild = stage.board.wild;
   if (!g || stage.board.n !== g.n) {
-    if (ages.game) { ages.game = null; ages.k = -1; wild.setAges(null, -1); }
+    if (ages.game) { ages.game = null; ages.k = -1; wild.setAges(null, -1); wild.setSeed(null); }
     return;
   }
   const k = app.review >= 0 ? app.review : g.moves.length;
   if (ages.game === g && ages.k === k && ages.len === g.moves.length) return;
+  if (ages.game !== g) sightings.newGame();          // what turned up last game may turn up again
   ages.game = g; ages.k = k; ages.len = g.moves.length;
+  // the game's seed comes from its first six moves: the same growth for both players online, and after a
+  // reload; and a game counts towards the rare sights once it has run to ten moves
+  const seed = gameSeed(g);
+  wild.setSeed(seed);
+  if (seed != null && g.moves.length >= 10) sightings.countGame(seed);
   const born = new Int32Array(g.n * g.n).fill(-1);
   g.moves.slice(0, k).forEach((m, j) => {
     if (m.kind === 'swap') { born[m.from] = -1; born[m.to] = j; } else born[m.cell] = j;
   });
   wild.setAges(born, k);
+}
+
+function gameSeed(g) {
+  if (g.moves.length < 6) return null;
+  let h = Math.imul(g.n + 1, 2654435761) >>> 0;
+  for (const m of g.moves.slice(0, 6)) h = Math.imul(h ^ (m.kind === 'swap' ? 1000 + m.to : m.cell + 1), 2246822519) >>> 0;
+  return (h % 1000003) + 1;
 }
 
 const start = data => { boot(data || {}).catch(err => { console.error(err); window.__farbankFail && window.__farbankFail('Something went wrong while starting FarBank. Reload the page to try again.', true); }); };

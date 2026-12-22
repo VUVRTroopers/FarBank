@@ -316,6 +316,32 @@ export class Sound {
         this.hit(t, { freq: 900, q: 2.2, gain: 0.11, attack: 0.015, decay: 0.16, dest: this.amb });
         this.tone(t, { freq: 520, to: 430, type: 'triangle', gain: 0.045, attack: 0.015, decay: 0.15, dest: this.amb });
         break;
+      case 'chatter': { // a squirrel scolding: a quick run of dry little clicks
+        if (!this.ambienceOn) break;
+        const k = 6 + Math.floor(Math.random() * 4);
+        for (let i = 0; i < k; i++) this.hit(t + i * 0.055 + Math.random() * 0.01, { freq: 3200 + Math.random() * 900, q: 3, gain: 0.035, attack: 0.002, decay: 0.03, dest: this.amb });
+        break;
+      }
+      case 'drum': {    // a woodpecker on a stilt: a quick roll of soft knocks on wood, slowing at the end
+        if (!this.ambienceOn) break;
+        const k = 10 + Math.floor(Math.random() * 5);
+        for (let i = 0, d = 0; i < k; i++, d += 0.042 + i * 0.0016) this.hit(t + d, { freq: 1250 + Math.random() * 120, q: 4, gain: 0.05 * (1 - i / (k + 4)), attack: 0.001, decay: 0.028, dest: this.amb });
+        break;
+      }
+      case 'hoot':      // an owl in the dark: two low, soft notes
+        if (!this.ambienceOn) break;
+        this.tone(t, { freq: 392, to: 374, type: 'sine', gain: 0.032, attack: 0.05, decay: 0.3, dest: this.amb });
+        this.tone(t + 0.5, { freq: 370, to: 340, type: 'sine', gain: 0.03, attack: 0.06, decay: 0.48, dest: this.amb });
+        this.hit(t + 0.5, { type: 'lowpass', freq: 600, q: 0.7, gain: 0.012, attack: 0.05, decay: 0.3, dest: this.amb });
+        break;
+      case 'rattle': {  // a magpie: a short dry chatter
+        if (!this.ambienceOn) break;
+        for (let i = 0; i < 5; i++) this.hit(t + i * 0.075, { freq: 1700 + Math.random() * 300, q: 1.6, gain: 0.045, attack: 0.003, decay: 0.05, dest: this.amb });
+        break;
+      }
+      case 'cheep':     // chicks begging: a thin, high peep
+        if (this.ambienceOn) { const f = 3500 + Math.random() * 600; this.tone(t, { freq: f, to: f * 1.12, type: 'sine', gain: 0.016, attack: 0.004, decay: 0.05, dest: this.amb }); }
+        break;
       case 'whistle':   // a marmot's alarm: one short falling whistle
         if (this.ambienceOn) this.tone(t, { freq: 2100, to: 1750, type: 'sine', gain: 0.05, attack: 0.01, decay: 0.16, dest: this.amb });
         break;
