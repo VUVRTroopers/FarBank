@@ -1,0 +1,467 @@
+// The keeper of the cabin on the far bank: an old frontier hand in a moss-green coat, who lives there
+// and keeps half an eye on the game.
+//   • Knock (tap the cabin) and after a moment the door creaks open and out they come to see who it
+//     was: a look up and down the bank, a shrug, and back inside. Knock again soon after and they come
+//     out with their hands on their hips and look straight at you; a third time, the door opens a
+//     crack and shuts again. After that they let it knock until the joke has worn off.
+//   • Now and then, unasked, they step out to sweep the step, to sit on it with a pipe, or to fetch a
+//     log for the stove; after dark they come out with a lantern to look at the stars. When the game
+//     gets tense (a side one move from crossing) they may come out to watch it, arms folded.
+//   • When a game is won they come out onto the step and clap.
+//   • Tap them while they are out and they wave.
+// They never go further than a few steps from the door, so they stay well clear of the board, and they
+// move at an old person's pace. With reduced motion they stay indoors.
+
+import THREE from './three.js';
+import { part, merge, box, lerp, clamp } from './geo.js';
+import { CABIN_DOOR } from './props.js';
+
+const LOOK = {
+  coat: 0x6f8a48, coatDark: 0x58703a, trim: 0x3c4a26, skin: 0xefc29a, beard: 0xeeebe4, brow: 0xd6d1c8,
+  hat: 0x8f6e48, band: 0x4a3422, legs: 0x6a5640, boots: 0x2a1a10, pipe: 0x3a2618,
+};
+const SCALE = 1.12, HIP = 0.18;
+const TAU = Math.PI * 2;
+const rand = (a, b) => a + Math.random() * (b - a);
+const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+const Y = new THREE.Vector3(0, 1, 0);
+const _lp = new THREE.Vector3();
+
+function keeperParts() {
+  const L = LOOK, g = {};
+  g.leg = merge([
+    part(box(0.085, 0.15, 0.095), { color: L.legs, at: [0, -0.075, 0] }),
+    part(box(0.095, 0.05, 0.12), { color: L.boots, at: [0, -0.16, 0.012] }),
+  ]);
+  g.torso = merge([
+    part(box(0.22, 0.21, 0.14), { color: L.coat, at: [0, 0.105, 0] }),
+    part(box(0.235, 0.09, 0.15), { color: L.coatDark, at: [0, -0.025, 0] }),       // the skirts of the coat
+    part(box(0.03, 0.29, 0.01), { color: L.trim, at: [0, 0.065, 0.073] }),
+    part(box(0.02, 0.02, 0.012), { color: 0xc9a65a, at: [0, 0.15, 0.078] }),
+    part(box(0.02, 0.02, 0.012), { color: 0xc9a65a, at: [0, 0.08, 0.078] }),
+    part(box(0.225, 0.035, 0.145), { color: L.trim, at: [0, 0.045, 0] }),           // the belt
+  ]);
+  g.arm = merge([
+    part(box(0.07, 0.16, 0.08), { color: L.coat, at: [0, -0.07, 0] }),
+    part(box(0.075, 0.03, 0.085), { color: L.coatDark, at: [0, -0.14, 0] }),
+    part(box(0.065, 0.045, 0.07), { color: L.skin, at: [0, -0.17, 0] }),
+  ]);
+  g.head = merge([
+    part(box(0.17, 0.16, 0.16), { color: L.skin, at: [0, 0.08, 0] }),
+    part(box(0.18, 0.05, 0.17), { color: L.beard, at: [0, 0.135, -0.01] }),         // white hair under the hat
+    part(box(0.178, 0.09, 0.05), { color: L.beard, at: [0, 0.03, 0.066] }),          // the beard: full, and long
+    part(box(0.14, 0.08, 0.05), { color: L.beard, at: [0, -0.04, 0.07] }),
+    part(box(0.08, 0.06, 0.045), { color: L.beard, at: [0, -0.1, 0.068] }),
+    part(box(0.1, 0.022, 0.012), { color: 0xdcd7ce, at: [0, 0.062, 0.093] }),          // the moustache
+    part(box(0.03, 0.03, 0.01), { color: 0x1a0f08, at: [-0.04, 0.1, 0.081] }),
+    part(box(0.03, 0.03, 0.01), { color: 0x1a0f08, at: [0.04, 0.1, 0.081] }),
+    part(box(0.055, 0.022, 0.012), { color: L.brow, at: [-0.04, 0.126, 0.082] }),
+    part(box(0.055, 0.022, 0.012), { color: L.brow, at: [0.04, 0.126, 0.082] }),
+    part(box(0.035, 0.035, 0.03), { color: 0xe0a070, at: [0, 0.08, 0.09] }),
+    // the hat: a felt hat, not much wider than the head, with a dented crown
+    part(box(0.24, 0.02, 0.23), { color: L.hat, at: [0, 0.168, -0.005] }),
+    part(box(0.155, 0.075, 0.145), { color: L.hat, at: [0, 0.213, -0.01] }),
+    part(box(0.16, 0.022, 0.15), { color: L.band, at: [0, 0.188, -0.01] }),
+    part(box(0.05, 0.016, 0.13), { color: 0x765a3a, at: [0, 0.252, -0.01] }),
+    // the pipe, out of the corner of the beard
+    part(box(0.018, 0.018, 0.07), { color: L.pipe, at: [0.045, 0.035, 0.115] }),
+    part(box(0.034, 0.04, 0.034), { color: L.pipe, at: [0.045, 0.052, 0.15] }),
+  ]);
+  // things they carry, held in the right hand (the hand is at y = -0.17 in the arm's frame)
+  g.broom = merge([                  // held at the hand, the handle running down and forward to the head
+    part(box(0.026, 0.66, 0.026), { color: 0x9a7048, at: [0, -0.24, 0.1], rot: [-0.5, 0, 0] }),
+    part(box(0.16, 0.13, 0.05), { color: 0xd9bc6a, at: [0, -0.55, 0.27], rot: [-0.5, 0, 0] }),
+    part(box(0.165, 0.03, 0.055), { color: 0x7a5a2e, at: [0, -0.49, 0.24], rot: [-0.5, 0, 0] }),
+  ]);
+  g.lantern = merge([
+    part(box(0.012, 0.05, 0.012), { color: 0x2b2622, at: [0, -0.2, 0.02] }),
+    part(box(0.07, 0.014, 0.07), { color: 0x2b2622, at: [0, -0.23, 0.02] }),
+    part(box(0.08, 0.016, 0.08), { color: 0x2b2622, at: [0, -0.33, 0.02] }),
+    ...[[-1, -1], [-1, 1], [1, -1], [1, 1]].map(([a, b]) => part(box(0.01, 0.09, 0.01), { color: 0x2b2622, at: [a * 0.03, -0.28, 0.02 + b * 0.03] })),
+  ]);
+  g.flame = part(box(0.06, 0.085, 0.06), { color: 0xffffff, at: [0, -0.28, 0.02] });
+  g.log = merge([
+    part(box(0.085, 0.085, 0.32), { color: 0x4a2f1c, at: [0, 0, 0] }),
+    part(box(0.07, 0.07, 0.005), { color: 0xc8955a, at: [0, 0, 0.161] }),
+    part(box(0.07, 0.07, 0.005), { color: 0xc8955a, at: [0, 0, -0.161] }),
+  ]);
+  return g;
+}
+
+export class Keeper {
+  constructor(stage) {
+    this.stage = stage; this.world = stage.world; this.fx = stage.fx;
+    const g = keeperParts();
+    const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    this.glowMat = new THREE.MeshBasicMaterial({ color: 0xffc46a });
+    const mesh = (geo, m = mat) => { const o = new THREE.Mesh(geo, m); o.castShadow = true; o.receiveShadow = true; return o; };
+    const root = this.root = new THREE.Group();
+    root.name = 'keeper';
+    root.scale.setScalar(SCALE);
+    const body = this.body = new THREE.Group();
+    root.add(body);
+    this.legL = new THREE.Group(); this.legL.position.set(-0.055, HIP, 0); this.legL.add(mesh(g.leg));
+    this.legR = new THREE.Group(); this.legR.position.set(0.055, HIP, 0); this.legR.add(mesh(g.leg));
+    this.torso = mesh(g.torso); this.torso.position.y = HIP;
+    this.armL = new THREE.Group(); this.armL.position.set(-0.15, HIP + 0.185, 0); this.armL.add(mesh(g.arm));
+    this.armR = new THREE.Group(); this.armR.position.set(0.15, HIP + 0.185, 0); this.armR.add(mesh(g.arm));
+    this.head = new THREE.Group(); this.head.position.set(0, HIP + 0.2, 0); this.head.add(mesh(g.head));
+    body.add(this.legL, this.legR, this.torso, this.armL, this.armR, this.head);
+    this.items = {
+      broom: mesh(g.broom), lantern: mesh(g.lantern), log: mesh(g.log),
+    };
+    this.items.lantern.add(new THREE.Mesh(g.flame, this.glowMat));
+    this.armR.add(this.items.broom, this.items.lantern);
+    this.items.log.position.set(0, HIP + 0.13, 0.13);
+    body.add(this.items.log);
+    for (const o of Object.values(this.items)) o.visible = false;
+    root.visible = false;
+    stage.scene.add(root);
+    // The lantern's light. It stays in the scene, dark until the lantern is carried out: a fixed
+    // number of lights means no shader ever has to be rebuilt mid-game.
+    this.lamp = new THREE.PointLight(0xffb060, 0, 2.2, 2);
+    this.lamp.castShadow = false;
+    stage.scene.add(this.lamp);
+    this.lampOn = 0;
+
+    this.x = 0; this.y = 0; this.z = 0; this.yaw = 0; this.goal = 0;
+    this.door = 0; this.doorGoal = 0; this.doorSpeed = 2.6;
+    this.queue = []; this.step = null; this.t = 0; this.clock = 0; this.gait = 0;
+    this.out = false; this.posing = 'idle'; this.poseT = 0;
+    this.knocks = 0; this.lastKnock = -1e9;
+    this.next = rand(150, 300);
+  }
+
+  sound(name, opts) { const s = this.stage.board && this.stage.board.sound; if (s) s(name, opts); }
+
+  // A new board means a new cabin: back indoors, door shut.
+  place() {
+    this.queue = []; this.step = null; this.out = false;
+    this.root.visible = false;
+    for (const o of Object.values(this.items)) o.visible = false;
+    this.door = this.doorGoal = 0;
+    this.knocks = 0; this.lastKnock = -1e9;
+    this.next = rand(150, 300);
+    this.lampOn = 0; this.lamp.intensity = 0;
+    const c = this.world.cabin;
+    this.cabin = c ? { x: c.position.x, y: c.position.y, z: c.position.z, rot: c.rotation.y } : null;
+    this.hinge = this.world.cabinDoor || null;
+    if (this.hinge) this.hinge.rotation.y = 0;
+    if (!this.cabin) return;
+    const near = this.world.spots && this.world.spots.cabin;
+    const spot = (lx, lz) => { const v = new THREE.Vector3(lx, 0, lz).applyAxisAngle(Y, this.cabin.rot); return { x: this.cabin.x + v.x, z: this.cabin.z + v.z }; };
+    this.spots = {
+      in: spot(-0.35, 0.5), door: spot(-0.35, 1.08), step: spot(-0.35, 1.3), perch: spot(-0.35, 1.38), front: spot(-0.3, 1.75),
+      pile: near ? { x: near.x - 2.1, z: near.z + 0.9 } : null,
+    };
+    // the step and the doorway are on the cabin's footing; elsewhere they stand on the ground
+    this.stepY = this.cabin.y + 0.29;
+    this.onStep = new Set([this.spots.in, this.spots.door, this.spots.step, this.spots.perch]);
+    // only go as far as is well clear of the board, as the camera sees it from either turn
+    const clear = p => p && this.world.clearOfBoard(p.x, this.world.heightAt(p.x, p.z), p.z, 0.8, 0.25, 0.75);
+    // beside the log pile, on the side towards the door, so they don't stand in it
+    if (this.spots.pile) this.spots.pileSide = this.toward(this.spots.pile, this.spots.front, 0.68);
+    for (const k of ['front', 'pileSide']) if (!clear(this.spots[k])) this.spots[k] = null;
+    if (!this.spots.front) this.spots.pileSide = null;
+    const L = this.stage.board.layout, n = this.stage.n, a = L.pos(0, 0), b = L.pos(n - 1, n - 1);
+    this.boardMid = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 };
+    this.tense = false;
+  }
+
+  toward(a, b, d) { const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1; return { x: a.x + (dx / l) * d, z: a.z + (dz / l) * d }; }
+  groundY(p) { return this.onStep.has(p) ? this.stepY : this.world.heightAt(p.x, p.z); }
+  outYaw() { return this.cabin ? this.cabin.rot : 0; }
+  cameraYaw() { return this.stage.camYaw ?? this.stage.yaw ?? 0; }
+  busy() { return this.out || this.queue.length > 0 || !!this.step; }
+  night() { return (this.world.nightness || 0) > 0.45; }
+
+  // ---- what they do --------------------------------------------------------------------------------
+
+  // Out through the door (with the lantern after dark), a list of things to do, and back in.
+  visit(things, { lantern = this.night(), quick = false, firm = false } = {}) {
+    const s = this.spots;
+    this.queue = [
+      { do: 'wait', time: quick ? rand(0.4, 0.7) : rand(0.9, 1.5) },
+      { do: 'door', open: 1, speed: quick ? 3.4 : 2.2, sound: 'creak' },
+      { do: 'appear', at: s.in, item: lantern ? 'lantern' : null },
+      { do: 'walk', path: [s.door, s.step], speed: quick ? 0.55 : 0.4 },
+      ...things,
+      { do: 'face', yaw: this.outYaw() + Math.PI },
+      { do: 'walk', path: [s.door, s.in], speed: quick ? 0.55 : 0.42 },
+      { do: 'vanish' },
+      { do: 'door', open: 0, speed: firm ? 5 : 2.4, sound: firm ? 'door-shut' : 'door-close' },
+    ];
+    this.step = null;
+  }
+
+  // Someone knocked: the cabin was tapped.
+  knock() {
+    if (!this.cabin || !this.hinge) return false;
+    this.sound('knock');
+    const now = this.clock;
+    if (now - this.lastKnock > 45) this.knocks = 0;
+    this.lastKnock = now;
+    if (this.stage.reduced) return true;
+    if (this.out) {                                         // already out: they turn and look your way
+      if (this.step && this.step.do !== 'walk') this.queue.unshift({ do: 'face', yaw: this.cameraYaw() }, { do: 'pose', pose: 'look', time: 1.4 }), this.step = null;
+      return true;
+    }
+    if (this.queue.length) return true;                     // on their way already
+    this.knocks++;
+    const cam = () => ({ do: 'face', yaw: this.cameraYaw() });
+    if (this.knocks === 1) {
+      this.visit([{ do: 'pose', pose: 'look', time: 2.6 }, cam(), { do: 'pose', pose: 'shrug', time: 1.5 }, { do: 'pose', pose: 'idle', time: 0.5 }]);
+    } else if (this.knocks === 2) {
+      this.visit([cam(), { do: 'pose', pose: 'hips', time: 1.8 }, { do: 'pose', pose: 'shake', time: 1.4 }], { quick: true, firm: true });
+    } else if (this.knocks === 3) {
+      this.queue = [
+        { do: 'wait', time: rand(1.2, 1.8) },
+        { do: 'door', open: 0.32, speed: 1.6, sound: 'creak' },
+        { do: 'appear', at: this.spots.in },
+        { do: 'face', yaw: this.outYaw() },
+        { do: 'wait', time: 1.3 },
+        { do: 'vanish' },
+        { do: 'door', open: 0, speed: 5, sound: 'door-shut' },
+      ];
+      this.step = null;
+    }
+    return true;
+  }
+
+  // A game was won: out onto the step to clap.
+  celebrate() {
+    if (!this.cabin || this.stage.reduced || Math.random() < 0.3) return;     // most games, not every one
+    if (this.out) { this.queue.unshift({ do: 'face', yaw: this.cameraYaw() }, { do: 'pose', pose: 'clap', time: 3.2 }); this.step = null; return; }
+    if (this.queue.length) return;
+    this.visit([{ do: 'face', yaw: this.cameraYaw() }, { do: 'pose', pose: 'clap', time: 3.6 }, { do: 'pose', pose: 'idle', time: 0.6 }], { quick: true });
+    this.queue[0].time = 1.4;
+  }
+
+  // Something to do of their own accord, as suits the hour.
+  routine() {
+    const s = this.spots, night = this.night();
+    const options = [];
+    if (night) {
+      if (s.front) options.push({ w: 3, go: () => this.visit([{ do: 'walk', path: [s.front], speed: 0.33 }, { do: 'face', yaw: this.outYaw() + rand(-0.8, 0.8) }, { do: 'pose', pose: 'stars', time: rand(7, 11) }, { do: 'pose', pose: 'idle', time: 0.8 }, { do: 'walk', path: [s.step], speed: 0.36 }], { lantern: true }) });
+      options.push({ w: 2, go: () => this.sitOut(true) });
+    } else {
+      options.push({ w: 3, go: () => this.visit([{ do: 'item', item: 'broom' }, { do: 'face', yaw: this.outYaw() + 0.9 }, { do: 'pose', pose: 'sweep', time: rand(6, 9) }, { do: 'item', item: null }]) });
+      options.push({ w: 3, go: () => this.sitOut(false) });
+      if (s.pileSide) options.push({ w: 2, go: () => this.visit([{ do: 'walk', path: [s.front, s.pileSide], speed: 0.36 }, { do: 'face', at: s.pile }, { do: 'pose', pose: 'stoop', time: 1.1 }, { do: 'item', item: 'log' }, { do: 'pose', pose: 'carry', time: 0.4 }, { do: 'walk', path: [s.front, s.step], speed: 0.32, carry: true }], { lantern: false }) });
+    }
+    let r = Math.random() * options.reduce((a, o) => a + o.w, 0);
+    for (const o of options) { r -= o.w; if (r <= 0) { o.go(); return; } }
+  }
+
+  // Out to sit on the edge of the step a while with the pipe.
+  sitOut(lantern) {
+    this.visit([{ do: 'walk', path: [this.spots.perch], speed: 0.3 }, { do: 'face', yaw: this.outYaw() }, { do: 'pose', pose: 'sit', time: rand(12, 20) }, { do: 'pose', pose: 'idle', time: 0.5 }, { do: 'walk', path: [this.spots.step], speed: 0.3 }], { lantern });
+  }
+
+  // A side is one move from crossing: now and then they come out onto the step to watch, arms folded.
+  tension(on) {
+    const was = this.tense;
+    this.tense = !!on;
+    if (!on || was || !this.cabin || this.stage.reduced || this.busy() || Math.random() < 0.45) return;
+    this.visit([{ do: 'face', at: this.boardMid }, { do: 'pose', pose: 'fold', time: rand(12, 18) }, { do: 'pose', pose: 'idle', time: 0.5 }], { lantern: false });
+  }
+
+  // A tap on screen: if it lands on them while they are out, they wave.
+  pokeAt(px, py) {
+    if (!this.root.visible || !this.out) return false;
+    const q = this.stage.toScreen(this.x, this.y + 0.45, this.z);
+    const r = Math.max(18, 0.4 / this.stage.view.s);
+    if (Math.hypot(q.x - px, q.y - py) > r) return false;
+    if (this.step && (this.step.do === 'walk' || this.step.pose === 'wave')) return true;
+    this.queue.unshift({ do: 'face', yaw: this.cameraYaw() }, { do: 'pose', pose: 'wave', time: 1.8 });
+    if (this.step && this.step.do === 'pose' && this.step.time - this.t > 0.6) this.queue.splice(2, 0, { ...this.step, time: this.step.time - this.t });
+    this.step = null;
+    return true;
+  }
+
+  // ---- per frame -----------------------------------------------------------------------------------
+
+  update(dt) {
+    if (!this.cabin) return;
+    this.clock += dt;
+    if (this.stage.reduced && !this.busy()) { this.setDoor(0); return; }
+    if (!this.busy()) {
+      this.next -= dt;
+      if (this.next <= 0) { this.next = rand(160, 320); if (!this.stage.reduced) this.routine(); }
+    }
+    // the door eases to where it is going
+    if (this.door !== this.doorGoal) {
+      const d = this.doorGoal - this.door, k = dt * this.doorSpeed;
+      this.setDoor(Math.abs(d) <= k ? this.doorGoal : this.door + Math.sign(d) * k);
+    }
+    if (!this.step && this.queue.length) { this.step = this.queue.shift(); this.t = 0; this.start(this.step); }
+    const s = this.step;
+    let pose = this.posing, walking = false;
+    if (s) {
+      this.t += dt;
+      if (s.do === 'wait') { if (this.t >= s.time) this.step = null; }
+      else if (s.do === 'door') { if (this.door === this.doorGoal) this.step = null; }
+      else if (s.do === 'walk') {
+        walking = true;
+        const p = s.path[s.k];
+        const tx = p.x, tz = p.z, dx = tx - this.x, dz = tz - this.z, d = Math.hypot(dx, dz);
+        if (d > 1e-4) this.goal = Math.atan2(dx, dz);
+        const v = s.speed * clamp(Math.cos(wrap(this.goal - this.yaw)), 0.25, 1);
+        if (d <= v * dt) { this.x = tx; this.z = tz; s.k++; if (s.k >= s.path.length) this.step = null; }
+        else { this.x += (dx / d) * v * dt; this.z += (dz / d) * v * dt; }
+        this.y = lerp(this.y, this.groundY(p), Math.min(1, dt * 8));
+        this.gait += (v * dt) / 0.16;
+        pose = s.carry ? 'carry' : 'walk';
+      } else if (s.do === 'face') {
+        if (Math.abs(wrap(this.goal - this.yaw)) < 0.05 || this.t > 1.2) this.step = null;
+      } else if (s.do === 'pose') {
+        pose = s.pose;
+        if (this.t >= s.time) { this.step = null; if (s.pose !== 'carry') this.posing = 'idle'; }
+      } else this.step = null;
+    }
+    this.yaw += wrap(this.goal - this.yaw) * Math.min(1, dt * (walking ? 6 : 4));
+    this.pose(pose, dt, s);
+    this.root.position.set(this.x, this.y, this.z);
+    this.root.rotation.y = this.yaw;
+    this.lantern(dt);
+  }
+
+  // A warm pool of light around them while they carry the lantern, set a little out from their side
+  // so it falls on the ground rather than glaring on their coat.
+  lantern(dt) {
+    const lit = this.out && this.items.lantern.visible;
+    this.lampOn = lit ? Math.min(1, this.lampOn + dt * 3) : Math.max(0, this.lampOn - dt * 5);
+    if (this.lampOn <= 0) { this.lamp.intensity = 0; return; }
+    this.root.updateMatrixWorld(true);
+    _lp.set(0, -0.28, 0.02);
+    this.items.lantern.localToWorld(_lp);
+    const dx = _lp.x - this.x, dz = _lp.z - this.z, d = Math.hypot(dx, dz) || 1;
+    this.lamp.position.set(_lp.x + (dx / d) * 0.12, _lp.y - 0.04, _lp.z + (dz / d) * 0.12);
+    const t = this.clock, f = 0.9 + Math.sin(t * 11) * 0.06 + Math.sin(t * 17.3) * 0.04;
+    this.lamp.intensity = 0.42 * this.lampOn * f;
+  }
+
+  start(s) {
+    if (s.do === 'door') { this.doorGoal = s.open * CABIN_DOOR.open; this.doorSpeed = s.speed || 2.4; if (s.sound) this.sound(s.sound); }
+    else if (s.do === 'appear') {
+      const p = s.at;
+      this.x = p.x; this.z = p.z; this.y = this.groundY(p);
+      this.yaw = this.goal = this.outYaw();
+      this.root.visible = true; this.out = true;
+      for (const [k, o] of Object.entries(this.items)) o.visible = k === s.item;
+      this.posing = 'idle';
+    } else if (s.do === 'vanish') {
+      this.root.visible = false; this.out = false;
+      for (const o of Object.values(this.items)) o.visible = false;
+    } else if (s.do === 'walk') { s.k = 0; }
+    else if (s.do === 'face') { this.goal = s.at ? Math.atan2(s.at.x - this.x, s.at.z - this.z) : s.yaw; }
+    else if (s.do === 'item') { for (const [k, o] of Object.entries(this.items)) o.visible = k === s.item; this.posing = s.item === 'log' ? 'carry' : 'idle'; }
+    else if (s.do === 'pose') { s.t0 = this.clock; if (s.pose === 'clap') this.claps = 0; }
+  }
+
+  setDoor(a) {
+    this.door = a;
+    if (this.hinge) this.hinge.rotation.y = a;
+  }
+
+  // Limbs from rest, then the pose.
+  pose(name, dt, s) {
+    const { legL, legR, armL, armR, head, body } = this;
+    legL.rotation.set(0, 0, 0); legR.rotation.set(0, 0, 0);
+    armL.rotation.set(0, 0, 0); armR.rotation.set(0, 0, 0);
+    head.rotation.set(0, 0, 0); body.position.set(0, 0, 0); body.rotation.set(0, 0, 0);
+    armL.position.x = -0.15;
+    const t = this.clock, u = s && s.do === 'pose' ? this.t : 0;
+    const holding = this.items.lantern.visible ? 'lantern' : this.items.broom.visible ? 'broom' : null;
+    body.rotation.x = 0.06;                      // a little stoop with the years
+    if (name === 'walk' || name === 'carry') {
+      const ph = this.gait * Math.PI;
+      legL.rotation.x = Math.sin(ph) * 0.55; legR.rotation.x = -Math.sin(ph) * 0.55;
+      body.position.y = Math.abs(Math.sin(ph)) * 0.018;
+      if (name === 'carry') { armL.rotation.x = armR.rotation.x = -1.15; armL.rotation.z = 0.25; armR.rotation.z = -0.25; }
+      else { armL.rotation.x = -Math.sin(ph) * 0.4; armR.rotation.x = holding ? -0.35 : Math.sin(ph) * 0.4; }
+    } else if (name === 'look') {
+      head.rotation.y = Math.sin(u * 2.2) * 0.75;
+      head.rotation.x = -0.05;
+      armL.rotation.x = -0.1; if (!holding) armR.rotation.x = -0.1;
+    } else if (name === 'shrug') {
+      const k = Math.min(1, u / 0.35) * (u > s.time - 0.35 ? Math.max(0, (s.time - u) / 0.35) : 1);
+      armL.rotation.z = -0.95 * k; armR.rotation.z = holding ? 0 : 0.95 * k;
+      armL.rotation.x = -0.7 * k; if (!holding) armR.rotation.x = -0.7 * k;
+      head.rotation.z = 0.16 * k; body.position.y = 0.012 * k;
+    } else if (name === 'hips') {
+      armL.rotation.z = -0.62; armR.rotation.z = holding ? 0 : 0.62;
+      armL.rotation.x = 0.25; if (!holding) armR.rotation.x = 0.25;
+      body.rotation.x = -0.02; head.rotation.x = 0.06;
+    } else if (name === 'shake') {
+      armL.rotation.z = -0.62; armR.rotation.z = holding ? 0 : 0.62;
+      armL.rotation.x = 0.25; if (!holding) armR.rotation.x = 0.25;
+      head.rotation.y = Math.sin(u * 10) * 0.32 * Math.max(0, 1 - u / s.time);
+    } else if (name === 'clap') {
+      const c = (Math.sin(u * 13) + 1) / 2;
+      armL.rotation.x = armR.rotation.x = -1.25;
+      armL.rotation.z = -(0.08 + 0.28 * c); armR.rotation.z = 0.08 + 0.28 * c;
+      head.rotation.x = -0.12;
+      const n = Math.floor((u * 13 + Math.PI / 2) / TAU);
+      if (n > (this.claps || 0)) { this.claps = n; if (n <= 8) this.sound('clap'); }
+    } else if (name === 'wave') {
+      armR.rotation.z = 2.55 + Math.sin(u * 9) * 0.32;
+      head.rotation.z = -0.08; head.rotation.x = -0.08;
+      if (holding === 'lantern') this.items.lantern.visible = true;
+    } else if (name === 'sweep') {
+      const w = Math.sin(u * 3.4);
+      armR.rotation.x = -0.35 + w * 0.3; armL.rotation.x = -0.6 + w * 0.3;
+      armL.rotation.z = 0.4;
+      body.rotation.x = 0.12; head.rotation.x = 0.12;
+      if (Math.random() < dt * 3 * Math.abs(w)) this.dust();
+    } else if (name === 'sit') {
+      const k = Math.min(1, u / 0.6) * Math.min(1, Math.max(0, (s.time - u) / 0.6));
+      legL.rotation.x = -1.05 * k; legR.rotation.x = -0.95 * k;
+      body.position.y = -0.135 * k;
+      body.rotation.x = 0.06 + 0.06 * k;
+      armL.rotation.x = -0.45 * k; armR.rotation.x = (holding ? -0.35 : -0.5) * k;
+      armL.rotation.z = 0.2 * k;
+      head.rotation.x = -0.04 * k; head.rotation.y = Math.sin(u * 0.3) * 0.35 * k;
+      if (k > 0.9 && Math.random() < dt * 0.45) this.puff();
+    } else if (name === 'fold') {
+      armL.rotation.x = -1.3; armL.rotation.z = 0.62;
+      armR.rotation.x = -1.2; armR.rotation.z = -0.62;
+      head.rotation.y = Math.sin(u * 0.4) * 0.2; head.rotation.x = 0.04;
+      body.position.y = Math.sin(t * 1.6) * 0.003;
+      if (Math.random() < dt * 0.25) this.puff();
+    } else if (name === 'stars') {
+      // pointing out a star or two with the free hand, the lantern held low at their side
+      const p = clamp(Math.sin(u * 0.5 - 0.4) * 1.7, 0, 1) * Math.min(1, u / 0.8);
+      armL.rotation.x = -0.1 - 2.45 * p; armL.rotation.z = -0.15 * p;
+      armR.rotation.x = -0.22;
+      head.rotation.x = -0.55 - 0.1 * p + Math.sin(u * 0.6) * 0.05;
+      head.rotation.y = Math.sin(u * 0.35) * 0.4;
+      body.rotation.x = -0.06;
+    } else if (name === 'stoop') {
+      const k = Math.sin(Math.min(1, u / s.time) * Math.PI);
+      body.rotation.x = 0.06 + 0.75 * k; armL.rotation.x = armR.rotation.x = -1.1 * k;
+      legL.rotation.x = legR.rotation.x = -0.25 * k; body.position.y = -0.03 * k;
+    } else {
+      // standing: a slow breath, the head turning a little now and then
+      body.position.y = Math.sin(t * 1.6) * 0.003;
+      head.rotation.y = Math.sin(t * 0.37) * 0.12;
+      if (holding) armR.rotation.x = -0.35;
+    }
+    if (holding === 'lantern' && name !== 'stars' && name !== 'wave' && name !== 'clap') { armR.rotation.x = Math.min(armR.rotation.x, -0.35); armR.rotation.z = 0; }
+    // the lantern's flame breathes
+    if (this.items.lantern.visible) { const f = 0.85 + Math.sin(t * 11) * 0.08 + Math.sin(t * 17) * 0.05; this.glowMat.color.setRGB(1, 0.77 * f, 0.42 * f); }
+  }
+
+  // A puff of pipe smoke, and dust off the step.
+  puff() {
+    const v = new THREE.Vector3(0.045, HIP + 0.2 + 0.07, 0.16).applyAxisAngle(Y, this.yaw).multiplyScalar(SCALE);
+    this.fx.emit(this.x + v.x, this.y + v.y + this.body.position.y * SCALE, this.z + v.z, { vx: 0.05, vy: 0.22, vz: -0.02, color: 0xd8d4ce, size: 2, life: 2.4, alpha: 0.6, shrink: -1.5, drag: 0.4 });
+  }
+  dust() {
+    const v = new THREE.Vector3(0.15, 0, 0.32).applyAxisAngle(Y, this.yaw).multiplyScalar(SCALE);
+    this.fx.emit(this.x + v.x, this.y + 0.03, this.z + v.z, { vx: (Math.random() - 0.5) * 0.25, vy: 0.18 + Math.random() * 0.15, vz: (Math.random() - 0.5) * 0.25, color: Math.random() < 0.5 ? 0xbfa987 : 0xa38e6c, size: 1, life: 0.9, gravity: 0.5, drag: 0.8, alpha: 0.9 });
+  }
+
+  // for tests
+  state() { return { out: this.out, step: this.step && (this.step.pose || this.step.do), queue: this.queue.length, door: +this.door.toFixed(2), knocks: this.knocks, x: +this.x.toFixed(2), z: +this.z.toFixed(2), spots: Object.fromEntries(Object.entries(this.spots || {}).map(([k, v]) => [k, !!v])) }; }
+}

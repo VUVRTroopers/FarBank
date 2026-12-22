@@ -7,12 +7,16 @@ import { World, CAMERA_ELEVATION, PORTRAIT_YAW } from './world.js';
 import { Board3D } from './board.js';
 import { Particles } from './fx.js';
 import { Cast } from './characters.js';
+import { Fauna } from './fauna.js';
+import { Keeper } from './keeper.js';
+import { Taps } from './taps.js';
 
 const DIST = 60;                                   // camera distance from the board centre
 // Art pixels per cell. Sharp (0) draws at the screen's own resolution, or half of it on the densest screens.
 export const PIXEL_TARGETS = { chunky: 13, medium: 17, fine: 23, sharp: 0 };
 const ZOOM_MAX = 5;                                // at most this much closer than the whole-board view
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
 
 export class Stage {
   constructor(canvas, sound) {
@@ -24,6 +28,9 @@ export class Stage {
     this.world = new World(this.scene, this.fx);
     this.board = new Board3D(this.scene, this.world, this.fx, (name, opts) => sound && sound.play(name, opts));
     this.cast = new Cast(this.scene, this.world, this.fx);
+    this.fauna = new Fauna(this);                  // creatures of the banks and the river
+    this.keeper = new Keeper(this);                // the old keeper of the cabin on the far bank
+    this.taps = new Taps(this);                    // what a tap on the scenery does
     this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 170);
     this.camera.layers.enable(1);
     this.world.setCameraDistance(DIST);
@@ -58,6 +65,8 @@ export class Stage {
     this.board.build(n);
     this.setYaw(this.yaw);                         // also places the camera, which layout() only moves on a turn
     this.cast.place();
+    this.fauna.build(n);
+    this.keeper.place();
     this.base = null;                              // a new board is framed afresh: no swing, no easing
     this.layout();
   }
@@ -196,24 +205,30 @@ export class Stage {
   maxZoom() { return this.maxZoomFor(this.base); }
   maxZoomFor(b) { return b ? clamp(Math.min(b.aw, b.ah) * b.s / 2.1, 1.5, ZOOM_MAX) : 1; }
 
-  // The board's cells as half-planes in view units (n·p <= d): the hull of the corner cells' centres.
+  // Where a zoomed-in view may be centred, as half-planes in view units (n·p <= d): the hull of the corner
+  // cells' centres and of the places around the board worth a closer look (the cabin, the two camps, the
+  // reed bed), so the keeper and the creatures can be seen up close too.
   cellHull() {
-    const key = `${this.n}:${this.camYaw}`;
+    const R = this.fauna.reeds, key = `${this.n}:${this.camYaw}:${R && R.mesh ? R.x : 0}`;
     if (this._hull && this._hull.key === key) return this._hull.planes;
-    const n = this.n, L = this.board.layout, yaw = this.camYaw;
-    const cy = Math.cos(yaw), sy = Math.sin(yaw), se = Math.sin(CAMERA_ELEVATION);
-    const pts = [L.pos(0, 0), L.pos(0, n - 1), L.pos(n - 1, n - 1), L.pos(n - 1, 0)]
-      .map(p => ({ x: p.x * cy - p.z * sy, y: -(p.x * sy + p.z * cy) * se }));
-    const mx = pts.reduce((a, p) => a + p.x, 0) / 4, my = pts.reduce((a, p) => a + p.y, 0) / 4;
+    const n = this.n, L = this.board.layout, yaw = this.camYaw, W = this.world;
+    const cy = Math.cos(yaw), sy = Math.sin(yaw), se = Math.sin(CAMERA_ELEVATION), ce = Math.cos(CAMERA_ELEVATION);
+    const view = (x, y, z) => ({ x: x * cy - z * sy, y: y * ce - (x * sy + z * cy) * se });
+    const pts = [L.pos(0, 0), L.pos(0, n - 1), L.pos(n - 1, n - 1), L.pos(n - 1, 0)].map(p => view(p.x, 0, p.z));
+    const S = W.spots || {};
+    for (const p of [S.cabin, S.camp, S.quarry, R && R.mesh ? R : null]) if (p) pts.push(view(p.x, W.heightAt(p.x, p.z) + 0.3, p.z));
+    const hull = convexHull(pts);
+    const mx = hull.reduce((a, p) => a + p.x, 0) / hull.length, my = hull.reduce((a, p) => a + p.y, 0) / hull.length;
     const planes = [];
-    for (let i = 0; i < 4; i++) {
-      const a = pts[i], b = pts[(i + 1) % 4];
+    for (let i = 0; i < hull.length; i++) {
+      const a = hull[i], b = hull[(i + 1) % hull.length];
       let nx = b.y - a.y, ny = a.x - b.x;
       const len = Math.hypot(nx, ny) || 1; nx /= len; ny /= len;
       if (nx * (mx - a.x) + ny * (my - a.y) > 0) { nx = -nx; ny = -ny; }   // point away from the middle
       planes.push({ nx, ny, d: nx * a.x + ny * a.y });
     }
-    this._hull = { key, planes };
+    const xs = hull.map(p => p.x), ys = hull.map(p => p.y);
+    this._hull = { key, planes, box: { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) } };
     return planes;
   }
 
@@ -226,9 +241,13 @@ export class Stage {
     const s = b.s / zm.z, slack = Math.min(1, (zm.z - 1) * 2) * 0.6;
     const mx = Math.max(0, b.ew / 2 - (b.aw * s) / 2) + slack, my = Math.max(0, b.eh / 2 - (b.ah * s) / 2) + slack;
     const planes = this.n ? this.cellHull() : [];
+    // the board's own extent, widened to take in the places in the hull once the view is close enough
+    const box = this.n && this._hull.box, far = Math.min(1, Math.max(0, zm.z - 1.4) / 1.2);
+    const x0 = Math.min(b.cx - mx, box ? lerp(b.cx - mx, box.x0, far) : Infinity), x1 = Math.max(b.cx + mx, box ? lerp(b.cx + mx, box.x1, far) : -Infinity);
+    const y0 = Math.min(b.cy - my, box ? lerp(b.cy - my, box.y0, far) : Infinity), y1 = Math.max(b.cy + my, box ? lerp(b.cy + my, box.y1, far) : -Infinity);
     let x = b.cx + zm.ox, y = b.cy + zm.oy;
     for (let pass = 0; pass < 6; pass++) {         // alternate the two limits until both hold
-      x = clamp(x, b.cx - mx, b.cx + mx); y = clamp(y, b.cy - my, b.cy + my);
+      x = clamp(x, x0, x1); y = clamp(y, y0, y1);
       for (const h of planes) {
         const over = h.nx * x + h.ny * y - (h.d + slack);
         if (over > 0) { x -= over * h.nx; y -= over * h.ny; }
@@ -355,6 +374,9 @@ export class Stage {
     return this.board.layout.cellAt(p.x, p.z);
   }
 
+  // A tap that missed the cells: the scenery may answer it (taps.js). True if something did.
+  poke(px, py) { return this.taps.poke(px, py); }
+
   // Screen position (CSS px) of a world point.
   toScreen(x, y, z) {
     const cam = this.camera, w = this.view, s = w.s;
@@ -389,6 +411,8 @@ export class Stage {
     this.board.reduced = this.reduced;
     this.board.update(dt, time);
     this.cast.update(dt, this.reduced, this.yaw);
+    this.fauna.update(dt);
+    this.keeper.update(dt);
     this.fx.update(dt);
     const g = this.world.tod.grade;
     this.pr.post.uniforms.grade.value.set(g[0], g[1], g[2]);
@@ -405,4 +429,16 @@ export class Stage {
     }
     this.pr.render(this.scene, this.camera, { offsetX: ox, offsetY: oy });
   }
+}
+
+// The convex hull of points { x, y }, in order round it (Andrew's monotone chain).
+function convexHull(points) {
+  const p = points.slice().sort((a, b) => a.x - b.x || a.y - b.y);
+  if (p.length < 3) return p;
+  const cross = (o, a, b) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+  const lower = [], upper = [];
+  for (const q of p) { while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], q) <= 0) lower.pop(); lower.push(q); }
+  for (let i = p.length - 1; i >= 0; i--) { const q = p[i]; while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], q) <= 0) upper.pop(); upper.push(q); }
+  lower.pop(); upper.pop();
+  return lower.concat(upper);
 }

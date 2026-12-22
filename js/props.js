@@ -89,13 +89,37 @@ export function cabinGeometry() {
   // chimney
   P.push(part(box(0.42, 2.6, 0.42), { color: C.stone, at: [W / 2 + 0.25, 1.3, -0.25] }));
   P.push(part(box(0.5, 0.12, 0.5), { color: C.stoneDark, at: [W / 2 + 0.25, 2.62, -0.25] }));
-  // door and step
-  P.push(part(box(0.46, 0.8, 0.06), { color: C.plankDark, at: [-0.35, 0.68, D / 2 + 0.11] }));
+  // door frame and step (the door itself hangs on its own hinge: cabinDoorGeometry)
+  P.push(part(box(0.06, 0.86, 0.07), { color: C.barkDark, at: [-0.61, 0.69, D / 2 + 0.1] }));
+  P.push(part(box(0.06, 0.86, 0.07), { color: C.barkDark, at: [-0.09, 0.69, D / 2 + 0.1] }));
+  P.push(part(box(0.58, 0.07, 0.08), { color: C.barkDark, at: [-0.35, 1.115, D / 2 + 0.1] }));
   P.push(part(box(0.7, 0.1, 0.35), { color: C.plank, at: [-0.35, 0.24, D / 2 + 0.38] }));
   // shutters by the window
   P.push(part(box(0.14, 0.42, 0.04), { color: C.redDark, at: [0.25, 0.82, D / 2 + 0.12] }));
   P.push(part(box(0.14, 0.42, 0.04), { color: C.redDark, at: [0.87, 0.82, D / 2 + 0.12] }));
   return merge(P);
+}
+// The cabin door, in the cabin's own frame: it hangs from a hinge on its left edge; open, it swings out.
+export const CABIN_DOOR = { hinge: [-0.58, 0.3, 1.0 + 0.055], width: 0.46, height: 0.8, open: -1.75 };
+export function cabinDoorGeometry() {
+  const { width: w, height: h } = CABIN_DOOR, P = [];
+  const shades = [C.plankDark, 0x6a4325, 0x583619];
+  for (let i = 0; i < 3; i++) P.push(part(box(w / 3 - 0.006, h, 0.045), { color: shades[i], at: [w / 6 + (i * w) / 3, h / 2, 0] }));
+  for (const y of [0.16, 0.62]) P.push(part(box(w - 0.04, 0.06, 0.03), { color: C.plank, at: [w / 2, y, 0.035] }));
+  P.push(part(box(0.05, 0.4, 0.03), { color: C.plank, at: [w / 2, 0.39, 0.035], rot: [0, 0, -0.95] }));
+  P.push(part(box(0.03, 0.06, 0.03), { color: 0x2b2622, at: [w - 0.07, 0.42, 0.045] }));      // the latch
+  return merge(P);
+}
+// The doorway behind it: dark by day, lamplit after dusk (see the doorway material in world.js).
+export function cabinDoorwayGeometry() {
+  // shaded top to bottom: the room's ceiling in shadow, its floor catching the stove's glow
+  const g = part(box(CABIN_DOOR.width - 0.02, CABIN_DOOR.height - 0.01, 0.02), { color: 0xffffff, at: [-0.35, 0.29 + 0.395, 1.0 + 0.012] });
+  const pos = g.attributes.position, col = g.attributes.color, y0 = 0.29, h = CABIN_DOOR.height;
+  for (let i = 0; i < pos.count; i++) {
+    const k = 1 - 0.7 * Math.min(1, Math.max(0, (pos.getY(i) - y0) / h));
+    col.setXYZ(i, col.getX(i) * k, col.getY(i) * k, col.getZ(i) * k);
+  }
+  return g;
 }
 // Window panes for the cabin (drawn with an unlit, glowing material).
 export function cabinWindowGeometry() {

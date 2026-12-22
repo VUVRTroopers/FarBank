@@ -69,6 +69,8 @@ That's the whole rulebook. The depth is in shapes like the one Hex players call 
   - the day turns from morning to dusk as the board fills.
 
   None of it ever reaches into an empty hex, so you can read the position at a glance.
+- **Life around the board:** deer, rabbits, ducks with their ducklings, a heron, frogs and, at dusk, a fox come and go on the banks and the river. Birds land on the pieces and squirrels run along the decks, but nothing ever stands on a cell. Some sights are rare enough that you may play a hundred games before you meet them.
+- **Things to tap:** the scenery answers back. Knock on the cabin and the old keeper comes to the door to see who it was. The rest is yours to find.
 - **Online play** with an open-games lobby. The host picks side, board size, swap rule and clock. Dropped connections and reloads pick the game back up, and rematches swap sides.
 - 7×7 to 13×13 boards, game clocks, undo, hints, move review, keyboard play and a reduced-motion setting.
 - Four pixel sizes, from Chunky to Sharp, which draws the scene at your screen's own resolution.
@@ -131,6 +133,8 @@ npm run stamp
 | how the computer plays and how long it thinks | `js/ai.js` (`LEVELS` at the top) |
 | what the coach says about a move, and its tips | `js/reasons.js` |
 | the visiting birds and critters, or the moss and nests | `js/wildlife.js` |
+| the creatures on the banks and the river | `js/fauna.js` |
+| the cabin's keeper, and what a tap on the scenery does | `js/keeper.js`, `js/taps.js` |
 | the shape of the Woodsman's decks, gangways and plank colours | `js/timber.js` |
 | what grows out of clusters: rims, platforms, lanterns | `js/structures.js`, `js/cranes.js` |
 | the gorge, the water and the light through the day | `js/world.js` |
@@ -154,6 +158,10 @@ npm run stamp
 - `js/timber.js`: the Woodsman's six-sided decks, gangways and clump floors, all cut from one board-wide plank grid.
 - `js/characters.js`: the two builders and the victory walk.
 - `js/wildlife.js`: birds, squirrels, marmots, moths and butterflies, and the weathering on older pieces.
+- `js/fauna.js`: the creatures of the banks and the river, and the reed bed where the ducks nest.
+- `js/keeper.js`: the old keeper of the cabin, their door and their comings and goings.
+- `js/taps.js`: what a tap on the scenery does.
+- `js/sightings.js`: a private tally of what the player has seen over all their games, which keeps the rare sights rare. It is never shown.
 - `js/fx.js`: particles (dust, spray, smoke, sparks).
 - `js/pixel.js`: the pixel-art pipeline (low-resolution render, outlines, colour grade, hard-edged upscale).
 - `js/geo.js`, `js/textures.js`, `js/sprites.js`: geometry helpers, pixel textures, and the portraits, icons and emblem.

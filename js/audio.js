@@ -345,6 +345,91 @@ export class Sound {
       case 'whistle':   // a marmot's alarm: one short falling whistle
         if (this.ambienceOn) this.tone(t, { freq: 2100, to: 1750, type: 'sine', gain: 0.05, attack: 0.01, decay: 0.16, dest: this.amb });
         break;
+      // The scenery, when it is tapped or its creatures stir: soft, short and low, like the rest.
+      case 'knock':     // three knocks on the cabin door
+        for (let i = 0; i < 3; i++) {
+          const d = i * 0.17 + Math.random() * 0.02;
+          this.hit(t + d, { freq: 680 + Math.random() * 60, q: 3, gain: 0.2, attack: 0.001, decay: 0.05 });
+          this.tone(t + d, { freq: 160, to: 118, type: 'triangle', gain: 0.12, decay: 0.07 });
+        }
+        break;
+      case 'door-close': // the door drawn to: a soft thud and the latch dropping
+        this.tone(t, { freq: 118, to: 78, type: 'triangle', gain: 0.16, decay: 0.12 });
+        this.hit(t, { type: 'lowpass', freq: 480, q: 0.7, gain: 0.14, decay: 0.1 });
+        this.hit(t + 0.06, { freq: 2600, q: 5, gain: 0.05, attack: 0.001, decay: 0.02 });
+        break;
+      case 'door-shut':  // shut a bit harder
+        this.tone(t, { freq: 108, to: 58, type: 'triangle', gain: 0.26, decay: 0.16 });
+        this.hit(t, { type: 'lowpass', freq: 600, q: 0.7, gain: 0.26, decay: 0.14 });
+        this.hit(t + 0.01, { freq: 2200, q: 3, gain: 0.08, attack: 0.001, decay: 0.03 });
+        break;
+      case 'clap':       // the keeper clapping, over on the far bank
+        this.hit(t, { freq: 1300 + Math.random() * 200, q: 0.9, gain: 0.05, attack: 0.001, decay: 0.03 });
+        break;
+      case 'crackle': {  // the fire stirred: a soft whoomph and a scatter of crackles
+        this.hit(t, { type: 'lowpass', freq: 380, q: 0.7, gain: 0.12, attack: 0.04, decay: 0.3 });
+        const k = 8 + Math.floor(Math.random() * 5);
+        for (let i = 0; i < k; i++) this.hit(t + 0.03 + Math.random() * 0.6, { freq: 2200 + Math.random() * 1800, q: 2, gain: 0.03 + Math.random() * 0.03, attack: 0.001, decay: 0.012 });
+        break;
+      }
+      case 'plop':       // something small into the water: a little rising bubble
+        this.tone(t, { freq: 380 + Math.random() * 80, to: 820, type: 'sine', gain: 0.055, attack: 0.004, decay: 0.06 });
+        this.hit(t, { freq: 1100, q: 2, gain: 0.035, decay: 0.05 });
+        break;
+      case 'splash':     // a bigger splash: a wash of water and a few drops falling back
+        this.hit(t, { type: 'lowpass', freq: 1700, q: 0.7, gain: 0.1, attack: 0.006, decay: 0.24 });
+        this.hit(t, { freq: 3200, q: 1, gain: 0.035, attack: 0.01, decay: 0.14 });
+        for (const d of [0.12, 0.2, 0.27]) this.tone(t + d + Math.random() * 0.03, { freq: 700 + Math.random() * 300, to: 1300, type: 'sine', gain: 0.018, decay: 0.04 });
+        break;
+      case 'rustle': {   // leaves or reeds shaken
+        const k = 3 + Math.floor(Math.random() * 3);
+        for (let i = 0; i < k; i++) this.hit(t + i * 0.07 + Math.random() * 0.04, { freq: 2600 + Math.random() * 1400, q: 0.8, gain: 0.03, attack: 0.02, decay: 0.12 });
+        break;
+      }
+      case 'pebbles': {  // a few small stones rattling down a rock face
+        const k = 4 + Math.floor(Math.random() * 3);
+        for (let i = 0, d = 0; i < k; i++, d += 0.06 + Math.random() * 0.09) this.hit(t + d, { freq: 1500 + Math.random() * 1200, q: 3, gain: 0.05 * (1 - i / (k + 2)), attack: 0.001, decay: 0.025 });
+        break;
+      }
+      case 'grass':      // a footfall in long grass, and something hopping away
+        this.hit(t, { freq: 2000, q: 0.8, gain: 0.03, attack: 0.012, decay: 0.08 });
+        this.hit(t + 0.11, { freq: 2600, q: 0.9, gain: 0.018, attack: 0.008, decay: 0.05 });
+        break;
+      case 'quack': {    // a duck: one nasal, wooden "kwak"
+        if (!this.ambienceOn) break;
+        const o = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain();
+        o.type = 'sawtooth'; o.frequency.setValueAtTime(390 + Math.random() * 40, t); o.frequency.exponentialRampToValueAtTime(290, t + 0.13);
+        f.type = 'bandpass'; f.frequency.value = 1050; f.Q.value = 3;
+        g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.05, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0008, t + 0.14);
+        o.connect(f).connect(g).connect(this.amb);
+        o.start(t); o.stop(t + 0.16);
+        break;
+      }
+      case 'croak':      // a heron put out: one harsh, low call
+        if (!this.ambienceOn) break;
+        this.hit(t, { freq: 620, q: 1.6, gain: 0.07, attack: 0.012, decay: 0.2, dest: this.amb });
+        this.tone(t, { freq: 150, to: 118, type: 'sawtooth', gain: 0.014, attack: 0.012, decay: 0.2, dest: this.amb });
+        break;
+      case 'frog': {     // a frog among the reeds: a low "rrib-it"
+        if (!this.ambienceOn) break;
+        for (const [d, len] of [[0, 0.07], [0.1, 0.05]]) {
+          const o = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain();
+          o.type = 'sawtooth'; o.frequency.value = 170 + Math.random() * 20;
+          f.type = 'bandpass'; f.frequency.value = 520; f.Q.value = 4;
+          g.gain.setValueAtTime(0, t + d); g.gain.linearRampToValueAtTime(0.05, t + d + 0.01); g.gain.exponentialRampToValueAtTime(0.0008, t + d + len);
+          o.connect(f).connect(g).connect(this.amb);
+          o.start(t + d); o.stop(t + d + len + 0.02);
+        }
+        break;
+      }
+      case 'snort':      // a deer stamping: a short soft blow
+        if (this.ambienceOn) this.hit(t, { type: 'lowpass', freq: 900, q: 0.7, gain: 0.07, attack: 0.01, decay: 0.14, dest: this.amb });
+        break;
+      case 'thump':      // a rabbit's warning: a soft low thump on the ground
+        if (!this.ambienceOn) break;
+        this.tone(t, { freq: 92, to: 60, type: 'sine', gain: 0.07, decay: 0.08, dest: this.amb });
+        this.hit(t, { type: 'lowpass', freq: 300, q: 0.7, gain: 0.04, decay: 0.06, dest: this.amb });
+        break;
       case 'start':
         [[0, 0], [7, 0.1], [12, 0.2]].forEach(([s, d]) => this.pluck(t + d, s + 2, { gain: 0.2, bright: 0.6 }));
         break;

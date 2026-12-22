@@ -103,6 +103,7 @@ export class World {
       terrain: null,
       glow: new THREE.MeshBasicMaterial({ color: 0xffc46b, fog: false }),
       window: new THREE.MeshBasicMaterial({ color: 0xffb54d }),
+      doorway: new THREE.MeshBasicMaterial({ color: 0x1c130c, vertexColors: true }),
       flame: new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }),
       cloth: { red: new THREE.MeshLambertMaterial({ color: 0xb8322a, side: THREE.DoubleSide }), blue: new THREE.MeshLambertMaterial({ color: 0x2f62a8, side: THREE.DoubleSide }) },
     };
@@ -289,6 +290,7 @@ export class World {
     mesh.receiveShadow = true;
     mesh.castShadow = true;
     mesh.name = 'terrain';
+    mesh.userData.tap = 'ground';
     this.root.add(mesh);
 
     // The abyss floor, far below, lost in mist.
@@ -354,6 +356,7 @@ export class World {
       g.setAttribute('depth', new THREE.Float32BufferAttribute(b.depth, 1));
       const m = new THREE.Mesh(g, this.waterMat);
       m.name = 'water-' + name;
+      m.userData.tap = 'water';
       m.receiveShadow = false;
       m.layers.set(1);
       m.layers.enable(2);
@@ -490,6 +493,7 @@ export class World {
     m.layers.set(1);
     m.layers.enable(2);
     m.userData.width = span;
+    m.userData.tap = 'falls';
     this.root.add(m);
     return m;
   }
@@ -627,6 +631,9 @@ export class World {
     // where they all stand, for the creatures that hide under them and the taps that shake them:
     // [x, y, z, size, turn] each (a pine's y is its foot, a little below the ground)
     this.flora = { pines, rounds, bushes };
+    if (this.trees) this.trees.userData.tap = 'pine';
+    if (this.roundTrees) this.roundTrees.userData.tap = 'round';
+    if (this.bushes) this.bushes.userData.tap = 'bush';
     rocks.forEach((list, i) => inst(this.geo.rocks[i], list, j => 0.9 + ((j * 7) % 5) / 25));
   }
 
@@ -659,9 +666,24 @@ export class World {
       const [x, z] = [S.cabin.x, S.cabin.z];
       const y = height(x, z);
       const cabin = add(P.cabinGeometry(), x, z, -0.5);
+      cabin.userData.tap = 'cabin';
+      this.cabin = cabin;
       const win = new THREE.Mesh(P.cabinWindowGeometry(), this.mat.window);
       cabin.add(win);
       this.cabinWindow = win;
+      // the door hangs on its own hinge so the keeper can open it (keeper.js); behind it, the doorway,
+      // dark by day and warm with lamplight after dusk
+      const dw = new THREE.Mesh(P.cabinDoorwayGeometry(), this.mat.doorway);
+      dw.userData.tap = 'cabin';
+      cabin.add(dw);
+      const hinge = new THREE.Group();
+      hinge.position.set(...P.CABIN_DOOR.hinge);
+      const door = new THREE.Mesh(P.cabinDoorGeometry(), this.mat.prop);
+      door.castShadow = true; door.receiveShadow = true;
+      door.userData.tap = 'cabin';
+      hinge.add(door);
+      cabin.add(hinge);
+      this.cabinDoor = hinge;
       const chim = new THREE.Vector3(2.3 / 2 + 0.25, 2.75, -0.25).applyAxisAngle(new THREE.Vector3(0, 1, 0), -0.5);
       const cx = x + chim.x, cz = z + chim.z, cy = y + chim.y;
       this.emitters.push(dt => {
@@ -698,6 +720,7 @@ export class World {
       add(P.derrickGeometry(), s.x + 0.9, s.z - 0.9, 2.4, 0.9);
       const b = add(P.brazierGeometry(), s.x + 0.5, s.z + 0.5, 0);
       this.brazier = this.addFire(s.x + 0.5, s.z + 0.5, height, 0.7, 0.66);
+      b.userData.tap = 'fire'; b.userData.fire = this.brazier;
       this.quarrySpot = { x: s.x - 0.35, z: s.z + 0.6 };
     }
   }
@@ -705,8 +728,9 @@ export class World {
   // A fire: flame mesh, flickering light, embers and smoke.
   addFire(x, z, height, scale = 1, lift = 0.05) {
     const y = height(x, z) + lift;
+    let ring = null;
     if (lift < 0.1) {
-      const ring = new THREE.Mesh(P.campfireGeometry(), this.mat.prop);
+      ring = new THREE.Mesh(P.campfireGeometry(), this.mat.prop);
       ring.position.set(x, height(x, z), z); ring.scale.setScalar(scale);
       ring.receiveShadow = true;
       this.root.add(ring);
@@ -723,6 +747,7 @@ export class World {
     // `boost` grows the fire (flame, light, embers) as its side's chain reaches across the gorge
     const fire = { x, y, z, light, scale, flame, lamp: this.lamps[this.lamps.length - 1], boost: 1, target: 1 };
     this.fires.push(fire);
+    for (const m of [ring, flame]) if (m) { m.userData.tap = 'fire'; m.userData.fire = fire; }
     this.emitters.push(dt => {
       const k = scale * fire.boost;
       if (Math.random() < dt * 9 * k * fire.boost) this.fx.emit(x + (Math.random() - 0.5) * 0.2 * k, y + 0.25 * k, z + (Math.random() - 0.5) * 0.2 * k, {
@@ -810,6 +835,8 @@ export class World {
     for (const m of [this.cloudMat, this.wispMat]) if (m) m.uniforms.color.value.setHex(cur.fog);
     const w = clamp(cur.window, 0, 2);
     this.mat.window.color.setRGB(1.0 * Math.min(1, 0.45 + w * 0.5), 0.7 * Math.min(1, 0.4 + w * 0.5), 0.3 * Math.min(1, 0.3 + w * 0.5));
+    // the room inside, seen through an open door: dark by day, warm with lamplight after dusk
+    this.mat.doorway.color.copy(DOORWAY_DARK).lerp(DOORWAY_LIT, clamp((w - 0.5) / 1.1, 0, 1));
   }
 
   // ---- Animation --------------------------------------------------------------------------------
@@ -837,7 +864,8 @@ export class World {
     for (const l of this.lamps) {
       const flick = 1 - l.flicker * (0.5 + 0.5 * Math.sin(t * 17 + l.phase) * Math.sin(t * 7.3 + l.phase * 2));
       const scale = l.kind === 'fire' ? Math.max(0.6, this.tod.lamp) : l.kind === 'window' ? this.tod.window : this.tod.lamp;
-      l.light.intensity = l.base * flick * scale;
+      if (l.flare) l.flare = Math.max(0, l.flare - dt * 0.9);   // a fire stirred up by a tap flares, and settles (taps.js)
+      l.light.intensity = l.base * flick * scale * (1 + (l.flare || 0));
     }
     for (const e of this.emitters) e(dt);
     // banners stir in the breeze off the falls
@@ -872,6 +900,8 @@ function inPoly(poly, x, y) {
 }
 
 const _c1 = new THREE.Color(), _c2 = new THREE.Color();
+const DOORWAY_DARK = new THREE.Color(0x1a110a);
+const DOORWAY_LIT = new THREE.Color(0xa0581e);
 const _spray = new THREE.Color(), _white = new THREE.Color(1, 1, 1);
 
 // ---- Shaders ------------------------------------------------------------------------------------

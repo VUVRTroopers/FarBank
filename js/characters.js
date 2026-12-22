@@ -151,6 +151,12 @@ export class Character {
   }
 
   cheer() { this.mode = 'cheer'; this.t = 0; this.walk = null; }
+  // Tapped while at work: down tools a moment, turn and wave to whoever it was, then back to it.
+  wave(time = 1.9) {
+    if (this.mode !== 'idle' && this.mode !== 'watch') return false;
+    this.mode = 'wave'; this.t = 0; this.waveFor = time;
+    return true;
+  }
   sulk() { this.mode = 'sulk'; this.t = 0; }
 
   // Reset limbs, then apply the current pose.
@@ -216,6 +222,14 @@ export class Character {
       body.rotation.x = 0.12;
       body.position.y = -0.01;
       this.tool.visible = false;
+    } else if (this.mode === 'wave') {
+      const k = Math.min(1, this.t / 0.25) * Math.min(1, Math.max(0, (this.waveFor - this.t) / 0.25));
+      armL.rotation.z = -(0.3 + 2.25 * k) - Math.sin(this.t * 9) * 0.3 * k;
+      armR.rotation.x = -0.2;
+      head.rotation.x = -0.12 * k;
+      body.position.y = Math.sin(this.t * 4) * 0.004;
+      this.faceTarget = this.t < this.waveFor - 0.3 ? this.cameraYaw || 0 : this.home ? this.home.face : this.faceTarget;
+      if (this.t >= this.waveFor) { this.mode = 'idle'; this.t = 0; }
     } else if (this.mode === 'watch') {
       body.position.y = Math.sin(tt * 2) * 0.004;
       armR.rotation.x = -0.25;

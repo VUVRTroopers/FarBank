@@ -171,6 +171,8 @@ function updateLight(instant = false) {
   const fire = s => (s ? 0.8 + 0.55 * s.reach + (s.level >= LAMPS.THREAT ? 0.2 : 0) : 0.8);
   stage.world.setFireBoost(stage.world.campfire, fire(info && info.sides[WOOD]), instant);
   stage.world.setFireBoost(stage.world.brazier, fire(info && info.sides[STONE]), instant);
+  // and the keeper may come out to watch when a side is one move from crossing
+  if (g && app.review < 0 && app.phase === 'play' && !instant) stage.keeper.tension(!!info && (info.sides[WOOD].level >= LAMPS.THREAT || info.sides[STONE].level >= LAMPS.THREAT));
 }
 
 function syncSettingsForm() {
@@ -837,6 +839,7 @@ function bindBoardInput() {
     if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 14) return;
     if (app.celebrating) { if (app.skipCelebration) app.skipCelebration(); return; }
     const cell = stage.cellAt(e.clientX, e.clientY);
+    if (cell < 0 && stage.poke(e.clientX, e.clientY)) { clearPending(); return; }   // the scenery answered
     if (!humanCanAct()) {
       if (app.game && app.phase === 'play' && app.thinking && cell >= 0) toast(`The ${NAME[app.game.toMove]} is thinking…`, 1600);
       else if (onlineGame() && app.game && app.phase === 'play' && app.seats[app.game.toMove] === 'remote' && cell >= 0) toast(`${oppName()}'s turn.`, 1600);
@@ -1990,6 +1993,7 @@ function celebrate(w, path, youLost) {
     const board = stage.board, cast = stage.cast, g = app.game;
     const hero = cast.get(KIND[w]), loser = cast.get(KIND[other(w)]);
     loser.goHome(); loser.sulk();
+    stage.keeper.celebrate();             // the keeper comes out onto the step to clap
     const finale = () => sound.play(youLost ? 'lose' : 'fanfare', { winner: w });
     if (!path) { board.victoryBegin(w); hero.goHome(); hero.cheer(); finale(); setTimeout(resolve, 1200); return; }
     const route = heroRoute(path, w), cells = route.path, len = cells.length;
