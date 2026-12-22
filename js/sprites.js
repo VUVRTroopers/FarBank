@@ -27,7 +27,7 @@ export const PORTRAITS = {
     ".....kRRRRRRRRRRRRk.kHk.",
     ".....kssssssssssssk.khk.",
     ".....ksBBsssssBBssk.khk.",
-    ".....ksseksssseksSk.khk.",
+    ".....ksskksssseksSk.khk.",
     "....kSsssssSSssssSk.khk.",
     "....kSbbssBBBBssbbk.khk.",
     ".....kbbbBBssBBbbbk.khk.",
