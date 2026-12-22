@@ -162,7 +162,7 @@ npm run stamp
 - `js/online.js`, `js/netplay.js`: online play (the lobby and the match, and the protocol under them).
 - `js/firebase-room.js`, `js/firebase-config.js`, `firebase/database.rules.json`: online play over Firebase.
 - `brand/`: the tab and app icons, and the picture shown when a link to the game is shared. If you host your own copy, change the `og:url` and `og:image` addresses in `index.html` to yours.
-- `manifest.webmanifest`: what makes it installable: the name, icons, colours and full-screen display.
+- `manifest.webmanifest`: what makes it installable: the name, icons, colours and full-screen display. Its `id`, `/FarBank/`, is how browsers tell the installed app apart from any other app on the same site. If you host your copy under another folder, or alongside another installable app, give it an `id` of its own, such as `/YourFolder/`. A relative one like `./` means the site's root, so two apps with it are taken for one.
 - `sw.js`: the service worker that keeps an offline copy. Its list of files is written by `npm run stamp`.
 - `tests/`: the Node tests.
 - `tools/stamp.mjs`: stamps `index.html` and `sw.js` with a version code, so browsers never mix old and new files (`npm run stamp`).

@@ -36,6 +36,10 @@ test('the manifest is linked from the page and names icons that exist', () => {
   assert.ok(html.includes('<link rel="manifest" href="manifest.webmanifest">'));
   const man = JSON.parse(readFileSync(join(ROOT, 'manifest.webmanifest'), 'utf8'));
   assert.equal(man.start_url, './');
+  // The id must be the app's own folder. A relative id such as './' resolves against the site's root, so
+  // every app on vuvrtroopers.github.io using one would share a single identity: the browser takes them
+  // for one app, and FarBank's icon opens whichever was installed first.
+  assert.equal(man.id, '/FarBank/');
   assert.ok(man.icons.some(i => i.sizes === '512x512' && i.purpose === 'maskable'));
   assert.ok(man.icons.some(i => i.sizes === '192x192'));
   for (const i of [...man.icons, ...(man.screenshots || [])]) assert.ok(existsSync(join(ROOT, i.src)), `${i.src} is missing`);
