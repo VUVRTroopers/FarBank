@@ -6,7 +6,7 @@ import THREE from './three.js';
 import { Layout, SQ3, HEX_R, hexPrism, part, merge, box, cyl, cone, dodeca, lerp, clamp } from './geo.js';
 import { tileAtlas, tileMaterial, basaltSideTexture, masonryTexture, labelTexture, detailMaterial, rng } from './textures.js';
 import { WOOD, STONE, EMPTY, DIRS, letters, geometry } from './hex.js';
-import { WATER_Y } from './world.js';
+import { WATER_Y, KERB } from './world.js';
 import * as P from './props.js';
 import { analyse } from './analysis.js';
 import { Structures } from './structures.js';
@@ -238,24 +238,71 @@ export class Board3D {
     this.outward = outward;
     this.edgeMeshes = {};
     const R = HEX_R;
-    // Woodsman's banks: red-painted logs, staked down.
+    // Woodsman's banks: a plank landing, a step below the cells, runs from under the edge cells out to the
+    // bank and fills the notches between them; a kerb of red-stained squared timbers holds the bank back
+    // along its outer side, strapped with iron and cleated to the landing. The timber twin of the Mason's
+    // paved ledge and parapet: the landing is built onto the board, not laid beside it.
     for (const side of ['near', 'far']) {
       const c = side === 'near' ? 0 : n - 1;
-      const a = L.pos(-0.5, c), b = L.pos(n - 0.5, c);
-      const [ox, oz] = outward[side], off = R + 0.17;
-      const mx = (a.x + b.x) / 2 + ox * off, mz = (a.z + b.z) / 2 + oz * off;
-      const len = n + 0.25;
+      const mid = L.pos((n - 1) / 2, c);
+      const K = KERB, len = n + 0.12, r = rng(c * 7 + n * 3 + 1);
       const parts = [];
-      const segs = Math.max(2, Math.round(n / 3));
-      for (let s = 0; s < segs; s++) {
-        const t0 = s / segs, t1 = (s + 1) / segs;
-        parts.push(P.log(len / segs + 0.02, 0.16, { at: [lerp(-len / 2, len / 2, (t0 + t1) / 2), 0.1, 0], bark: s % 2 ? 0xb8322a : 0xa52b24, end: 0x6e1c17, seg: 7 }));
+      // landing: planks laid outward from under the cells to under the kerb, in a darker, weathered stain
+      // than the Woodsman's decks, each a hair higher or lower so the outlines pick out every board
+      const pw = len / Math.round(len / 0.125);
+      for (let x = -len / 2; x < len / 2 - 1e-6; x += pw) {
+        const k = Math.floor(r() * 4), grey = r() < 0.18;
+        const col = grey ? 0x6b5444 : LANDING[k];
+        const dy = (r() - 0.5) * 0.008, inner = K.landIn - r() * 0.03;
+        parts.push(part(box(pw - 0.012, K.plankH, K.kerbIn - inner), { color: col, at: [x + pw / 2, K.landTop - K.plankH / 2 + dy, (inner + K.kerbIn) / 2] }));
       }
-      for (let s = 0; s <= segs; s++) parts.push(part(box(0.08, 0.42, 0.08), { color: 0x4a2a16, at: [lerp(-len / 2, len / 2, s / segs), 0.12, 0.19] }));
-      const g = merge(parts);
-      const m = add(g, this.mat.piece);
-      m.position.set(mx, 0, mz);
-      // log axis (x) runs along v = (√3/2, 1/2)
+      // a dark bed under the boards (no glimpse of the gorge through the gaps), dropping away as a timber
+      // crib face where the landing meets the river at either end
+      parts.push(part(box(len, 0.05, K.kerbIn - K.landIn), { color: 0x2b170d, at: [0, K.landTop - K.plankH - 0.025, (K.landIn + K.kerbIn) / 2] }));
+      for (const e of [-1, 1]) {
+        for (let y = K.landTop - K.plankH, k = 0; y > -1.6; y -= 0.17, k++) {
+          parts.push(part(box(0.1, 0.15, K.kerbIn - K.landIn), { color: k % 2 ? 0x4a2a17 : 0x553119, at: [e * (len / 2 - 0.05), y - 0.075, (K.landIn + K.kerbIn) / 2] }));
+        }
+      }
+      // kerb: two courses of squared timber, red-stained, their joints staggered like a log crib's, the
+      // lower course a shade darker and set back a hair so a line runs between them; a capping board on top
+      const kd = K.out - K.kerbIn, kz = (K.kerbIn + K.out) / 2, mid1 = 0.075;
+      const course = (y0, y1, inset, cols, shift) => {
+        const segs = Math.max(2, Math.round(len / 1.9)), sl = len / segs;
+        for (let s = -1; s < segs; s++) {
+          const xa = Math.max(-len / 2, -len / 2 + (s + shift) * sl), xb = Math.min(len / 2, -len / 2 + (s + 1 + shift) * sl);
+          if (xb - xa < 0.05) continue;
+          parts.push(part(box(xb - xa - 0.012, y1 - y0, kd - inset * 2), { color: cols[(s + 2) % 2], at: [(xa + xb) / 2, (y0 + y1) / 2, kz] }));
+        }
+        return sl;
+      };
+      course(K.base, mid1, 0.02, [0x761e19, 0x82221c], 0.5);
+      const sl = course(mid1, K.top, 0, [0x9a2a22, 0xa32e25], 0);
+      // the capping: boards of uneven length in a brighter stain, each a hair proud or shy of the next so
+      // the seams show, overhanging the courses so a shadow line runs beneath, pegged near both ends
+      for (let x = -len / 2 - 0.01; x < len / 2 + 0.01 - 0.05;) {
+        const bl = Math.min(0.5 + r() * 0.4, len / 2 + 0.01 - x), col = CAP[Math.floor(r() * CAP.length)];
+        const y = K.top + K.capH / 2 + (r() - 0.5) * 0.006;
+        parts.push(part(box(bl - 0.012, K.capH, kd + 0.05), { color: col, at: [x + bl / 2, y, kz] }));
+        for (const e of [0.09, bl - 0.09]) if (bl > 0.25) for (const dz of [-kd * 0.25, kd * 0.25]) {
+          parts.push(part(box(0.028, 0.006, 0.028), { color: 0x4a1c12, at: [x + e, y + K.capH / 2 + 0.002, kz + dz] }));
+        }
+        x += bl;
+      }
+      // iron straps over the upper course's joints and the kerb's ends, and cleats down its inner face
+      const segs = Math.round(len / sl);
+      for (let s = 0; s <= segs; s++) {
+        const x = -len / 2 + s * sl + (s === 0 ? 0.07 : s === segs ? -0.07 : 0);
+        parts.push(part(box(0.045, K.top + K.capH - mid1 + 0.012, kd + 0.062), { color: 0x3b3a3e, at: [x, (K.top + K.capH + mid1) / 2, kz] }));
+      }
+      for (let s = 0; s < segs; s++) {
+        for (const f of [0.3, 0.7]) {
+          parts.push(part(box(0.07, K.top - K.landTop + 0.01, 0.045), { color: 0x4a2a16, at: [-len / 2 + (s + f) * sl, (K.top + K.landTop) / 2, K.kerbIn - 0.022] }));
+        }
+      }
+      const m = add(merge(parts), this.mat.piece);
+      m.position.set(mid.x, 0, mid.z);
+      // local x runs along the edge, v = (√3/2, 1/2); local +z points out of the board
       m.rotation.y = -Math.atan2(0.5, SQ3 / 2) + (side === 'far' ? Math.PI : 0);
       this.edgeMeshes[side] = [m];
     }
@@ -283,7 +330,7 @@ export class Board3D {
     }
     this.edgeLine = side => {
       const fixed = side === 'near' ? ['c', 0] : side === 'far' ? ['c', n - 1] : side === 'up' ? ['r', 0] : ['r', n - 1];
-      const [ox, oz] = outward[side], off = R + (side === 'near' || side === 'far' ? 0.17 : PARAPET.depth / 2);
+      const [ox, oz] = outward[side], off = side === 'near' || side === 'far' ? (KERB.kerbIn + KERB.out) / 2 : R + PARAPET.depth / 2;
       return t => { const v = -0.5 + t * n; const p = fixed[0] === 'c' ? L.pos(v, fixed[1]) : L.pos(fixed[1], v); return [p.x + ox * off, p.z + oz * off]; };
     };
   }
@@ -979,6 +1026,8 @@ const _o = new THREE.Object3D(), _col = new THREE.Color(), _col2 = new THREE.Col
 const LOCK = -0.035;                    // how far a piece of the winning path settles when it locks in
 // The Mason's end walls: the ledge's height, the parapet's top (below its coping) and its thickness.
 const PARAPET = { ledge: -0.05, top: 0.26, depth: 0.28 };
+const LANDING = [0x7b3f2a, 0x6f3824, 0x84452d, 0x733a26];
+const CAP = [0xb8382b, 0xa93226, 0xc2412f, 0xb03528];
 
 // A box, optionally moved, whose texture coordinates are in world units on every face, so a repeating
 // texture keeps one scale all round and lines up across boxes that share a frame.

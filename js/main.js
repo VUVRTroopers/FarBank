@@ -6,7 +6,7 @@ import { Sound } from './audio.js';
 import { Brain } from './brain.js';
 import { HexGame, WOOD, STONE, EMPTY, cellName, other } from './hex.js';
 import { drawPortrait, drawEmblem, icon, mark } from './sprites.js';
-import { timeAt } from './world.js';
+import { timeAt, KERB } from './world.js';
 import { analyse, progressOf, LAMPS } from './analysis.js';
 import { STAND } from './board.js';
 import { HEX_R, clamp } from './geo.js';
@@ -2058,7 +2058,7 @@ function celebrate(w, path, youLost) {
 
 // The winning chain in the order the winner walks it (from home: the Woodsman's camp on the near
 // bank, the Mason's quarry by the lower falls), the walk across it from edge to edge, and the way
-// there from home: along the near bank behind the logs, or over the far bank and along the top of
+// there from home: along the near bank behind the kerb, or over the far bank and along the top of
 // the lower parapet.
 function heroRoute(path, w) {
   const b = stage.board, L = b.layout, n = b.n, out = b.outward, world = stage.world;
@@ -2066,8 +2066,9 @@ function heroRoute(path, w) {
   const home = w === WOOD ? 0 : n - 1;
   const cells = axis(path[0]) === home ? path.slice() : path.slice().reverse();
   const [s0, s1] = w === WOOD ? ['near', 'far'] : ['down', 'up'];
-  const edgeY = w === WOOD ? 0.225 : 0.43, standY = w === WOOD ? STAND.wood : STAND.stone;
-  const off = HEX_R + (w === WOOD ? 0.17 : 0.1);
+  // the Woodsman steps onto the middle of the kerb's capping, the Mason onto the parapet
+  const edgeY = w === WOOD ? KERB.top + KERB.capH : 0.43, standY = w === WOOD ? STAND.wood : STAND.stone;
+  const off = w === WOOD ? (KERB.kerbIn + KERB.out) / 2 : HEX_R + 0.1;
   const edgeAt = (cell, side) => { const p = L.posOf(cell); const [ox, oz] = out[side]; return [p.x + ox * off, edgeY, p.z + oz * off]; };
   const span = [edgeAt(cells[0], s0), ...cells.map(c => { const p = L.posOf(c); return [p.x, standY, p.z]; }), edgeAt(cells[cells.length - 1], s1)];
   // the approach, as waypoints; `ground` ones follow the lie of the land between them

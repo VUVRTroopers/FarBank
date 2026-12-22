@@ -9,6 +9,12 @@ import { rng, canvasTexture } from './textures.js';
 import * as P from './props.js';
 
 export const WATER_Y = -2.2;
+// The Woodsman's banks, in distances out from the edge cells' centres and heights: the plank landing (from
+// under the cells to under the kerb), its boards, and the squared kerb timbers with their capping board.
+// The bank's grass lies at 0.16, so the kerb stands just proud of it and the gangplanks come down onto it.
+// The ground drops from the bank to the gorge under the kerb's middle (see height()).
+export const KERB = { landIn: 0.277, landTop: -0.03, plankH: 0.05, kerbIn: 0.655, out: 0.83, base: -0.32, top: 0.19, capH: 0.035 };
+const BANK_CUT = SQ3 / 4 - (KERB.kerbIn + KERB.out) / 2;   // that line, as height()'s distance in from the board's side
 export const UPPER_WATER_Y = 2.0;
 const CLOUD_Y = -8.6;   // top of the cloud bank that fills the gorge below the lower falls
 const LIP = 0.3;        // the lower river ends this far back from the escarpment's edge
@@ -158,8 +164,11 @@ export class World {
           const bed = -3.3 + (fbm(x * 0.45, z * 0.45, 5) - 0.5) * 0.8;
           h = lerp(land, bed, smooth(-0.35, 0.3, sd));
         }
-      } else if (sd > -0.2) {
-        h = lerp(land, -3.6, smooth(-0.2, 0.25, sd));
+      } else if (sd >= BANK_CUT) {
+        // alongside the board the bank stops dead under the Woodsman's kerb: below the landing's boards at
+        // once, then down into the gorge under the cells (the ground mesh is fine along here, so the step
+        // stays hidden under the kerb instead of smearing into the grass or up through the landing)
+        h = lerp(-0.25, -3.6, smooth(-0.05, 0.3, sd));
       }
       h = lerp(h, -24, smooth(-0.2, 0.4, z - zEsc(x)));
       return h;
@@ -226,16 +235,45 @@ export class World {
       if (ny > 0.6) uv.push(ax, az, bx, bz, cx, cz);
       else uv.push(ax + az * 0.5, -ay, bx + bz * 0.5, -by, cx + cz * 0.5, -cy);
     };
-    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
-      const x0 = X0 + i * step, z0 = Z0 + j * step, x1 = x0 + step, z1 = z0 + step;
-      const h00 = H[j * (nx + 1) + i], h10 = H[j * (nx + 1) + i + 1], h01 = H[(j + 1) * (nx + 1) + i], h11 = H[(j + 1) * (nx + 1) + i + 1];
-      if (Math.max(h00, h10, h01, h11) < -23.5) continue;          // deep in the abyss: skip
-      if ((i + j) % 2) {
+    const quad = (x0, z0, x1, z1, h00, h10, h01, h11, flip) => {
+      if (flip) {
         tri(x0, h00, z0, x0, h01, z1, x1, h10, z0);
         tri(x1, h10, z0, x0, h01, z1, x1, h11, z1);
       } else {
         tri(x0, h00, z0, x1, h11, z1, x1, h10, z0);
         tri(x0, h00, z0, x0, h01, z1, x1, h11, z1);
+      }
+    };
+    // Along the Woodsman's banks the ground steps down under the kerb, which is narrower than a grid cell:
+    // those cells are cut finer, so the step stays under the kerb. Where a fine cell meets a coarse one, its
+    // edge follows the coarse edge exactly, so no crack opens between them.
+    const F = 5, fine = new Uint8Array(nx * nz), info = this.info;
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+      const { tN, tF, dU, dD } = info(X0 + (i + 0.5) * step, Z0 + (j + 0.5) * step);
+      if (Math.max(0, -dU, -dD) < 0.7 && Math.abs(Math.min(tN, tF) - BANK_CUT) < 0.42) fine[j * nx + i] = 1;
+    }
+    const isFine = (i, j) => i >= 0 && j >= 0 && i < nx && j < nz && fine[j * nx + i] === 1;
+    const hs = new Float32Array((F + 1) * (F + 1));
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+      const x0 = X0 + i * step, z0 = Z0 + j * step, x1 = x0 + step, z1 = z0 + step;
+      const h00 = H[j * (nx + 1) + i], h10 = H[j * (nx + 1) + i + 1], h01 = H[(j + 1) * (nx + 1) + i], h11 = H[(j + 1) * (nx + 1) + i + 1];
+      if (!fine[j * nx + i]) {
+        if (Math.max(h00, h10, h01, h11) < -23.5) continue;          // deep in the abyss: skip
+        quad(x0, z0, x1, z1, h00, h10, h01, h11, (i + j) % 2);
+        continue;
+      }
+      const L = !isFine(i - 1, j), R = !isFine(i + 1, j), T = !isFine(i, j - 1), B = !isFine(i, j + 1);
+      for (let b = 0; b <= F; b++) for (let a = 0; a <= F; a++) {
+        const u = a / F, v = b / F;
+        hs[b * (F + 1) + a] =
+          a === 0 && L ? lerp(h00, h01, v) : a === F && R ? lerp(h10, h11, v) :
+          b === 0 && T ? lerp(h00, h10, u) : b === F && B ? lerp(h01, h11, u) :
+          height(x0 + u * step, z0 + v * step);
+      }
+      const d = step / F;
+      for (let b = 0; b < F; b++) for (let a = 0; a < F; a++) {
+        const k = b * (F + 1) + a;
+        quad(x0 + a * d, z0 + b * d, x0 + (a + 1) * d, z0 + (b + 1) * d, hs[k], hs[k + 1], hs[k + F + 1], hs[k + F + 2], (i * F + a + j * F + b) % 2);
       }
     }
     const g = new THREE.BufferGeometry();

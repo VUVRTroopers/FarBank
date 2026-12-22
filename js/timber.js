@@ -8,6 +8,7 @@
 
 import { SQ3, part, merge, box, slab, clip, centroid } from './geo.js';
 import { DIRS } from './hex.js';
+import { KERB } from './world.js';
 
 export const K = 1.12;                          // overall piece scale
 export const PLANK = 0.125;                     // one board's width
@@ -122,8 +123,8 @@ export function clumpFloor(type) {
 }
 
 // ---- a gangplank down to the bank ----------------------------------------------------------------------
-// Laid along local +x from under a deck's corner down onto the bank's logs; slats across, two stringers.
-export const GANGPLANK = { x0: 0.3, x1: 0.83, y0: DECK_TOP - PLANK_H - 0.004, y1: 0.205, w: 0.15 };
+// Laid along local +x from under a deck's corner out onto the bank's kerb; slats across, two stringers.
+export const GANGPLANK = { x0: 0.3, x1: 0.79, y0: DECK_TOP - PLANK_H - 0.004, y1: KERB.top + KERB.capH + 0.036, w: 0.15 };
 export function gangplank() {
   const G = GANGPLANK, len = G.x1 - G.x0, slope = Math.atan2(G.y0 - G.y1, len), n = 7;
   const cs = Math.cos(slope), parts = [];
