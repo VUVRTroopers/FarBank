@@ -238,8 +238,11 @@ button, input, select { font: inherit; color: inherit; }
 .card.thinking .portrait-frame { animation: think 1s ease-in-out infinite; }
 @keyframes think { 50% { transform: translateY(-3px); } }
 
-/* a crest, pinned to the corner of a player's portrait (see marks.js) */
-.card .portrait-frame { position: relative; }
+/* a crest, pinned to the lower right corner of a player's card (see marks.js); --crest-in is how much
+   of its width lies on the card. The role's line keeps clear of it, and the name and clock above it. */
+.card.crested .clock { align-self: start; }
+.card.crested .who:has(+ .clock[hidden]) .role { padding-right: calc(var(--crest-in, 0px) - 8px); }
+.card:has(.crest-sparks) { z-index: 1; }      /* its stars fly over the card next to it */
 .crest {
   position: absolute; padding: 0; margin: 0; border: 0; background: none; cursor: help;
   display: block; line-height: 0; filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.35));
@@ -465,6 +468,7 @@ fieldset.seg:disabled { opacity: 0.45; }
 .rule-mark .px-mark { width: 30px; height: 27px; display: block; }
 
 /* ---- small screens -------------------------------------------------------------------------- */
+@media (max-width: 962px) { .card.crested .role { line-height: 1; } }     /* three lines in the height of two */
 @media (max-width: 760px) {
   :root { --bar-h: 50px; }
   .brand { font-size: 22px; }
@@ -475,6 +479,7 @@ fieldset.seg:disabled { opacity: 0.45; }
   .card .portrait-frame { width: 44px; height: 44px; padding: 2px; }
   .who .name { font-size: 16px; }
   .who .role { display: none; }
+  .card.crested .name { margin-bottom: 9px; }
   .clock { font-size: 16px; padding: 1px 4px; }
   .sign-wrap { top: calc(var(--bar-h) + 66px); }
   .sign { margin-top: 10px; font-size: 16px; padding: 6px 14px; min-height: 36px; }
@@ -525,6 +530,8 @@ fieldset.seg:disabled { opacity: 0.45; }
   .card .portrait-frame { width: 38px; height: 38px; padding: 2px; }
   .who .role { display: none; }
   .who .name { font-size: 15px; }
+  .card.crested .name { margin-bottom: 7px; }
+  .clock { font-size: 16px; padding: 1px 4px; }
   .toast, .hud.coached .toast { top: calc(var(--bar-h) + 24px); }
   .odds { margin-top: 4px; }
   .odds::before, .odds::after { display: none; }

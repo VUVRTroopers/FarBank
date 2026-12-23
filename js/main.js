@@ -2206,6 +2206,8 @@ function earnMark(g, w) {
 }
 
 // Css pixels for each pixel of the art. On a card a full crest is a little over half the portrait.
+// It may stick out of the card's side by a little less than the cards' own margin.
+const CREST_OUT = () => $('card-1').offsetLeft - 3;
 const cardUnit = frame => frame.offsetWidth * 0.55 / 20, LOBBY_UNIT = 1, TIP_UNIT = 1;
 
 // Draw a crest onto a canvas in whole device pixels, close to `u` css pixels for each of its own.
@@ -2219,25 +2221,30 @@ function paintArt(canvas, art, u) {
 
 const crestWords = mk => describe(mk).map(rankLine).join(', ');
 
-// The crest pinned to a card's portrait, or none.
-function setCrest(frame, mk, whose) {
-  let b = frame.querySelector('.crest');
+// The crest pinned to the lower right corner of a card, or none.
+function setCrest(card, mk, whose) {
+  let b = card.querySelector('.crest');
   mk = readMark(mk);
+  card.classList.toggle('crested', !!mk);
   if (!mk) { if (b) { b.hidden = true; if (tipOwner === b) hideCrestTip(); } return; }
   if (!b) {
     b = document.createElement('button');
     b.type = 'button'; b.className = 'crest';
     b.appendChild(document.createElement('canvas'));
-    frame.appendChild(b);
+    card.appendChild(b);
     wireCrestTip(b);
   }
   b.hidden = false;
-  const t = tierOf(mk), u = cardUnit(frame), key = `${t.level}|${t.size}|${u}|${window.devicePixelRatio || 1}`;
+  const t = tierOf(mk), u = cardUnit(card.querySelector('.portrait-frame')), key = `${t.level}|${t.size}|${u}|${window.devicePixelRatio || 1}`;
   if (b.dataset.key !== key) {
     b.dataset.key = key;
     const a = b.art = paintArt(b.firstChild, markArt(t), u);
-    b.style.right = `${-Math.round(a.w * a.css * 0.2)}px`;       // hung off the corner, clear of the face
-    b.style.bottom = `${-Math.round(a.h * a.css * 0.36)}px`;
+    // hung off the corner, but never off the screen or onto the other card; the card's words and
+    // clock keep clear of the part that lies on it (--crest-in, see style.css)
+    const w = a.w * a.css, out = Math.round(Math.min(w * 0.25, CREST_OUT()));
+    b.style.right = `${-out}px`;
+    b.style.bottom = `${-Math.round(a.h * a.css * 0.25)}px`;
+    card.style.setProperty('--crest-in', `${Math.round(w - out)}px`);
   }
   b.dataset.mark = mk; b.dataset.whose = whose;
   b.setAttribute('aria-label', `${whose} crest: ${crestWords(mk)}`);
@@ -2286,14 +2293,14 @@ function paintCrests(root) {
 // still goes on the list behind it, so its gem just glints. No words: hover or tap it to read it.
 function revealCrest(nm) {
   if (app.newMark !== nm || nm.shown) return;
-  const me = humanSide(), frame = me && $('card-' + me).querySelector('.portrait-frame');
-  const old = frame && frame.querySelector('.crest:not([hidden])');
+  const me = humanSide(), card = me && $('card-' + me);
+  const old = card && card.querySelector('.crest:not([hidden])');
   const was = tierOf(nm.prev), now = tierOf(nm.mark), same = !!was && was.level === now.level && was.size === now.size;
   const show = () => {
     if (app.newMark !== nm) return;                 // a new game began meanwhile
     nm.shown = true;
     updateCards();
-    const b = frame && frame.querySelector('.crest');
+    const b = card && card.querySelector('.crest');
     if (b && !b.hidden && !reducedMotion()) sparkle(b, same);
   };
   announce(`${same ? 'Added to your crest' : 'New crest'}: ${rankLine(nm)}.`);
@@ -2311,10 +2318,11 @@ function sparkle(b, glintOnly) {
   if (!glintOnly) {
     b.classList.remove('crest-in'); void b.offsetWidth; b.classList.add('crest-in');
     setTimeout(() => b.classList.remove('crest-in'), 700);
-    const r = Math.max(b.offsetWidth, b.offsetHeight) / 2 + 9;
+    const r = Math.max(b.offsetWidth, b.offsetHeight) / 2 + 9, at = b.getBoundingClientRect();
+    const room = window.innerWidth - (at.left + at.right) / 2 - 4;       // none flies off the screen's edge
     for (let k = 0; k < 8; k++) {                   // stars bursting out all round
       const a = k / 8 * Math.PI * 2 + 0.3, i = document.createElement('i');
-      i.style.setProperty('--dx', `${Math.round(Math.cos(a) * r)}px`);
+      i.style.setProperty('--dx', `${Math.round(Math.min(room, Math.cos(a) * r))}px`);
       i.style.setProperty('--dy', `${Math.round(Math.sin(a) * r * 0.85)}px`);
       i.style.animationDelay = `${(k % 3) * 60}ms`;
       if (k % 2) i.className = 'gold';
@@ -2368,7 +2376,7 @@ function updateCards() {
     // a crest: yours against the computer or online, and your opponent's online
     const mine = app.newMark && !app.newMark.shown ? app.newMark.prev : myMark;   // the old one until the reveal
     const mk = seat === 'human' && (vsCpu() || net) ? mine : remote ? online.oppMark : '';
-    setCrest(card.querySelector('.portrait-frame'), mk, seat === 'human' ? 'Your' : `${oppName()}'s`);
+    setCrest(card, mk, seat === 'human' ? 'Your' : `${oppName()}'s`);
   }
 }
 
