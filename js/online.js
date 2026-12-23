@@ -3,8 +3,9 @@
 // firebase-room.js). Every open copy of the page is in one room; each
 // publishes a small object that the others read:
 //
-//   { fb: 1, cid, t0, m }    cid: this tab's player id (kept across reloads), t0: when the page loaded,
-//                            m: the match this tab is in, if any (see netplay.js for its fields)
+//   { fb: 1, cid, t0, m, mk } cid: this tab's player id (kept across reloads), t0: when the page loaded,
+//                            m: the match this tab is in, if any (see netplay.js for its fields),
+//                            mk: the player's mark, if they have one (see marks.js), for show only
 //
 // A host waiting for an opponent is simply a published match with no opponent yet, so the lobby is
 // the list of such matches, and it is always current: presence clears when a page closes. A guest
@@ -15,6 +16,7 @@
 
 import { PROTOCOL, makeCode, makeId, isId, readMatch, readSettings, reconcile, takebackLength, seatOf, buildGame, encodeMoves } from './netplay.js';
 import { WOOD, STONE, other } from './hex.js';
+import { readMark } from './marks.js';
 
 const STORE = 'farbank.online.v1';
 const TAB_KEY = 'farbank.online.tab';
@@ -53,7 +55,12 @@ export class Online {
     this.listeners = new Set();
     this.lastPub = '';
     this.downAt = 0;
+    this.mark = '';           // this player's mark, published for others to see
   }
+
+  setMark(mark) { this.mark = readMark(mark); this.publish(); }
+  // The opponent's mark: as their page shows it now, or as last seen while they are away.
+  get oppMark() { return this.local ? readMark(this.local.oppMark) : ''; }
 
   // The name this player goes by where players choose their own (Firebase); kept in this browser.
   get myName() { return typeof store.get(NAME_KEY) === 'string' ? store.get(NAME_KEY) : ''; }
@@ -154,6 +161,7 @@ export class Online {
   publish(force = false) {
     if (!this.room) return;
     const p = { fb: PROTOCOL, cid: this.cid, t0: this.t0, m: this.m ? { ...this.m } : null };
+    if (this.mark) p.mk = this.mark;
     const key = JSON.stringify(p);
     if (!force && key === this.lastPub) return;
     this.lastPub = key;
@@ -175,7 +183,7 @@ export class Online {
     for (const p of this.peers) {
       const m = readMatch(p.presence.m);
       if (!m || m.r !== 'h' || m.o || m.g !== 0 || m.mv !== '' || p.presence.cid === this.cid) continue;
-      out.push({ code: m.c, cid: p.presence.cid, by: p.by, mine: p.isMe, settings: readSettings(m), since: Number(p.presence.t0) || 0 });
+      out.push({ code: m.c, cid: p.presence.cid, by: p.by, mine: p.isMe, settings: readSettings(m), since: Number(p.presence.t0) || 0, mark: readMark(p.presence.mk) });
     }
     return out.sort((a, b) => a.since - b.since);
   }
@@ -219,7 +227,7 @@ export class Online {
   join(entry) {
     const s = entry.settings;
     this.m = { c: entry.code, r: 'g', o: entry.cid, n: s.n, sw: s.swap ? 1 : 0, ck: s.clock, hs: s.hs, g: 0, e: 0, mv: '' };
-    this.local = { phase: 'joining', oppBy: entry.by || null, since: Date.now() };
+    this.local = { phase: 'joining', oppBy: entry.by || null, oppMark: readMark(entry.mark), since: Date.now() };
     this.resetPeerState();
     this.save();
     this.publish();
@@ -370,6 +378,7 @@ export class Online {
     else if (wasAway && !this.seen.has('here')) this.emit('back', { quiet: true });
     this.seen.add('here');
     if (opp.by && !this.local.oppBy) { this.local.oppBy = opp.by; this.save(); }
+    if (opp.mk !== readMark(this.local.oppMark)) { this.local.oppMark = opp.mk; this.save(); this.emit('names'); }
     const o = opp.m;
     if (!o || o.c !== m.c) {
       // their page no longer holds this match: they left it
@@ -427,7 +436,7 @@ export class Online {
       if (oppBy && p.by && p.by !== oppBy) continue;
       if (!best || (Number(p.presence.t0) || 0) > (Number(best.presence.t0) || 0)) best = p;
     }
-    return best ? { peer: best.peer, by: best.by, m: readMatch(best.presence.m) } : null;
+    return best ? { peer: best.peer, by: best.by, m: readMatch(best.presence.m), mk: readMark(best.presence.mk) } : null;
   }
 
   // The same player id open in a newer tab (a duplicated tab, say): that tab plays on, this one
@@ -459,7 +468,7 @@ export class Online {
   save() {
     if (!this.m) return;
     const all = (store.get(STORE) || { v: 1, list: [] }).list.filter(r => r && r.cid !== this.cid);
-    all.unshift({ cid: this.cid, m: this.m, local: { phase: this.local.phase, oppBy: this.local.oppBy, since: this.local.since }, at: Date.now() });
+    all.unshift({ cid: this.cid, m: this.m, local: { phase: this.local.phase, oppBy: this.local.oppBy, oppMark: readMark(this.local.oppMark), since: this.local.since }, at: Date.now() });
     store.set(STORE, { v: 1, list: all.slice(0, 4) });
   }
 
@@ -491,7 +500,7 @@ export class Online {
     this.m = { ...readMatch(r.m) };
     for (const k of ['rq', 'no', 'tm', 'rs', 'tf', 'rm', 'cl']) if (this.m[k] === null) delete this.m[k];
     delete this.m.swap; delete this.m.clock;
-    this.local = { phase: r.local.phase === 'joining' ? 'joining' : r.local.phase, oppBy: r.local.oppBy || null, since: Date.now() };
+    this.local = { phase: r.local.phase === 'joining' ? 'joining' : r.local.phase, oppBy: r.local.oppBy || null, oppMark: readMark(r.local.oppMark), since: Date.now() };
     this.resetPeerState();
     this.publish(true);
     return true;

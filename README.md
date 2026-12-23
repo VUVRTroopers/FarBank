@@ -63,6 +63,7 @@ That's the whole rulebook. The depth is in shapes like the one Hex players call 
   - **Spots:** lights up the strong moves, brightest for the best.
   - **Where it turned:** after the game, your three biggest swings, each a tap away in the review.
   - **Hints:** they come from the same full-strength search, with or without the coach, and say why ("it bridges to your deck on d6", "it blocks the Mason from a distance").
+- **Crests:** beat the computer with no coach, no hints and no take-backs, and you earn a small pixel crest. It shows your best win on each board size. The metal shows the toughest computer you've beaten, and the crest grows with the biggest board you've won on, up to a pine wreath for 13×13. It sits on your card and travels with you online, so your opponent can see it. It's kept in your browser, purely for show.
 - **A board that keeps up with the game:**
   - the Woodsman's six-sided decks join with plank gangways and the Mason's towers with stone walls, and tight clusters fuse into platforms and ramparts;
   - lanterns light along each side's longest chain and brighten when someone is a move from winning;
@@ -141,6 +142,7 @@ npm run stamp
 | the pixel look: resolution, outlines, colour grade | `js/pixel.js` |
 | the sounds (all synthesised with Web Audio) | `js/audio.js` |
 | the rules, board sizes and swap rule | `js/hex.js` |
+| what earns a crest, and how it is drawn | `js/marks.js`, `js/sprites.js` (`markArt`) |
 
 <details>
 <summary>Every file</summary>

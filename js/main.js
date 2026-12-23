@@ -5,7 +5,8 @@ import { Stage, PIXEL_TARGETS } from './stage.js';
 import { Sound } from './audio.js';
 import { Brain } from './brain.js';
 import { HexGame, WOOD, STONE, EMPTY, cellName, other } from './hex.js';
-import { drawPortrait, drawEmblem, icon, mark } from './sprites.js';
+import { drawPortrait, drawEmblem, icon, mark, drawMark, markArt } from './sprites.js';
+import { award, tierOf, describe, rankLine, loadMark, saveMark, readMark, SIZES } from './marks.js';
 import { timeAt, KERB } from './world.js';
 import { analyse, progressOf, LAMPS } from './analysis.js';
 import { STAND } from './board.js';
@@ -37,6 +38,7 @@ const brain = new Brain();
 const online = new Online();
 const coach = new Coach();
 let stage = null;
+let myMark = loadMark();   // this player's crests, by board (see marks.js)
 
 const app = {
   settings: { ...DEFAULT_SETTINGS },
@@ -55,6 +57,9 @@ const app = {
   started: 0,            // when the game began (ms), and when it ended
   ended: 0,
   celebrating: false,
+  aided: new Set(),      // help asked for against the computer this game ('hint', 'undo'): no crest then
+  newMark: null,         // a crest just earned (award()'s answer), to show on the result card
+  missedMark: null,      // a crest this win would have earned without the help
   watchPaused: false,     // two computers playing: held between moves by the viewer
   skipCelebration: null,  // while the win plays out: jump to its end, or (new game) drop it
   cancelCelebration: null,
@@ -112,7 +117,7 @@ function snapshot() {
     v: 1,
     settings: { ...app.settings },
     setup: { ...app.setup },
-    current: g && app.phase === 'play' && app.used && !onlineGame() ? { game: g.toJSON(), seats: { ...app.seats }, used: { ...app.used }, clock: app.clock ? { ...app.clock } : null, elapsed: Date.now() - app.started } : null,
+    current: g && app.phase === 'play' && app.used && !onlineGame() ? { game: g.toJSON(), seats: { ...app.seats }, used: { ...app.used }, clock: app.clock ? { ...app.clock } : null, elapsed: Date.now() - app.started, aided: [...app.aided] } : null,
   };
 }
 function save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(snapshot())); } catch { /* private mode or full: play on */ } }
@@ -266,11 +271,11 @@ function renderLobby() {
         const s = e.settings, yours = other(s.hs), name = online.nameOf(e.by);
         const title = e.mine ? 'Your game, in another tab' : name ? `${name}'s game` : `Game ${e.code}`;
         const meta = `${s.n}×${s.n} · ${s.clock ? `${s.clock} min` : 'no clock'} · ${s.swap ? 'swap rule' : 'no swap'} · you play the ${NAME[yours]}`;
-        return `<li><span class="lobby-mark" aria-hidden="true">${mark(KIND[yours])}</span><div class="lobby-game"><b>${esc(title)}</b><span>${esc(meta)}</span></div>` +
+        return `<li><span class="lobby-mark" aria-hidden="true">${mark(KIND[yours])}</span><div class="lobby-game"><b>${esc(title)}${crestTag(e.mark)}</b><span>${esc(meta)}</span></div>` +
           `<button type="button" class="wbtn primary" data-join="${k}" aria-label="Join ${esc(title)}">Join</button></li>`;
       }).join('');
   }
-  if (html !== lobbyHtml) { lobbyHtml = html; $('lobby-list').innerHTML = html; }
+  if (html !== lobbyHtml) { lobbyHtml = html; $('lobby-list').innerHTML = html; paintCrests($('lobby-list')); }
   $('lobby-note').textContent = st !== 'ready' ? '' : online.service === 'firebase' ? 'To invite a friend, send them the address of this page.'
     : 'To invite someone new, share this page with them from the Share button at the top. They need to be signed in to Claude.';
   const nameRow = $('lobby-name-row');
@@ -477,6 +482,7 @@ async function setUpGame(setup, opts) {
   const { side, seats } = net ? { side: online.seat, seats: { [online.seat]: 'human', [other(online.seat)]: 'remote' } } : seatsFor(setup);
   app.seats = seats;
   app.used = { ...setup, human: side };
+  app.aided = new Set(); app.newMark = app.missedMark = null;
   app.saved = null;
   const old = app.game;
   showHud();
@@ -526,6 +532,9 @@ function resume(saved) {
   resetCoach();
   app.seats = { [WOOD]: saved.seats?.[WOOD] === 'cpu' ? 'cpu' : 'human', [STONE]: saved.seats?.[STONE] === 'cpu' ? 'cpu' : 'human' };
   app.used = { ...DEFAULT_SETUP, ...saved.used };
+  // help already used in this game still counts; a game saved before crests existed may have had some
+  app.aided = new Set(Array.isArray(saved.aided) ? saved.aided.filter(x => x === 'hint' || x === 'undo') : ['earlier']);
+  app.newMark = app.missedMark = null;
   app.saved = null;
   app.watchPaused = false;
   if (stage.n !== g.n) stage.build(g.n);
@@ -964,6 +973,7 @@ function undo() {
   app.thinking = false;
   clearPending();
   // the coach's verdicts on moves now taken back no longer count
+  if (vsCpu()) app.aided.add('undo');
   const c = app.coach;
   c.gen++; c.judging = null; c.ponder = null; c.turns = null;
   hideNote();
@@ -1227,6 +1237,7 @@ async function hint() {
   if (!humanCanAct() || app.hinting || onlineGame()) return;
   const g = app.game, ply = g.moves.length, p = g.toMove;
   const live = () => app.game === g && g.moves.length === ply && app.phase === 'play';
+  if (vsCpu() && !app.aided.has('hint')) { app.aided.add('hint'); save(); }   // kept across a reload
   app.hinting = true;
   updateTools();
   setSign('Looking for a good spot…', KIND[p], { swing: false });
@@ -1983,9 +1994,10 @@ async function endGame() {
   showOdds(false);
   stage.board.setHover(-1, WOOD, false);
   stage.board.setHint(-1);
+  const w = g.winner;
+  earnMark(g, w);
   updateCards(); updateTools();
   save();
-  const w = g.winner;
   setSign(headline(g), KIND[w], { win: true });
   const youLost = (vsCpu() || onlineGame()) && app.seats[w] !== 'human';
   announce(`${headline(g)} The ${NAME[w]} wins${g.reason === 'connect' ? ` in ${countMoves(g.moves.length)}` : ''}.`);
@@ -2161,6 +2173,7 @@ function showResult() {
   if (Array.isArray(app.coach.turns)) renderTurns();
   else $('turns').hidden = true;
   if (judged.length && !app.coach.turns && judged.every(k => app.coach.log[k])) whereItTurned();
+  showCrestNews();
   $('result').hidden = false;
   $('hud').classList.add('ended');
   measureAndLayout(true);
@@ -2169,6 +2182,140 @@ function showResult() {
 }
 
 const countMoves = k => `${k} ${k === 1 ? 'move' : 'moves'}`;
+
+// ---- crests ------------------------------------------------------------------------------------
+// Beat the computer with no help (no coach, no hint, no take-back) and the board's size and the
+// computer's skill go on your crest: the best rank on each board, shown on your card against the
+// computer and online, where your opponent sees it too. Purely for show: it changes nothing in play.
+
+// A win: a crest if it is clean and better than what you have; if help was used, a note of what a
+// clean one would have earned.
+function earnMark(g, w) {
+  app.newMark = app.missedMark = null;
+  const me = humanSide();
+  if (!vsCpu() || !me || w !== me) return;
+  const have = loadMark() || myMark;               // another tab may have earned one meanwhile
+  const res = award(have, g.n, levelOf(other(me)));
+  if (!res.up) return;
+  if (app.used.coach || app.aided.size) { app.missedMark = res; return; }
+  myMark = res.mark;
+  saveMark(myMark);
+  online.setMark(myMark);
+  app.newMark = { ...res, prev: have, shown: false };
+}
+
+// Pixels of crest art per css pixel, by the crest's size (it grows with the largest board won on).
+const CARD_UNIT = [2, 1.5, 1, 1];          // a pin at the portrait's corner, never hiding the face
+const RESULT_UNIT = [4, 3, 2, 2];
+const LOBBY_UNIT = [2, 1.5, 1, 1];
+
+// Draw a crest onto a canvas in whole device pixels, close to `u` css pixels for each of its own.
+function paintCrest(canvas, mk, u) {
+  const t = tierOf(mk);
+  if (!t) return null;
+  const dpr = window.devicePixelRatio || 1, k = Math.max(1, Math.round(u * dpr));
+  const art = drawMark(canvas, t, k);
+  canvas.style.width = `${art.w * k / dpr}px`;
+  canvas.style.height = `${art.h * k / dpr}px`;
+  return { ...art, css: k / dpr };
+}
+
+const crestWords = mk => describe(mk).map(rankLine).join(', ');
+
+// The crest pinned to a card's portrait, or none.
+function setCrest(frame, mk, whose) {
+  let b = frame.querySelector('.crest');
+  mk = readMark(mk);
+  if (!mk) { if (b) { b.hidden = true; if (tipOwner === b) hideCrestTip(); } return; }
+  if (!b) {
+    b = document.createElement('button');
+    b.type = 'button'; b.className = 'crest';
+    b.appendChild(document.createElement('canvas'));
+    frame.appendChild(b);
+    wireCrestTip(b);
+  }
+  b.hidden = false;
+  const u = CARD_UNIT[tierOf(mk).size];
+  const key = `${mk}|${u.toFixed(2)}|${window.devicePixelRatio || 1}`;
+  if (b.dataset.key !== key) { b.dataset.key = key; paintCrest(b.firstChild, mk, u); }
+  b.dataset.mark = mk; b.dataset.whose = whose;
+  b.setAttribute('aria-label', `${whose} crest: ${crestWords(mk)}`);
+  if (tipOwner === b) showCrestTip(b);
+}
+
+// Hover, focus or tap a crest for what it stands for.
+let tipOwner = null, tipTimer = 0;
+function showCrestTip(b, linger = false) {
+  const tip = $('crest-tip'), mk = b.dataset.mark;
+  tip.innerHTML = `<b>${esc(b.dataset.whose)} crest</b><ul>${describe(mk).map(d => `<li><i class="gem r${d.rank}"></i>${esc(rankLine(d))}</li>`).join('')}</ul>`;
+  tip.hidden = false;
+  tipOwner = b;
+  const r = b.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+  const x = clamp(r.left + r.width / 2 - w / 2, 8, window.innerWidth - w - 8);
+  const below = r.bottom + 8 + h < window.innerHeight - 8;
+  tip.style.left = `${x}px`;
+  tip.style.top = `${below ? r.bottom + 8 : r.top - h - 8}px`;
+  clearTimeout(tipTimer);
+  if (linger) tipTimer = setTimeout(hideCrestTip, 5000);
+}
+function hideCrestTip() { clearTimeout(tipTimer); $('crest-tip').hidden = true; tipOwner = null; }
+function wireCrestTip(b) {
+  b.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') showCrestTip(b); });
+  b.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse' && document.activeElement !== b) hideCrestTip(); });
+  b.addEventListener('focus', () => showCrestTip(b));
+  b.addEventListener('blur', () => { if (tipOwner === b) hideCrestTip(); });
+  b.addEventListener('click', e => { e.stopPropagation(); showCrestTip(b, e.pointerType !== 'mouse'); });
+  b.addEventListener('keydown', e => { if (e.key === 'Escape' && tipOwner === b) { e.stopPropagation(); hideCrestTip(); } });
+}
+document.addEventListener('pointerdown', e => { if (tipOwner && !tipOwner.contains(e.target)) hideCrestTip(); }, true);
+addEventListener('resize', () => { if (tipOwner) hideCrestTip(); if (app.game) updateCards(); });   // a new pixel ratio redraws
+
+// A small crest beside a name in the list of open games.
+const crestTag = v => { const mk = readMark(v); return mk ? `<canvas class="crest-mini" data-mark="${mk}" role="img" aria-label="Crest: ${esc(crestWords(mk))}" title="${esc(crestWords(mk))}"></canvas>` : ''; };
+function paintCrests(root) {
+  root.querySelectorAll('canvas[data-mark]').forEach(c => { const t = tierOf(c.dataset.mark); if (t) paintCrest(c, c.dataset.mark, LOBBY_UNIT[t.size]); });
+}
+
+// The result card: a crest just earned, revealed once (the old crest giving way to the new, the new
+// gem glinting); or, if help was used, the crest a clean win would have earned, dimmed.
+function showCrestNews() {
+  const box = $('result-crest'), nm = app.newMark, miss = !nm && app.missedMark;
+  box.hidden = !nm && !miss;
+  if (box.hidden) return;
+  const st = box.querySelector('.crest-stage'), cv = st.querySelector('canvas'), glint = st.querySelector('.crest-glint');
+  const text = $('result-crest-text');
+  box.classList.toggle('missed', !!miss);
+  if (miss) {
+    const why = [app.used.coach && 'the coach was on', app.aided.has('hint') && 'you asked for a hint',
+      app.aided.has('undo') && 'you took a move back', app.aided.has('earlier') && 'this game began before crests'].filter(Boolean);
+    paintCrest(cv, miss.mark, RESULT_UNIT[tierOf(miss.mark).size]);
+    st.className = 'crest-stage';
+    const said = why.length > 1 ? why.slice(0, -1).join(', ') + ' and ' + why.at(-1) : why[0] || 'help was used';
+    text.innerHTML = `<b>No crest this time</b><span>${esc(said[0].toUpperCase() + said.slice(1))}. Win without help to earn <i>${esc(rankLine(miss))}</i>.</span>`;
+    return;
+  }
+  text.innerHTML = `<b>New crest</b><span>${esc(rankLine(nm))}</span>`;
+  const reveal = () => {
+    const art = paintCrest(cv, nm.mark, RESULT_UNIT[tierOf(nm.mark).size]);
+    cv.style.visibility = '';
+    const gem = art && art.gems[SIZES.indexOf(nm.n)];
+    if (gem) { glint.style.left = `${(gem[0] + 1) * art.css}px`; glint.style.top = `${(gem[1] + 1) * art.css}px`; }
+    st.className = 'crest-stage'; void st.offsetWidth;
+    st.classList.add(nm.prev ? 'grow' : 'pop');
+  };
+  if (nm.shown || reducedMotion()) { reveal(); st.className = 'crest-stage'; nm.shown = true; return; }
+  nm.shown = true;
+  announce(`New crest: ${rankLine(nm)}.`);
+  const prev = readMark(nm.prev);
+  if (prev) { paintCrest(cv, prev, RESULT_UNIT[tierOf(prev).size]); st.className = 'crest-stage old'; }
+  else { cv.style.visibility = 'hidden'; st.className = 'crest-stage'; }
+  const g = app.game;
+  setTimeout(() => {
+    if (app.game !== g || $('result').hidden) return;
+    reveal();
+    sound.play('crest');
+  }, prev ? 900 : 450);
+}
 
 function hideResult() {
   if ($('result').hidden) return;
@@ -2206,6 +2353,9 @@ function updateCards() {
     card.classList.toggle('active', toMove);
     card.classList.toggle('idle', !!g && app.phase === 'play' && !toMove);
     card.classList.toggle('thinking', toMove && app.thinking && !app.watchPaused);
+    // a crest: yours against the computer or online, and your opponent's online
+    const mk = seat === 'human' && (vsCpu() || net) ? myMark : remote ? online.oppMark : '';
+    setCrest(card.querySelector('.portrait-frame'), mk, seat === 'human' ? 'Your' : `${oppName()}'s`);
   }
 }
 
@@ -2356,6 +2506,7 @@ async function boot(data) {
   // an online match this tab was in before a reload: straight back to it
   const netResume = online.restore();
   online.on(onNet);
+  online.setMark(myMark);
   online.connect();
 
   try {

@@ -304,6 +304,12 @@ export class Sound {
         [[-10, -3, 2], [-5, 2, 7]].forEach((ch, k) => ch.forEach((s, i) => this.pluck(t + 1.25 + k * 0.3 + i * 0.025, s + 2, { gain: 0.16, bright: 0.6 })));
         break;
       }
+      case 'crest': {   // a crest earned: a warm rising run over a low, ringing note
+        [[0, 0], [4, 0.13], [7, 0.26], [12, 0.42]].forEach(([s, d]) => this.pluck(t + d, s - 3, { gain: 0.2, bright: 0.5 }));
+        this.pluck(t + 0.42, -15, { gain: 0.15, bright: 0.35 });
+        this.pluck(t + 0.44, 4, { gain: 0.1, bright: 0.4, pan: 0.2 });
+        break;
+      }
       case 'lose':
         [[7, 0], [5, 0.25], [2, 0.5], [0, 0.85]].forEach(([s, d]) => this.pluck(t + d, s - 3, { gain: 0.22, bright: 0.4 }));
         break;
