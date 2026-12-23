@@ -27,7 +27,7 @@
 <meta property="og:image:alt" content="FarBank: a hex board spanning a river gorge at golden hour, red timber decks and blue stone towers racing across it, with a log cabin, pines and a campfire on the banks.">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preload" href="fonts/pixelify-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=1fe2077e9d">
+<link rel="stylesheet" href="style.css?v=9980469064">
 </head>
 <body>
 <div id="safe-probe" class="safe-probe" aria-hidden="true"></div>
@@ -77,10 +77,6 @@
         <p id="result-title" class="result-title">The bridge is built!</p>
         <p id="result-sub" class="result-sub"></p>
       </div>
-    </div>
-    <div id="result-crest" class="result-crest" hidden>
-      <span class="crest-stage"><canvas aria-hidden="true"></canvas><i class="crest-glint" aria-hidden="true"></i></span>
-      <p id="result-crest-text"></p>
     </div>
     <div id="turns" class="turns" hidden>
       <p class="turns-head"><b>Where it turned</b><span id="turns-note"></span></p>
@@ -359,44 +355,44 @@
 <script type="importmap">
 {
   "imports": {
-    "./js/ai-worker.js": "./js/ai-worker.js?v=1fe2077e9d",
-    "./js/ai.js": "./js/ai.js?v=1fe2077e9d",
-    "./js/analysis.js": "./js/analysis.js?v=1fe2077e9d",
-    "./js/audio.js": "./js/audio.js?v=1fe2077e9d",
-    "./js/board.js": "./js/board.js?v=1fe2077e9d",
-    "./js/bow.js": "./js/bow.js?v=1fe2077e9d",
-    "./js/brain.js": "./js/brain.js?v=1fe2077e9d",
-    "./js/characters.js": "./js/characters.js?v=1fe2077e9d",
-    "./js/coach.js": "./js/coach.js?v=1fe2077e9d",
-    "./js/cranes.js": "./js/cranes.js?v=1fe2077e9d",
-    "./js/fauna.js": "./js/fauna.js?v=1fe2077e9d",
-    "./js/firebase-config.js": "./js/firebase-config.js?v=1fe2077e9d",
-    "./js/firebase-room.js": "./js/firebase-room.js?v=1fe2077e9d",
-    "./js/fx.js": "./js/fx.js?v=1fe2077e9d",
-    "./js/geo.js": "./js/geo.js?v=1fe2077e9d",
-    "./js/hex.js": "./js/hex.js?v=1fe2077e9d",
-    "./js/keeper.js": "./js/keeper.js?v=1fe2077e9d",
-    "./js/main.js": "./js/main.js?v=1fe2077e9d",
-    "./js/marks.js": "./js/marks.js?v=1fe2077e9d",
-    "./js/netplay.js": "./js/netplay.js?v=1fe2077e9d",
-    "./js/online.js": "./js/online.js?v=1fe2077e9d",
-    "./js/pixel.js": "./js/pixel.js?v=1fe2077e9d",
-    "./js/props.js": "./js/props.js?v=1fe2077e9d",
-    "./js/reasons.js": "./js/reasons.js?v=1fe2077e9d",
-    "./js/sightings.js": "./js/sightings.js?v=1fe2077e9d",
-    "./js/sprites.js": "./js/sprites.js?v=1fe2077e9d",
-    "./js/stage.js": "./js/stage.js?v=1fe2077e9d",
-    "./js/structures.js": "./js/structures.js?v=1fe2077e9d",
-    "./js/taps.js": "./js/taps.js?v=1fe2077e9d",
-    "./js/textures.js": "./js/textures.js?v=1fe2077e9d",
-    "./js/three.js": "./js/three.js?v=1fe2077e9d",
-    "./js/timber.js": "./js/timber.js?v=1fe2077e9d",
-    "./js/wildlife.js": "./js/wildlife.js?v=1fe2077e9d",
-    "./js/world.js": "./js/world.js?v=1fe2077e9d"
+    "./js/ai-worker.js": "./js/ai-worker.js?v=9980469064",
+    "./js/ai.js": "./js/ai.js?v=9980469064",
+    "./js/analysis.js": "./js/analysis.js?v=9980469064",
+    "./js/audio.js": "./js/audio.js?v=9980469064",
+    "./js/board.js": "./js/board.js?v=9980469064",
+    "./js/bow.js": "./js/bow.js?v=9980469064",
+    "./js/brain.js": "./js/brain.js?v=9980469064",
+    "./js/characters.js": "./js/characters.js?v=9980469064",
+    "./js/coach.js": "./js/coach.js?v=9980469064",
+    "./js/cranes.js": "./js/cranes.js?v=9980469064",
+    "./js/fauna.js": "./js/fauna.js?v=9980469064",
+    "./js/firebase-config.js": "./js/firebase-config.js?v=9980469064",
+    "./js/firebase-room.js": "./js/firebase-room.js?v=9980469064",
+    "./js/fx.js": "./js/fx.js?v=9980469064",
+    "./js/geo.js": "./js/geo.js?v=9980469064",
+    "./js/hex.js": "./js/hex.js?v=9980469064",
+    "./js/keeper.js": "./js/keeper.js?v=9980469064",
+    "./js/main.js": "./js/main.js?v=9980469064",
+    "./js/marks.js": "./js/marks.js?v=9980469064",
+    "./js/netplay.js": "./js/netplay.js?v=9980469064",
+    "./js/online.js": "./js/online.js?v=9980469064",
+    "./js/pixel.js": "./js/pixel.js?v=9980469064",
+    "./js/props.js": "./js/props.js?v=9980469064",
+    "./js/reasons.js": "./js/reasons.js?v=9980469064",
+    "./js/sightings.js": "./js/sightings.js?v=9980469064",
+    "./js/sprites.js": "./js/sprites.js?v=9980469064",
+    "./js/stage.js": "./js/stage.js?v=9980469064",
+    "./js/structures.js": "./js/structures.js?v=9980469064",
+    "./js/taps.js": "./js/taps.js?v=9980469064",
+    "./js/textures.js": "./js/textures.js?v=9980469064",
+    "./js/three.js": "./js/three.js?v=9980469064",
+    "./js/timber.js": "./js/timber.js?v=9980469064",
+    "./js/wildlife.js": "./js/wildlife.js?v=9980469064",
+    "./js/world.js": "./js/world.js?v=9980469064"
   }
 }
 </script>
-<script type="module" src="js/main.js?v=1fe2077e9d"></script>
+<script type="module" src="js/main.js?v=9980469064"></script>
 <!-- stamp: end -->
 </body>
 </html>

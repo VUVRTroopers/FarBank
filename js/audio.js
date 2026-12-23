@@ -304,10 +304,10 @@ export class Sound {
         [[-10, -3, 2], [-5, 2, 7]].forEach((ch, k) => ch.forEach((s, i) => this.pluck(t + 1.25 + k * 0.3 + i * 0.025, s + 2, { gain: 0.16, bright: 0.6 })));
         break;
       }
-      case 'crest': {   // a crest earned: a warm rising run over a low, ringing note
-        [[0, 0], [4, 0.13], [7, 0.26], [12, 0.42]].forEach(([s, d]) => this.pluck(t + d, s - 3, { gain: 0.2, bright: 0.5 }));
-        this.pluck(t + 0.42, -15, { gain: 0.15, bright: 0.35 });
-        this.pluck(t + 0.44, 4, { gain: 0.1, bright: 0.4, pan: 0.2 });
+      case 'crest': {   // a crest sparkling onto your card: a quick, soft twinkle over a low note
+        const pan = opts.pan || 0;
+        [[0, 0], [7, 0.07], [12, 0.14], [16, 0.22]].forEach(([s, d], i) => this.pluck(t + d, s - 1, { gain: 0.15 - i * 0.02, bright: 0.55, pan }));
+        this.pluck(t + 0.02, -13, { gain: 0.11, bright: 0.35, pan: pan * 0.5 });
         break;
       }
       case 'lose':

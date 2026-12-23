@@ -58,8 +58,7 @@ const app = {
   ended: 0,
   celebrating: false,
   aided: new Set(),      // help asked for against the computer this game ('hint', 'undo'): no crest then
-  newMark: null,         // a crest just earned (award()'s answer), to show on the result card
-  missedMark: null,      // a crest this win would have earned without the help
+  newMark: null,         // a crest just earned (award()'s answer), to sparkle onto your card
   watchPaused: false,     // two computers playing: held between moves by the viewer
   skipCelebration: null,  // while the win plays out: jump to its end, or (new game) drop it
   cancelCelebration: null,
@@ -482,7 +481,7 @@ async function setUpGame(setup, opts) {
   const { side, seats } = net ? { side: online.seat, seats: { [online.seat]: 'human', [other(online.seat)]: 'remote' } } : seatsFor(setup);
   app.seats = seats;
   app.used = { ...setup, human: side };
-  app.aided = new Set(); app.newMark = app.missedMark = null;
+  app.aided = new Set(); app.newMark = null;
   app.saved = null;
   const old = app.game;
   showHud();
@@ -534,7 +533,7 @@ function resume(saved) {
   app.used = { ...DEFAULT_SETUP, ...saved.used };
   // help already used in this game still counts; a game saved before crests existed may have had some
   app.aided = new Set(Array.isArray(saved.aided) ? saved.aided.filter(x => x === 'hint' || x === 'undo') : ['earlier']);
-  app.newMark = app.missedMark = null;
+  app.newMark = null;
   app.saved = null;
   app.watchPaused = false;
   if (stage.n !== g.n) stage.build(g.n);
@@ -2173,7 +2172,9 @@ function showResult() {
   if (Array.isArray(app.coach.turns)) renderTurns();
   else $('turns').hidden = true;
   if (judged.length && !app.coach.turns && judged.every(k => app.coach.log[k])) whereItTurned();
-  showCrestNews();
+  // a crest just earned sparkles onto your card once the result is up
+  const nm = app.newMark;
+  if (nm && !nm.queued) { nm.queued = true; setTimeout(() => revealCrest(nm), reducedMotion() ? 0 : 600); }
   $('result').hidden = false;
   $('hud').classList.add('ended');
   measureAndLayout(true);
@@ -2188,16 +2189,15 @@ const countMoves = k => `${k} ${k === 1 ? 'move' : 'moves'}`;
 // computer's skill go on your crest: the best rank on each board, shown on your card against the
 // computer and online, where your opponent sees it too. Purely for show: it changes nothing in play.
 
-// A win: a crest if it is clean and better than what you have; if help was used, a note of what a
-// clean one would have earned.
+// A win: a crest, if it was won without help and beats what you have. It is saved at once; your card
+// keeps the old one until the win has played out, then the new one sparkles in (revealCrest).
 function earnMark(g, w) {
-  app.newMark = app.missedMark = null;
+  app.newMark = null;
   const me = humanSide();
-  if (!vsCpu() || !me || w !== me) return;
+  if (!vsCpu() || !me || w !== me || app.used.coach || app.aided.size) return;
   const have = loadMark() || myMark;               // another tab may have earned one meanwhile
   const res = award(have, g.n, levelOf(other(me)));
   if (!res.up) return;
-  if (app.used.coach || app.aided.size) { app.missedMark = res; return; }
   myMark = res.mark;
   saveMark(myMark);
   online.setMark(myMark);
@@ -2206,7 +2206,6 @@ function earnMark(g, w) {
 
 // Pixels of crest art per css pixel, by the crest's size (it grows with the largest board won on).
 const CARD_UNIT = [2, 1.5, 1, 1];          // a pin at the portrait's corner, never hiding the face
-const RESULT_UNIT = [4, 3, 2, 2];
 const LOBBY_UNIT = [2, 1.5, 1, 1];
 
 // Draw a crest onto a canvas in whole device pixels, close to `u` css pixels for each of its own.
@@ -2237,7 +2236,7 @@ function setCrest(frame, mk, whose) {
   b.hidden = false;
   const u = CARD_UNIT[tierOf(mk).size];
   const key = `${mk}|${u.toFixed(2)}|${window.devicePixelRatio || 1}`;
-  if (b.dataset.key !== key) { b.dataset.key = key; paintCrest(b.firstChild, mk, u); }
+  if (b.dataset.key !== key) { b.dataset.key = key; b.art = paintCrest(b.firstChild, mk, u); }
   b.dataset.mark = mk; b.dataset.whose = whose;
   b.setAttribute('aria-label', `${whose} crest: ${crestWords(mk)}`);
   if (tipOwner === b) showCrestTip(b);
@@ -2247,7 +2246,8 @@ function setCrest(frame, mk, whose) {
 let tipOwner = null, tipTimer = 0;
 function showCrestTip(b, linger = false) {
   const tip = $('crest-tip'), mk = b.dataset.mark;
-  tip.innerHTML = `<b>${esc(b.dataset.whose)} crest</b><ul>${describe(mk).map(d => `<li><i class="gem r${d.rank}"></i>${esc(rankLine(d))}</li>`).join('')}</ul>`;
+  tip.innerHTML = `<b>${esc(b.dataset.whose)} crest</b><ul>${describe(mk).map(d => `<li><i class="gem r${d.rank}"></i>${esc(rankLine(d))}</li>`).join('')}</ul>` +
+    '<small>Won against the computer with no coach, hints or take-backs.</small>';
   tip.hidden = false;
   tipOwner = b;
   const r = b.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
@@ -2276,45 +2276,52 @@ function paintCrests(root) {
   root.querySelectorAll('canvas[data-mark]').forEach(c => { const t = tierOf(c.dataset.mark); if (t) paintCrest(c, c.dataset.mark, LOBBY_UNIT[t.size]); });
 }
 
-// The result card: a crest just earned, revealed once (the old crest giving way to the new, the new
-// gem glinting); or, if help was used, the crest a clean win would have earned, dimmed.
-function showCrestNews() {
-  const box = $('result-crest'), nm = app.newMark, miss = !nm && app.missedMark;
-  box.hidden = !nm && !miss;
-  if (box.hidden) return;
-  const st = box.querySelector('.crest-stage'), cv = st.querySelector('canvas'), glint = st.querySelector('.crest-glint');
-  const text = $('result-crest-text');
-  box.classList.toggle('missed', !!miss);
-  if (miss) {
-    const why = [app.used.coach && 'the coach was on', app.aided.has('hint') && 'you asked for a hint',
-      app.aided.has('undo') && 'you took a move back', app.aided.has('earlier') && 'this game began before crests'].filter(Boolean);
-    paintCrest(cv, miss.mark, RESULT_UNIT[tierOf(miss.mark).size]);
-    st.className = 'crest-stage';
-    const said = why.length > 1 ? why.slice(0, -1).join(', ') + ' and ' + why.at(-1) : why[0] || 'help was used';
-    text.innerHTML = `<b>No crest this time</b><span>${esc(said[0].toUpperCase() + said.slice(1))}. Win without help to earn <i>${esc(rankLine(miss))}</i>.</span>`;
-    return;
-  }
-  text.innerHTML = `<b>New crest</b><span>${esc(rankLine(nm))}</span>`;
-  const reveal = () => {
-    const art = paintCrest(cv, nm.mark, RESULT_UNIT[tierOf(nm.mark).size]);
-    cv.style.visibility = '';
-    const gem = art && art.gems[SIZES.indexOf(nm.n)];
-    if (gem) { glint.style.left = `${(gem[0] + 1) * art.css}px`; glint.style.top = `${(gem[1] + 1) * art.css}px`; }
-    st.className = 'crest-stage'; void st.offsetWidth;
-    st.classList.add(nm.prev ? 'grow' : 'pop');
+// A crest just earned, once the win has played out: the old crest (if any) flares and gives way, and
+// the new one pops onto your card in a burst of pixel stars, its new gem glinting, with a soft
+// twinkle. No words: hover or tap it to read it.
+function revealCrest(nm) {
+  if (app.newMark !== nm || nm.shown) return;
+  const me = humanSide(), frame = me && $('card-' + me).querySelector('.portrait-frame');
+  const old = frame && frame.querySelector('.crest:not([hidden])');
+  const show = () => {
+    if (app.newMark !== nm) return;                 // a new game began meanwhile
+    nm.shown = true;
+    updateCards();
+    const b = frame && frame.querySelector('.crest');
+    if (b && !b.hidden && !reducedMotion()) sparkle(b, nm);
   };
-  if (nm.shown || reducedMotion()) { reveal(); st.className = 'crest-stage'; nm.shown = true; return; }
-  nm.shown = true;
   announce(`New crest: ${rankLine(nm)}.`);
-  const prev = readMark(nm.prev);
-  if (prev) { paintCrest(cv, prev, RESULT_UNIT[tierOf(prev).size]); st.className = 'crest-stage old'; }
-  else { cv.style.visibility = 'hidden'; st.className = 'crest-stage'; }
-  const g = app.game;
-  setTimeout(() => {
-    if (app.game !== g || $('result').hidden) return;
-    reveal();
-    sound.play('crest');
-  }, prev ? 900 : 450);
+  sound.play('crest', { pan: me === WOOD ? -0.5 : 0.5 });
+  if (old && !reducedMotion()) {
+    old.classList.remove('crest-in'); void old.offsetWidth; old.classList.add('crest-out');
+    setTimeout(() => { old.classList.remove('crest-out'); show(); }, 280);
+  } else show();
+}
+
+function sparkle(b, nm) {
+  b.classList.remove('crest-in'); void b.offsetWidth; b.classList.add('crest-in');
+  b.querySelector('.crest-sparks')?.remove();
+  const box = document.createElement('span');
+  box.className = 'crest-sparks'; box.setAttribute('aria-hidden', 'true');
+  const r = Math.max(b.offsetWidth, b.offsetHeight) / 2 + 9;
+  for (let k = 0; k < 8; k++) {                     // stars bursting out all round
+    const a = k / 8 * Math.PI * 2 + 0.3, i = document.createElement('i');
+    i.style.setProperty('--dx', `${Math.round(Math.cos(a) * r)}px`);
+    i.style.setProperty('--dy', `${Math.round(Math.sin(a) * r * 0.85)}px`);
+    i.style.animationDelay = `${(k % 3) * 60}ms`;
+    if (k % 2) i.className = 'gold';
+    box.appendChild(i);
+  }
+  const art = b.art, gem = art && art.gems[SIZES.indexOf(nm.n)];
+  if (gem) {                                        // and a glint on the gem just set
+    const g = document.createElement('i');
+    g.className = 'glint';
+    g.style.left = `${(gem[0] + 1) * art.css}px`; g.style.top = `${(gem[1] + 1) * art.css}px`;
+    box.appendChild(g);
+  }
+  b.appendChild(box);
+  setTimeout(() => box.remove(), 1800);
+  setTimeout(() => b.classList.remove('crest-in'), 700);
 }
 
 function hideResult() {
@@ -2354,7 +2361,8 @@ function updateCards() {
     card.classList.toggle('idle', !!g && app.phase === 'play' && !toMove);
     card.classList.toggle('thinking', toMove && app.thinking && !app.watchPaused);
     // a crest: yours against the computer or online, and your opponent's online
-    const mk = seat === 'human' && (vsCpu() || net) ? myMark : remote ? online.oppMark : '';
+    const mine = app.newMark && !app.newMark.shown ? app.newMark.prev : myMark;   // the old one until the reveal
+    const mk = seat === 'human' && (vsCpu() || net) ? mine : remote ? online.oppMark : '';
     setCrest(card.querySelector('.portrait-frame'), mk, seat === 'human' ? 'Your' : `${oppName()}'s`);
   }
 }

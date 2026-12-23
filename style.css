@@ -261,7 +261,28 @@ button, input, select { font: inherit; color: inherit; }
 .gem.r1 { background: linear-gradient(135deg, #ffd3a2 30%, #e8893f 31%, #e8893f 70%, #9c4c1a 71%); }
 .gem.r2 { background: linear-gradient(135deg, #ffffff 30%, #d6e4ee 31%, #d6e4ee 70%, #8193a1 71%); }
 .gem.r3 { background: linear-gradient(135deg, #fff8cf 30%, #ffc629 31%, #ffc629 70%, #b8840a 71%); }
+.crest-tip small { display: block; margin-top: 5px; font-size: 12px; color: var(--ink-soft); white-space: normal; }
 .crest-mini { display: inline-block; margin-left: 7px; vertical-align: middle; image-rendering: pixelated; }
+/* a crest just earned: the old one flares and goes, the new one pops in among pixel stars */
+.crest canvas { transform-origin: 50% 55%; }
+.crest.crest-out canvas { animation: crest-out 0.28s ease-in forwards; }
+.crest.crest-in canvas { animation: crest-in 0.6s cubic-bezier(.2, 1.6, .4, 1); }
+@keyframes crest-out { to { transform: scale(1.3); filter: brightness(3); } }
+@keyframes crest-in { 0% { transform: scale(0); filter: brightness(3); } 55% { filter: brightness(1.5); } }
+.crest-sparks { position: absolute; inset: 0; pointer-events: none; }
+.crest-sparks i { position: absolute; left: 50%; top: 50%; width: 0; height: 0; animation: spark 0.7s cubic-bezier(.15, .8, .35, 1) both, spark-out 0.7s ease-in both; }
+.crest-sparks i::before {
+  content: ''; position: absolute; left: -1px; top: -1px; width: 2px; height: 2px; background: #fffbe8;
+  box-shadow: 0 -2px 0 #fffbe8, 0 2px 0 #fffbe8, -2px 0 0 #fffbe8, 2px 0 0 #fffbe8;
+}
+.crest-sparks i.gold::before { background: #ffd24a; box-shadow: 0 -2px 0 #ffd24a, 0 2px 0 #ffd24a, -2px 0 0 #ffd24a, 2px 0 0 #ffd24a; }
+@keyframes spark { 0% { transform: translate(calc(var(--dx) * 0.3), calc(var(--dy) * 0.3)) scale(1.5); } 100% { transform: translate(var(--dx), var(--dy)) scale(0.75); } }
+@keyframes spark-out { 75% { opacity: 1; } 100% { opacity: 0; } }
+.crest-sparks i.glint { left: 0; top: 0; animation: glint 1.2s 0.35s steps(1) both; }
+@keyframes glint {
+  0% { opacity: 1; transform: scale(0.5); } 15% { transform: scale(1); } 30% { transform: scale(1.5); }
+  45% { transform: scale(1); } 60% { transform: scale(0.5); opacity: 1; } 75%, 100% { opacity: 0; }
+}
 
 /* ---- tool bar ------------------------------------------------------------------------------- */
 .tools {
@@ -296,35 +317,6 @@ button, input, select { font: inherit; color: inherit; }
 .result-title.stone { color: var(--blue-d); }
 .result-sub { margin: 3px 0 0; font-size: 16px; color: var(--ink-soft); }
 .result-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
-.result-crest {
-  display: flex; align-items: center; gap: 12px; margin-top: 10px; padding: 6px 12px 6px 8px;
-  background: var(--parch-2); box-shadow: inset 0 0 0 2px var(--timber-1);
-}
-.result-crest[hidden] { display: none; }
-.result-crest p { margin: 0; display: grid; line-height: 1.2; }
-.result-crest p b { font-size: 18px; color: var(--ink); }
-.result-crest p span { font-size: 15px; color: var(--ink-soft); }
-.result-crest p i { font-style: normal; color: var(--ink); }
-.crest-stage { position: relative; flex: none; min-width: 50px; min-height: 46px; display: grid; place-items: center; }
-.crest-stage canvas { display: block; image-rendering: pixelated; filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.3)); }
-.result-crest.missed canvas { filter: grayscale(1) brightness(1.1); opacity: 0.4; }
-.crest-stage.old canvas { animation: crest-wait 0.9s ease-in forwards; }
-.crest-stage.pop canvas { animation: crest-pop 0.6s cubic-bezier(.2, 1.6, .4, 1); }
-.crest-stage.grow canvas { animation: crest-grow 0.55s cubic-bezier(.2, 1.5, .4, 1); }
-@keyframes crest-wait { 70% { transform: scale(1); } 85% { transform: scale(1.12); } 100% { transform: scale(0.9); filter: brightness(2); } }
-@keyframes crest-pop { from { transform: scale(0); } }
-@keyframes crest-grow { from { transform: scale(0.8); filter: brightness(2.2); } }
-/* a little pixel star over the gem just set */
-.crest-glint { position: absolute; width: 0; height: 0; opacity: 0; pointer-events: none; }
-.crest-stage.pop .crest-glint, .crest-stage.grow .crest-glint { animation: glint 1.3s 0.3s steps(1) both; }
-.crest-glint::before {
-  content: ''; position: absolute; left: -2px; top: -2px; width: 4px; height: 4px; background: #fffbe8;
-  box-shadow: 0 -4px 0 #fffbe8, 0 4px 0 #fffbe8, -4px 0 0 #fffbe8, 4px 0 0 #fffbe8;
-}
-@keyframes glint {
-  0% { opacity: 1; transform: scale(0.5); } 15% { transform: scale(1); } 30% { transform: scale(1.5); }
-  45% { transform: scale(1); } 60% { transform: scale(0.5); opacity: 1; } 75%, 100% { opacity: 0; }
-}
 .result-actions .wbtn { flex: 1 1 auto; }
 
 /* ---- the coach's note after a slip: it takes the toolbar's place until answered ------------------ */
