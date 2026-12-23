@@ -1,10 +1,24 @@
 // Every sound in FarBank is synthesised with Web Audio: knocks and thuds for the pieces, plucked
 // strings for the music, and for ambience a soft running stream, birds, crickets and a crackling fire.
+// The tunes themselves are in tunes.js.
+
+import { KEYS, RUNS, runNote, read, beats, pickTune, loadHeard, saveHeard } from './tunes.js';
 
 const A4 = 440;
 const noteHz = semis => A4 * Math.pow(2, semis / 12);
-// Major pentatonic on D, a folk-ish scale for the plucked tunes.
+// Major pentatonic on D, a folk-ish scale for the lanterns' glints.
 const PENTA = [-7, -5, -3, 0, 2, 5, 7, 9, 12, 14, 17, 19, 21, 24];
+// The tunes' home note, in steps from A4, before a game's own key is added.
+const HOME = 2;
+// How each kind of tune is played: the level and brightness of its strings.
+const PLAYED = {
+  start: { lead: 0.2, bright: 0.6, low: 0.13, strum: 0.13, pad: 0 },
+  swap: { lead: 0.2, bright: 0.7, low: 0.15, strum: 0.13, pad: 0 },
+  wood: { lead: 0.3, bright: 0.7, low: 0.2, strum: 0.16, pad: 0.03 },
+  stone: { lead: 0.3, bright: 0.7, low: 0.22, strum: 0.16, pad: 0.03 },
+  lose: { lead: 0.22, bright: 0.4, low: 0.15, strum: 0.12, pad: 0.02 },
+};
+const FEW = 72;    // how many strings are kept ready at once
 
 // How loud the stream sits under the other sounds.
 const STREAM_LEVEL = 0.5;
@@ -95,6 +109,15 @@ export class Sound {
     this.buffers = new Map();
     this.lastPlay = new Map();
     this.night = 0;
+    this.heard = loadHeard();
+    this.newKey();
+  }
+
+  // Each game has its own key and its own way of running up the winning chain.
+  newKey() {
+    const others = KEYS.filter(k => k !== this.key);
+    this.key = others[Math.floor(Math.random() * others.length)];
+    this.run = Math.floor(Math.random() * RUNS.length);
   }
 
   // Must be called from a user gesture (browsers keep audio muted until then).
@@ -159,36 +182,117 @@ export class Sound {
 
   // Karplus–Strong plucked string, cached per pitch.
   pluckBuffer(hz, bright = 0.5) {
-    const key = `${Math.round(hz * 10)}:${bright}`;
-    if (this.buffers.has(key)) return this.buffers.get(key);
-    const c = this.ctx, sr = c.sampleRate, len = Math.floor(sr * 1.6);
+    const key = `${Math.round(hz * 10)}:${bright}`, kept = this.buffers.get(key);
+    if (kept) { this.buffers.delete(key); this.buffers.set(key, kept); return kept; }   // the newest used go last
+    const c = this.ctx, sr = c.sampleRate, len = Math.floor(sr * (hz < 260 ? 2.2 : 1.6)), out = Math.floor(sr * 0.5);
     const buf = c.createBuffer(1, len, sr), d = buf.getChannelData(0);
-    const period = Math.max(2, Math.round(sr / hz));
+    const blend = 0.5 * (1 - bright * 0.6);     // less averaging → brighter, longer ring
+    // the ring holds a whole number of samples, so the string sounds a shade off: `tune` puts it right
+    const period = Math.max(2, Math.round(sr / hz + blend));
     const ring = new Float32Array(period);
     // excite with noise, softened a little for darker tones
     let lp = 0;
-    for (let i = 0; i < period; i++) { lp += (Math.random() * 2 - 1 - lp) * (0.35 + bright * 0.6); ring[i] = lp; }
+    const soft = 0.35 + bright * 0.6;
+    for (let i = 0; i < period; i++) { lp += (Math.random() * 2 - 1 - lp) * soft; ring[i] = lp; }
+    // the same strength for every string, however the noise fell
+    const mean = ring.reduce((sum, v) => sum + v, 0) / period, rms = Math.sqrt(ring.reduce((sum, v) => sum + (v - mean) ** 2, 0) / period);
+    const even = Math.sqrt(soft / (2 - soft) / 3) / (rms || 1);
+    for (let i = 0; i < period; i++) ring[i] = (ring[i] - mean) * even;
     const damp = 0.9965;
-    const blend = 0.5 * (1 - bright * 0.6);     // less averaging → brighter, longer ring
     let idx = 0;
     for (let i = 0; i < len; i++) {
       const a = ring[idx], b = ring[(idx + 1) % period];
-      d[i] = a * Math.min(1, i / 30);
+      d[i] = a * Math.min(1, i / 30, (len - i) / out);      // it dies away to nothing, never cut short
       ring[idx] = damp * (a * (1 - blend) + b * blend);
       idx = (idx + 1) % period;
     }
-    this.buffers.set(key, buf);
-    return buf;
+    const string = { buf, tune: hz * (period - blend) / sr };
+    this.buffers.set(key, string);
+    if (this.buffers.size > FEW) this.buffers.delete(this.buffers.keys().next().value);
+    return string;
   }
 
-  pluck(t, semis, { gain = 0.35, bright = 0.55, pan = 0 } = {}) {
-    const c = this.ctx, src = c.createBufferSource();
-    src.buffer = this.pluckBuffer(noteHz(semis), bright);
+  // One plucked note; `key` moves it by that many steps without needing a string of its own.
+  pluck(t, semis, { gain = 0.35, bright = 0.55, pan = 0, key = 0 } = {}) {
+    const c = this.ctx, src = c.createBufferSource(), string = this.pluckBuffer(noteHz(semis), bright);
+    src.buffer = string.buf;
+    src.playbackRate.value = string.tune * Math.pow(2, key / 12);
     const g = c.createGain(); g.gain.value = gain;
     let node = src.connect(g);
     if (c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = pan; node = node.connect(p); }
     node.connect(this.sfx);
     src.start(t);
+  }
+
+  // A chord held softly for `dur` seconds, as on a small squeezebox.
+  reed(t, notes, dur, gain) {
+    const c = this.ctx, f = c.createBiquadFilter(), g = c.createGain();
+    f.type = 'lowpass'; f.frequency.value = 1000; f.Q.value = 0.5;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(gain, t + Math.min(0.14, dur * 0.5));
+    g.gain.setValueAtTime(gain, t + dur);
+    g.gain.setTargetAtTime(0, t + dur, 0.12);
+    f.connect(g).connect(this.sfx);
+    for (const n of notes) for (const cents of [-4, 4]) {
+      const o = c.createOscillator();
+      o.type = 'triangle'; o.frequency.value = noteHz(n); o.detune.value = cents;
+      o.connect(f); o.start(t); o.stop(t + dur + 0.9);
+    }
+  }
+
+  // Play a tune from the songbook (tunes.js) in this game's key. No two playings are quite alike: the
+  // pace shifts a little and each note lands a hair early, late, softer or louder, as from a hand.
+  tune(kind, t, tn = null) {
+    if (!tn) {
+      tn = pickTune(kind, this.heard[kind]);
+      this.heard[kind] = [...this.heard[kind], tn.name].slice(-12);
+      saveHeard(this.heard);
+    }
+    const as = PLAYED[kind], vol = tn.level || 1, key = this.key, beat = tn.beat * (0.96 + Math.random() * 0.08);
+    const when = at => at * beat + (at ? Math.random() * 0.012 : 0), touch = () => vol * (0.92 + Math.random() * 0.16);
+    const lead = read(tn.lead), low = read(tn.low), span = part => Math.max(1, part.length - 1);
+    const side = k => (tn.cross ? -0.6 + 1.2 * k : -0.2);
+    const notes = [], note = (after, n, how) => notes.push([after, n + HOME, { key, ...how }]);
+    lead.forEach((e, i) => {
+      const s = when(e.at), pan = side(i / span(lead));
+      for (const n of e.notes) {
+        note(s, n, { gain: as.lead * touch(), bright: as.bright, pan });
+        if (tn.double) note(s + 0.01, n - 12, { gain: as.lead * 0.47 * touch(), bright: 0.4, pan: -pan });
+      }
+    });
+    low.forEach((e, i) => {
+      for (const n of e.notes) note(when(e.at), n, { gain: as.low * touch(), bright: 0.4, pan: tn.cross ? -side(i / span(low)) : 0.25 });
+    });
+    for (const e of read(tn.strum)) {
+      const s = when(e.at), up = Math.random() < 0.25;     // brushed down the strings, now and then up them
+      e.notes.forEach((n, i) => note(s + (up ? e.notes.length - 1 - i : i) * 0.025, n, { gain: as.strum * touch(), bright: 0.6 }));
+    }
+    if (tn.echo && lead.length) {                          // the gorge answers
+      const e = lead[lead.length - 1];
+      [[0.36, 0.3, 0.6], [0.74, 0.13, -0.6]].forEach(([d, k, pan]) => note(e.at * beat + d, e.notes[0], { gain: as.lead * k * vol, bright: 0.4, pan }));
+    }
+    // Every string is made before the first note is timed: made on the way, they could hold up the
+    // opening notes on a slow device.
+    for (const [, n, how] of notes) this.pluckBuffer(noteHz(n), how.bright);
+    t = Math.max(t, this.ctx.currentTime + 0.01);
+    for (const [after, n, how] of notes) this.pluck(t + after, n, how);
+    const held = read(tn.pad);
+    held.forEach((e, i) => this.reed(t + e.at * beat, e.notes.map(n => n + HOME + key), held[i + 1] ? (held[i + 1].at - e.at) * beat : 0.55, as.pad * vol));
+    for (const at of beats(tn.wood)) this.tap(t + when(at), 'wood', vol);
+    for (const at of beats(tn.stone)) this.tap(t + when(at), 'stone', vol);
+  }
+
+  // A soft knock in time with a tune: a mallet on timber (from the Woodsman's side) or on stone.
+  tap(t, on, vol = 1) {
+    let out = this.sfx;
+    if (this.ctx.createStereoPanner) { out = this.ctx.createStereoPanner(); out.pan.value = on === 'wood' ? -0.35 : 0.35; out.connect(this.sfx); }
+    if (on === 'wood') {
+      this.tone(t, { freq: 250, to: 165, type: 'triangle', gain: 0.2 * vol, decay: 0.08, dest: out });
+      this.hit(t, { freq: 1300, q: 2.5, gain: 0.16 * vol, decay: 0.04, dest: out });
+    } else {
+      this.tone(t, { freq: 150, to: 92, gain: 0.24 * vol, decay: 0.13, dest: out });
+      this.hit(t, { freq: 1750, q: 3.5, gain: 0.14 * vol, decay: 0.04, dest: out });
+    }
   }
 
   play(name, opts = {}) {
@@ -270,8 +374,14 @@ export class Sound {
         break;
       case 'swap':
         this.hit(t, { type: 'highpass', freq: 1200, q: 0.7, gain: 0.15, attack: 0.15, decay: 0.35 });
-        [0, 4, 7, 12].forEach((s, i) => this.pluck(t + 0.05 + i * 0.07, s + 2, { gain: 0.22, bright: 0.7 }));
+        this.tune('swap', t + 0.05);
         break;
+      case 'clear': {   // the old game swept off the board: a soft brush, and a few pieces tumbling
+        const span = opts.span || 0.4, k = Math.min(7, opts.count || 4);
+        this.hit(t, { freq: 850 + Math.random() * 250, q: 0.6, gain: 0.13, attack: span * 0.5, decay: 0.3 });
+        for (let i = 0; i < k; i++) this.tap(t + 0.03 + (i + Math.random() * 0.7) / k * span, Math.random() < 0.5 ? 'wood' : 'stone', 0.3 + Math.random() * 0.25);
+        break;
+      }
       case 'hover':
         this.tone(t, { freq: 1400 + Math.random() * 100, type: 'sine', gain: 0.025, decay: 0.03 });
         break;
@@ -292,30 +402,26 @@ export class Sound {
       case 'tick':
         this.tone(t, { freq: 1800, type: 'square', gain: 0.03, decay: 0.02 });
         break;
-      case 'chime': {   // one step of the victory run, climbing the scale
-        const k = Math.min(PENTA.length - 1, opts.step || 0);
-        this.pluck(t, PENTA[k] + (opts.low ? -12 : 0), { gain: 0.28, bright: 0.65, pan: (opts.pan || 0) * 0.6 });
+      case 'chime': {   // one step of the run up the winning chain; lower and softer when it isn't yours
+        const n = runNote(this.run, opts.k || 0, opts.len || 1) + HOME;
+        this.pluck(t, n - (opts.low ? 12 : 0), { gain: opts.low ? 0.22 : 0.28, bright: opts.low ? 0.4 : 0.65, pan: (opts.pan || 0) * 0.6, key: this.key });
         break;
       }
-      case 'fanfare': {   // a little frontier flourish
-        const tune = opts.winner === 2 ? [[0, 0], [7, 0.16], [12, 0.32], [9, 0.48], [12, 0.6], [16, 0.75], [19, 0.95]]
-          : [[0, 0], [4, 0.14], [7, 0.28], [12, 0.42], [11, 0.56], [12, 0.66], [16, 0.82], [19, 1.0]];
-        for (const [s, d] of tune) { this.pluck(t + d, s + 2, { gain: 0.3, bright: 0.7, pan: -0.2 }); this.pluck(t + d + 0.01, s - 10, { gain: 0.14, bright: 0.4, pan: 0.2 }); }
-        [[-10, -3, 2], [-5, 2, 7]].forEach((ch, k) => ch.forEach((s, i) => this.pluck(t + 1.25 + k * 0.3 + i * 0.025, s + 2, { gain: 0.16, bright: 0.6 })));
+      case 'fanfare':     // a little frontier flourish for the bridge or the wall
+        this.tune(opts.winner === 2 ? 'stone' : 'wood', t);
         break;
-      }
       case 'crest': {   // a crest sparkling onto your card: a quick, soft twinkle over a low note
         const pan = opts.pan || 0;
         if (opts.soft) {   // a win noted behind the crest: just two quiet notes
-          [[7, 0], [12, 0.09]].forEach(([s, d]) => this.pluck(t + d, s - 1, { gain: 0.09, bright: 0.45, pan }));
+          [[7, 0], [12, 0.09]].forEach(([s, d]) => this.pluck(t + d, s + HOME, { gain: 0.09, bright: 0.45, pan, key: this.key }));
           break;
         }
-        [[0, 0], [7, 0.07], [12, 0.14], [16, 0.22]].forEach(([s, d], i) => this.pluck(t + d, s - 1, { gain: 0.15 - i * 0.02, bright: 0.55, pan }));
-        this.pluck(t + 0.02, -13, { gain: 0.11, bright: 0.35, pan: pan * 0.5 });
+        [[-5, 0], [4, 0.07], [7, 0.14], [12, 0.22]].forEach(([s, d], i) => this.pluck(t + d, s + HOME, { gain: 0.15 - i * 0.02, bright: 0.55, pan, key: this.key }));
+        this.pluck(t + 0.02, HOME - 12, { gain: 0.11, bright: 0.35, pan: pan * 0.5, key: this.key });
         break;
       }
       case 'lose':
-        [[7, 0], [5, 0.25], [2, 0.5], [0, 0.85]].forEach(([s, d]) => this.pluck(t + d, s - 3, { gain: 0.22, bright: 0.4 }));
+        this.tune('lose', t);
         break;
       // Visitors to the board, on the ambience channel (quiet, short, off with the ambience)
       case 'chirp':     // a bird landing: a few soft notes
@@ -450,7 +556,8 @@ export class Sound {
         this.hit(t, { type: 'lowpass', freq: 300, q: 0.7, gain: 0.04, decay: 0.06, dest: this.amb });
         break;
       case 'start':
-        [[0, 0], [7, 0.1], [12, 0.2]].forEach(([s, d]) => this.pluck(t + d, s + 2, { gain: 0.2, bright: 0.6 }));
+        this.newKey();
+        this.tune('start', t);
         break;
       default: break;
     }

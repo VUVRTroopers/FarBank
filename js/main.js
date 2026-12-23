@@ -497,8 +497,8 @@ async function setUpGame(setup, opts) {
     for (let i = 0; i < board.cells.length; i++) if (board.cells[i] !== EMPTY) left.push(i);
     if (left.length) {
       const step = Math.min(0.014, 0.5 / left.length);
+      sound.play('clear', { count: left.length, span: left.length * step + 0.15 });
       left.forEach((cell, k) => board.tweens.add(k * step, 0, () => { if (board.cells[cell] !== EMPTY) board.remove(cell, { fast: true, silent: true }); }));
-      sound.play('swap');
       await sleep(((left.length - 1) * step + 0.32) * 1000 + 40);
     }
     if (app.game !== g) return;
@@ -2020,7 +2020,8 @@ function celebrate(w, path, youLost) {
     const hero = cast.get(KIND[w]), loser = cast.get(KIND[other(w)]);
     loser.goHome(); loser.sulk();
     stage.keeper.celebrate();             // the keeper comes out onto the step to clap
-    const finale = () => sound.play(youLost ? 'lose' : 'fanfare', { winner: w });
+    let rung = false;                     // one closing tune a game, even if the walk is skipped once it has begun
+    const finale = () => { if (!rung) sound.play(youLost ? 'lose' : 'fanfare', { winner: w }); rung = true; };
     if (!path) { board.victoryBegin(w); hero.goHome(); hero.cheer(); finale(); setTimeout(resolve, 1200); return; }
     const route = heroRoute(path, w), cells = route.path, len = cells.length;
     stage.resetZoom();                    // the whole run, bank to bank, in view
@@ -2049,7 +2050,7 @@ function celebrate(w, path, youLost) {
       const cell = cells[k];
       board.waveCell(cell);
       const sx = stage.toScreen(...board.cellPos(cell)).x / stage.cssW;
-      sound.play('chime', { step: Math.round((k * 13) / Math.max(1, len - 1)), pan: sx * 2 - 1, force: true });
+      sound.play('chime', { k, len, low: youLost, pan: sx * 2 - 1, force: true });
     };
     const per = 0.065, t0 = 0.15;
     board.tweens.add(t0, 0, () => { if (live()) { board.edgeGlow(route.sides[0], w); sound.play('stone-heavy', { force: true }); } });
