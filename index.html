@@ -27,7 +27,7 @@
 <meta property="og:image:alt" content="FarBank: a hex board spanning a river gorge at golden hour, red timber decks and blue stone towers racing across it, with a log cabin, pines and a campfire on the banks.">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preload" href="fonts/pixelify-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=16326bf759">
+<link rel="stylesheet" href="style.css?v=7162409426">
 </head>
 <body>
 <div id="safe-probe" class="safe-probe" aria-hidden="true"></div>
@@ -77,6 +77,10 @@
         <p id="result-title" class="result-title">The bridge is built!</p>
         <p id="result-sub" class="result-sub"></p>
       </div>
+      <span class="keep">
+        <button class="wbtn sq" type="button" data-rec="save" data-icon="save" title="Save this game" aria-label="Save this game"></button>
+        <button class="wbtn sq" type="button" data-rec="share" data-icon="share" title="Share this game" aria-label="Share this game"></button>
+      </span>
     </div>
     <div id="turns" class="turns" hidden>
       <p class="turns-head"><b>Where it turned</b><span id="turns-note"></span></p>
@@ -139,6 +143,8 @@
   <aside id="ledger" class="ledger" hidden aria-label="Moves">
     <div class="ledger-head">
       <b>Moves</b>
+      <button class="wbtn sq small" type="button" data-rec="save" data-icon="save" title="Save this game" aria-label="Save this game" hidden></button>
+      <button class="wbtn sq small" type="button" data-rec="share" data-icon="share" title="Share this game" aria-label="Share this game" hidden></button>
       <button id="ledger-close" class="wbtn sq small" type="button" aria-label="Close moves" data-icon="close"></button>
     </div>
     <div id="review-bar" class="review-bar" hidden>
@@ -171,7 +177,7 @@
     </fieldset>
     <section id="f-online" class="lobby" hidden aria-labelledby="lobby-title">
       <label id="lobby-name-row" class="lobby-name" hidden><span>Your name</span><input id="lobby-name" type="text" maxlength="20" autocomplete="nickname" spellcheck="false" placeholder="Shown to other players"></label>
-      <div class="lobby-head"><b id="lobby-title">Open games</b><span id="lobby-here" class="lobby-here"></span></div>
+      <div class="lobby-head"><b id="lobby-title">Games</b><span id="lobby-here" class="lobby-here"></span></div>
       <ul id="lobby-list" class="lobby-list" aria-live="polite"></ul>
       <p id="lobby-note" class="lobby-note"></p>
     </section>
@@ -223,7 +229,12 @@
 
     <div class="menu-actions">
       <button id="menu-continue" class="wbtn" type="button" hidden>Continue game</button>
-      <button id="menu-start" class="wbtn primary big" type="submit" value="start" autofocus>New game</button>
+      <button id="menu-saved" class="wbtn" type="button" title="Continue your own game" hidden>My game</button>
+      <span class="start">
+        <button id="menu-start" class="wbtn primary big" type="submit" value="start" autofocus>New game</button>
+        <button id="menu-open" class="wbtn sq big" type="button" data-icon="open" title="Open a saved game" aria-label="Open a saved game"></button>
+      </span>
+      <input id="open-file" type="file" hidden aria-hidden="true" tabindex="-1">
     </div>
     <div class="menu-links">
       <button id="menu-rules" class="link" type="button">How to play</button>
@@ -356,45 +367,46 @@
 <script type="importmap">
 {
   "imports": {
-    "./js/ai-worker.js": "./js/ai-worker.js?v=16326bf759",
-    "./js/ai.js": "./js/ai.js?v=16326bf759",
-    "./js/analysis.js": "./js/analysis.js?v=16326bf759",
-    "./js/audio.js": "./js/audio.js?v=16326bf759",
-    "./js/board.js": "./js/board.js?v=16326bf759",
-    "./js/bow.js": "./js/bow.js?v=16326bf759",
-    "./js/brain.js": "./js/brain.js?v=16326bf759",
-    "./js/characters.js": "./js/characters.js?v=16326bf759",
-    "./js/coach.js": "./js/coach.js?v=16326bf759",
-    "./js/cranes.js": "./js/cranes.js?v=16326bf759",
-    "./js/fauna.js": "./js/fauna.js?v=16326bf759",
-    "./js/firebase-config.js": "./js/firebase-config.js?v=16326bf759",
-    "./js/firebase-room.js": "./js/firebase-room.js?v=16326bf759",
-    "./js/fx.js": "./js/fx.js?v=16326bf759",
-    "./js/geo.js": "./js/geo.js?v=16326bf759",
-    "./js/hex.js": "./js/hex.js?v=16326bf759",
-    "./js/keeper.js": "./js/keeper.js?v=16326bf759",
-    "./js/main.js": "./js/main.js?v=16326bf759",
-    "./js/marks.js": "./js/marks.js?v=16326bf759",
-    "./js/netplay.js": "./js/netplay.js?v=16326bf759",
-    "./js/online.js": "./js/online.js?v=16326bf759",
-    "./js/pixel.js": "./js/pixel.js?v=16326bf759",
-    "./js/props.js": "./js/props.js?v=16326bf759",
-    "./js/reasons.js": "./js/reasons.js?v=16326bf759",
-    "./js/sightings.js": "./js/sightings.js?v=16326bf759",
-    "./js/sprites.js": "./js/sprites.js?v=16326bf759",
-    "./js/stage.js": "./js/stage.js?v=16326bf759",
-    "./js/structures.js": "./js/structures.js?v=16326bf759",
-    "./js/taps.js": "./js/taps.js?v=16326bf759",
-    "./js/textures.js": "./js/textures.js?v=16326bf759",
-    "./js/three.js": "./js/three.js?v=16326bf759",
-    "./js/timber.js": "./js/timber.js?v=16326bf759",
-    "./js/tunes.js": "./js/tunes.js?v=16326bf759",
-    "./js/wildlife.js": "./js/wildlife.js?v=16326bf759",
-    "./js/world.js": "./js/world.js?v=16326bf759"
+    "./js/ai-worker.js": "./js/ai-worker.js?v=7162409426",
+    "./js/ai.js": "./js/ai.js?v=7162409426",
+    "./js/analysis.js": "./js/analysis.js?v=7162409426",
+    "./js/audio.js": "./js/audio.js?v=7162409426",
+    "./js/board.js": "./js/board.js?v=7162409426",
+    "./js/bow.js": "./js/bow.js?v=7162409426",
+    "./js/brain.js": "./js/brain.js?v=7162409426",
+    "./js/characters.js": "./js/characters.js?v=7162409426",
+    "./js/coach.js": "./js/coach.js?v=7162409426",
+    "./js/cranes.js": "./js/cranes.js?v=7162409426",
+    "./js/fauna.js": "./js/fauna.js?v=7162409426",
+    "./js/firebase-config.js": "./js/firebase-config.js?v=7162409426",
+    "./js/firebase-room.js": "./js/firebase-room.js?v=7162409426",
+    "./js/fx.js": "./js/fx.js?v=7162409426",
+    "./js/geo.js": "./js/geo.js?v=7162409426",
+    "./js/hex.js": "./js/hex.js?v=7162409426",
+    "./js/keeper.js": "./js/keeper.js?v=7162409426",
+    "./js/main.js": "./js/main.js?v=7162409426",
+    "./js/marks.js": "./js/marks.js?v=7162409426",
+    "./js/netplay.js": "./js/netplay.js?v=7162409426",
+    "./js/online.js": "./js/online.js?v=7162409426",
+    "./js/pixel.js": "./js/pixel.js?v=7162409426",
+    "./js/props.js": "./js/props.js?v=7162409426",
+    "./js/reasons.js": "./js/reasons.js?v=7162409426",
+    "./js/record.js": "./js/record.js?v=7162409426",
+    "./js/sightings.js": "./js/sightings.js?v=7162409426",
+    "./js/sprites.js": "./js/sprites.js?v=7162409426",
+    "./js/stage.js": "./js/stage.js?v=7162409426",
+    "./js/structures.js": "./js/structures.js?v=7162409426",
+    "./js/taps.js": "./js/taps.js?v=7162409426",
+    "./js/textures.js": "./js/textures.js?v=7162409426",
+    "./js/three.js": "./js/three.js?v=7162409426",
+    "./js/timber.js": "./js/timber.js?v=7162409426",
+    "./js/tunes.js": "./js/tunes.js?v=7162409426",
+    "./js/wildlife.js": "./js/wildlife.js?v=7162409426",
+    "./js/world.js": "./js/world.js?v=7162409426"
   }
 }
 </script>
-<script type="module" src="js/main.js?v=16326bf759"></script>
+<script type="module" src="js/main.js?v=7162409426"></script>
 <!-- stamp: end -->
 </body>
 </html>

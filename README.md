@@ -72,7 +72,9 @@ That's the whole rulebook. The depth is in shapes like the one Hex players call 
   None of it ever reaches into an empty hex, so you can read the position at a glance.
 - **Life around the board:** deer, rabbits, ducks with their ducklings, a heron, frogs and, at dusk, a fox come and go on the banks and the river. Birds land on the pieces and squirrels run along the decks, but nothing ever stands on a cell. Some sights are rare enough that you may play a hundred games before you meet them.
 - **Things to tap:** the scenery answers back. Knock on the cabin and the old keeper comes to the door to see who it was. The rest is yours to find.
-- **Online play** with an open-games lobby. The host picks side, board size, swap rule and clock. Dropped connections and reloads pick the game back up, and rematches swap sides.
+- **Online play** with a lobby. The host picks side, board size, swap rule and clock. Dropped connections and reloads pick the game back up, and rematches swap sides.
+- **Look on** at any online game in progress: tap the eye beside it, the pieces fly up to where the game has got to, and you follow it live. The players aren't told.
+- **Keep a game** when it ends: save it as an SGF file, the format other Hex programs read, or share it as a link that holds the whole game. Open one from the folder in the menu, by dropping the file on the page, or by pasting it, then step through the moves.
 - 7×7 to 13×13 boards, game clocks, undo, hints, move review, keyboard play and a reduced-motion setting.
 - Four pixel sizes, from Chunky to Sharp, which draws the scene at your screen's own resolution.
 - **An app for your home screen** that opens full screen and plays offline (see below).
@@ -171,7 +173,8 @@ npm run stamp
 - `js/three.js`: loads three.js from jsDelivr, falling back to unpkg.
 - `js/audio.js`: sound effects, music and ambience (the stream is a soft, slowly breathing hush of shaped noise, drawn fresh as it plays, so it is never a recording or a loop).
 - `js/tunes.js`: the songbook, 36 short tunes written as `note@beat`. Each game picks its own key, and no tune comes back until at least half the others of its kind have played. Add a line to add a tune.
-- `js/online.js`, `js/netplay.js`: online play (the lobby and the match, and the protocol under them).
+- `js/online.js`, `js/netplay.js`: online play (the lobby, the match, looking on at other people's, and the protocol under them).
+- `js/record.js`: games as SGF files and as links, written and read.
 - `js/firebase-room.js`, `js/firebase-config.js`, `firebase/database.rules.json`: online play over Firebase.
 - `brand/`: the tab and app icons, and the picture shown when a link to the game is shared. If you host your own copy, change the `og:url` and `og:image` addresses in `index.html` to yours.
 - `manifest.webmanifest`: what makes it installable: the name, icons, colours and full-screen display. Its `id`, `/FarBank/`, is how browsers tell the installed app apart from any other app on the same site. If you host your copy under another folder, or alongside another installable app, give it an `id` of its own, such as `/YourFolder/`. A relative one like `./` means the site's root, so two apps with it are taken for one.

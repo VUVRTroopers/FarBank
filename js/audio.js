@@ -2,7 +2,7 @@
 // strings for the music, and for ambience a soft running stream, birds, crickets and a crackling fire.
 // The tunes themselves are in tunes.js.
 
-import { KEYS, RUNS, runNote, read, beats, pickTune, loadHeard, saveHeard } from './tunes.js';
+import { KEYS, RUNS, runNote, read, beats, pickTune, loadHeard, saveHeard, assemblyPace } from './tunes.js';
 
 const A4 = 440;
 const noteHz = semis => A4 * Math.pow(2, semis / 12);
@@ -282,6 +282,14 @@ export class Sound {
     for (const at of beats(tn.stone)) this.tap(t + when(at), 'stone', vol);
   }
 
+  // One light knock of an assembly: timber from the left, stone from the right, its pitch set by `up`.
+  tapAt(t, wood, up, vol) {
+    let out = this.sfx;
+    if (this.ctx.createStereoPanner) { out = this.ctx.createStereoPanner(); out.pan.value = wood ? -0.3 : 0.3; out.connect(this.sfx); }
+    this.tone(t, wood ? { freq: 225 * up, to: 150 * up, type: 'triangle', gain: 0.13 * vol, decay: 0.07, dest: out } : { freq: 142 * up, to: 90 * up, gain: 0.16 * vol, decay: 0.1, dest: out });
+    this.hit(t, { freq: (wood ? 1250 : 1700) * up, q: 3, gain: 0.09 * vol, decay: 0.035, dest: out });
+  }
+
   // A soft knock in time with a tune: a mallet on timber (from the Woodsman's side) or on stone.
   tap(t, on, vol = 1) {
     let out = this.sfx;
@@ -380,6 +388,16 @@ export class Sound {
         const span = opts.span || 0.4, k = Math.min(7, opts.count || 4);
         this.hit(t, { freq: 850 + Math.random() * 250, q: 0.6, gain: 0.13, attack: span * 0.5, decay: 0.3 });
         for (let i = 0; i < k; i++) this.tap(t + 0.03 + (i + Math.random() * 0.7) / k * span, Math.random() < 0.5 ? 'wood' : 'stone', 0.3 + Math.random() * 0.25);
+        break;
+      }
+      case 'assemble': {   // a whole game going up at speed: a patter of knocks, gathering pace and climbing
+        const span = opts.span || 1, all = opts.pieces || [], k = Math.min(18, all.length);
+        for (let i = 0; i < k; i++) {
+          const wood = all[Math.floor(i / k * all.length)][1] === 1, up = 1 + 0.45 * i / k + Math.random() * 0.06, v = 0.75 + 0.25 * i / k;
+          this.tapAt(t + 0.1 + span * assemblyPace(i / k), wood, up, v);
+        }
+        this.tone(t + span + 0.42, { freq: 104, to: 60, gain: 0.2, decay: 0.22 });      // and it all settles
+        this.hit(t + span + 0.42, { type: 'lowpass', freq: 480, q: 0.7, gain: 0.13, decay: 0.18 });
         break;
       }
       case 'hover':

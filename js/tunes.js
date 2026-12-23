@@ -109,3 +109,8 @@ export function loadHeard() {
 export function saveHeard(heard) {
   try { localStorage.setItem(KEY, JSON.stringify(heard)); } catch { /* private mode: it lasts the visit */ }
 }
+
+// The pace of a whole game going up at speed: how far through it (0..1) the piece this far down the
+// list comes down. The first few at a builder's pace, then faster and faster. The board (board.js,
+// assemble) and the patter that goes with it (audio.js) both keep to it.
+export const assemblyPace = u => Math.pow(u, 0.72);

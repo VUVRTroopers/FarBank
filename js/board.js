@@ -12,6 +12,7 @@ import { analyse } from './analysis.js';
 import { Structures } from './structures.js';
 import { Wildlife } from './wildlife.js';
 import * as Tm from './timber.js';
+import { assemblyPace } from './tunes.js';
 
 const FWD = [0, 1, 5];                  // DIRS indices that own a connector (the other three are opposites)
 const K = Tm.K;                         // overall piece scale
@@ -634,7 +635,8 @@ export class Board3D {
   }
 
   // Animated placement. Returns the time (s) until it has settled.
-  place(i, player, { fast = false } = {}) {
+  // `quiet`: one of many pieces going up at once (assemble), so no sounds or sparkle of its own.
+  place(i, player, { fast = false, quiet = false } = {}) {
     const tok = this.renew(i);
     this.clearPiece(i);
     this.cells[i] = player;
@@ -658,13 +660,13 @@ export class Board3D {
           p.drop = (1 - bounce(t)) * 0.7;
           this.writePart(p, 1);
         }, () => {
-          this.sound('plank', { index: k, x, z });
-          this.kick(i, -0.2);
+          if (!quiet) this.sound('plank', { index: k, x, z });
+          this.kick(i, quiet ? -0.1 : -0.2);
           if (k === 0 || k === order.length - 1) this.dust(p.pos[0], p.pos[2], 4, 0x9a7a5a);
         });
       });
       T.add(0.6 * speed, 0, () => this.refreshLinks(false, i));
-      this.sparkle(x, z, WOOD, 0.55 * speed);
+      if (!quiet) this.sparkle(x, z, WOOD, 0.55 * speed);
       return 0.85 * speed;
     } else {
       const [base, mid, cap] = parts;
@@ -673,15 +675,24 @@ export class Board3D {
         const e = t < 0.75 ? easeIn(t / 0.75) : 1 - Math.sin(((t - 0.75) / 0.25) * Math.PI) * 0.08;
         p.drop = (1 - e) * h;
         this.writePart(p, 1);
-      }, () => { this.sound(sfx, { x, z }); this.kick(i, kick); });
+      }, () => { if (!quiet) this.sound(sfx, { x, z }); this.kick(i, quiet ? kick * 0.5 : kick); });
       drop(base, 0, 0.2, 0.9, 'stone-heavy', -0.6);
       drop(mid, 0.15, 0.17, 0.8, 'stone', -0.3);
       drop(cap, 0.28, 0.15, 0.7, 'stone-light', -0.2);
-      T.add(0.2 * speed, 0, () => { this.dust(x, z, 14, 0x9a958c, true); this.shake = Math.max(this.shake || 0, 0.12); });
+      T.add(0.2 * speed, 0, () => { this.dust(x, z, quiet ? 5 : 14, 0x9a958c, true); if (!quiet) this.shake = Math.max(this.shake || 0, 0.12); });
       T.add(0.5 * speed, 0, () => this.refreshLinks(false, i));
-      this.sparkle(x, z, STONE, 0.45 * speed);
+      if (!quiet) this.sparkle(x, z, STONE, 0.45 * speed);
       return 0.8 * speed;
     }
+  }
+
+  // A whole position going up at speed on an empty board: its pieces ([cell, player], in the order they
+  // were played) come down one after another, the first few at a builder's pace and the rest faster and
+  // faster. Opening a saved game, or joining one that is being played. Returns how long it takes (s).
+  assemble(pieces, span) {
+    const at = k => span * assemblyPace(k / pieces.length);
+    pieces.forEach(([cell, player], k) => this.tweens.add(at(k), 0, () => { if (this.cells[cell] === EMPTY) this.place(cell, player, { fast: true, quiet: true }); }));
+    return pieces.length ? at(pieces.length - 1) + 0.5 : 0;
   }
 
   // Animated removal (undo).

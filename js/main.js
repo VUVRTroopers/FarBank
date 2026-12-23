@@ -13,6 +13,7 @@ import { STAND } from './board.js';
 import { HEX_R, clamp } from './geo.js';
 import { Online } from './online.js';
 import { encodeMoves, cleanName } from './netplay.js';
+import { toSgf, toLink, fromLink, readRecord, fileName } from './record.js';
 import { Coach } from './coach.js';
 import { explain, critique, TIPS } from './reasons.js';
 import { sightings } from './sightings.js';
@@ -90,6 +91,14 @@ const onlineGame = () => !!app.used && app.used.mode === 'online';
 const oppName = () => online.oppName || NAME[online.oppSeat];
 const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const watching = () => (app.used ? app.used.mode : app.setup.mode) === 'watch';
+// Someone else's game: a saved one opened to go back over ('record'), or one being played online that
+// this page is looking on at ('spectate'). Nothing on the board is this player's to do.
+const recorded = () => !!app.used && app.used.mode === 'record';
+const spectating = () => !!app.used && app.used.mode === 'spectate';
+const lookingOn = () => recorded() || spectating();
+// Who sits on side p there: the name the record or the platform gives them, or ''.
+const nameThere = p => (recorded() ? app.used.names[p] : spectating() && online.look && online.look.now ? online.nameOf(online.look.now.by[p]) : '');
+const sideName = p => nameThere(p) || NAME[p];
 const levelOf = p => { const u = app.used || app.setup; const l = watching() && p === WOOD ? u.levelw : u.level; return LEVEL_NAME[l] ? l : 'journeyman'; };
 const humanSide = () => (app.seats[WOOD] === 'human' && app.seats[STONE] !== 'human' ? WOOD : app.seats[STONE] === 'human' && app.seats[WOOD] !== 'human' ? STONE : 0);
 const anyDialogOpen = () => !!document.querySelector('dialog[open]');
@@ -111,13 +120,19 @@ function loadLocal() {
 }
 
 function snapshot() {
-  const g = app.game;
   return {
     v: 1,
     settings: { ...app.settings },
     setup: { ...app.setup },
-    current: g && app.phase === 'play' && app.used && !onlineGame() ? { game: g.toJSON(), seats: { ...app.seats }, used: { ...app.used }, clock: app.clock ? { ...app.clock } : null, elapsed: Date.now() - app.started, aided: [...app.aided] } : null,
+    // the game in progress, or one put aside: found at start-up, or left to look at someone else's
+    current: myGame() || app.saved,
   };
+}
+// This player's own unfinished game, as it is kept; null if there is none on the board.
+function myGame() {
+  const g = app.game;
+  if (!g || app.phase !== 'play' || !app.used || onlineGame() || lookingOn()) return null;
+  return { game: g.toJSON(), seats: { ...app.seats }, used: { ...app.used }, clock: app.clock ? { ...app.clock } : null, elapsed: Date.now() - app.started, aided: [...app.aided] };
 }
 function save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(snapshot())); } catch { /* private mode or full: play on */ } }
 
@@ -252,7 +267,7 @@ function setupFormState() {
 
 // The open games, as rows to join. Rebuilt only when what it shows changes, so a click is never lost
 // to a redraw.
-let lobbyShown = [], lobbyHtml = '';
+let lobbyShown = [], tablesShown = [], lobbyHtml = '';
 function renderLobby() {
   if ($('f-online').hidden) return;
   const st = online.status;
@@ -260,11 +275,12 @@ function renderLobby() {
   $('menu-start').disabled = !online.usable;
   let html;
   if (st !== 'ready') {
-    lobbyShown = [];
+    lobbyShown = []; tablesShown = [];
     html = `<li class="lobby-empty">${st !== 'unavailable' ? 'Connecting…' : unavailableText()}</li>`;
   } else {
     lobbyShown = online.lobby;
-    html = !lobbyShown.length
+    tablesShown = online.tables;
+    html = !lobbyShown.length && !tablesShown.length
       ? '<li class="lobby-empty">No open games right now. Host one, and anyone who opens FarBank will see it here.</li>'
       : lobbyShown.map((e, k) => {
         const s = e.settings, yours = other(s.hs), name = online.nameOf(e.by);
@@ -273,8 +289,20 @@ function renderLobby() {
         return `<li><span class="lobby-mark" aria-hidden="true">${mark(KIND[yours])}</span><div class="lobby-game"><b>${esc(title)}${crestTag(e.mark)}</b><span>${esc(meta)}</span></div>` +
           `<button type="button" class="wbtn primary" data-join="${k}" aria-label="Join ${esc(title)}">Join</button></li>`;
       }).join('');
+    // the games already being played, to look on at; how far they have got is filled in below, so a move
+    // never redraws a row that is about to be tapped
+    html += tablesShown.map(t => {
+      const who = [WOOD, STONE].map(p => `${esc(online.nameOf(t.by[p]) || NAME[p])}${crestTag(t.marks[p])}`);
+      const plain = [WOOD, STONE].map(p => online.nameOf(t.by[p]) || `the ${NAME[p]}`);
+      return `<li class="table"><span class="lobby-mark pair" aria-hidden="true">${mark('wood')}${mark('stone')}</span><div class="lobby-game"><b>${who.join(' <i>·</i> ')}</b><span>${t.settings.n}×${t.settings.n} · <span data-ply></span></span></div>` +
+        `<button type="button" class="wbtn sq" data-watch="${esc(t.code)}" title="Watch" aria-label="Watch ${esc(plain[0])} play ${esc(plain[1])}">${icon('eye')}</button></li>`;
+    }).join('');
   }
   if (html !== lobbyHtml) { lobbyHtml = html; $('lobby-list').innerHTML = html; paintCrests($('lobby-list')); }
+  $('lobby-list').querySelectorAll('[data-ply]').forEach((el, k) => {
+    const text = `move ${tablesShown[k].moves + 1}`;
+    if (el.textContent !== text) el.textContent = text;
+  });
   $('lobby-note').textContent = st !== 'ready' ? '' : online.service === 'firebase' ? 'To invite a friend, send them the address of this page.'
     : 'To invite someone new, share this page with them from the Share button at the top. They need to be signed in to Claude.';
   const nameRow = $('lobby-name-row');
@@ -296,8 +324,16 @@ function openMenu() {
   const cont = $('menu-continue');
   cont.hidden = !(inGame || app.saved || online.offered);
   cont.textContent = inGame ? 'Back to the game' : app.saved ? 'Continue game' : 'Continue online game';
+  $('menu-saved').hidden = !(inGame && lookingOn() && app.saved);      // a game of their own, put aside to look at this one
   clearPending();
   if (!$('menu').open) $('menu').showModal();
+}
+
+// Anything that takes this player away from an online game they are playing asks first: it costs the game.
+const inOnlineGame = () => onlineGame() && app.phase === 'play' && online.phase === 'playing' && !!app.game && !app.game.over;
+function leaveFirst(go) {
+  if (!inOnlineGame()) { go(); return; }
+  ask({ title: 'Leave the online game?', text: `Leaving counts as resigning: ${oppName()} wins.`, ok: 'Leave' }, go);
 }
 
 function bindMenu() {
@@ -310,22 +346,25 @@ function bindMenu() {
     const net = app.setup.mode === 'online';
     if (net && !online.usable) return;
     const start = () => { menu.close(); if (net) hostOnline(app.setup); else newGame(app.setup); };
-    if (onlineGame() && app.phase === 'play' && online.phase === 'playing' && app.game && !app.game.over) {
-      ask({ title: 'Leave the online game?', text: `Leaving counts as resigning: ${oppName()} wins.`, ok: 'Leave' }, () => { leaveOnline(true); start(); });
-    } else if (app.phase === 'play' && app.game && app.game.moves.length > 0 && !watching() && !onlineGame()) {   // a watched game is no one's to lose
+    if (inOnlineGame()) leaveFirst(() => { leaveOnline(true); start(); });
+    else if (app.phase === 'play' && app.game && app.game.moves.length > 0 && !watching() && !onlineGame() && !lookingOn()) {   // a watched game is no one's to lose
       ask({ title: 'Start a new game?', text: 'The game in progress will be abandoned.', ok: 'New game', danger: false }, start);
     } else { leaveOnline(false); start(); }
   });
   $('lobby-list').addEventListener('click', e => {
     if (e.target.closest('button[data-retry]')) { online.retry(); renderLobby(); return; }
-    const b = e.target.closest('button[data-join]');
-    const entry = b && lobbyShown[Number(b.dataset.join)];
-    if (!entry || !online.usable) return;
+    const b = e.target.closest('button[data-join], button[data-watch]');
+    if (!b || !online.usable) return;
+    const table = b.dataset.watch !== undefined && tablesShown.find(t => t.code === b.dataset.watch);
+    const entry = !table && lobbyShown[Number(b.dataset.join)];
+    if (!table && !entry) return;       // over, or taken, in the moment before the tap
     sound.unlock(); sound.play('click');
-    const go = () => { leaveOnline(true); menu.close(); online.join(entry); showWaiting(); };
-    if (onlineGame() && app.phase === 'play' && online.phase === 'playing' && app.game && !app.game.over) {
-      ask({ title: 'Leave the online game?', text: `Leaving counts as resigning: ${oppName()} wins.`, ok: 'Leave' }, go);
-    } else go();
+    leaveFirst(() => {
+      leaveOnline(true);
+      menu.close();
+      if (table) watchTable(table);
+      else { online.join(entry); showWaiting(); }
+    });
   });
   // where players choose their own names (Firebase): kept as typed, sent once typing pauses
   let nameTimer = 0;
@@ -356,6 +395,7 @@ function bindMenu() {
     if (online.offered && online.adopt(online.offered)) { online.offered = null; resumeOnline(); return; }
     openMenu();
   });
+  $('menu-saved').addEventListener('click', () => { sound.unlock(); menu.close(); if (!resume(app.saved)) openMenu(); });
   menu.addEventListener('cancel', e => { if (!(app.phase === 'play' || app.phase === 'over' || online.m)) e.preventDefault(); });
   menu.addEventListener('close', () => { refreshHover(); updateTools(); });
   $('menu-rules').addEventListener('click', () => $('rules').showModal());
@@ -435,6 +475,7 @@ function ask({ title, text, ok, no = 'Keep playing', danger = true }, onOk, onNo
 function seatsFor(setup) {
   if (setup.mode === 'local') return { side: 0, seats: { [WOOD]: 'human', [STONE]: 'human' } };
   if (setup.mode === 'watch') return { side: 0, seats: { [WOOD]: 'cpu', [STONE]: 'cpu' } };
+  if (setup.mode === 'record' || setup.mode === 'spectate') return { side: 0, seats: { [WOOD]: 'remote', [STONE]: 'remote' } };
   const side = setup.side === 'random' ? (Math.random() < 0.5 ? WOOD : STONE) : setup.side === 'stone' ? STONE : WOOD;
   return { side, seats: { [side]: 'human', [other(side)]: 'cpu' } };
 }
@@ -462,9 +503,12 @@ async function newGame(setup, opts = {}) {
     syncFromOnline();
     if (online.opp && online.opp.m) takeClock(online.opp.m.tm);
   }
+  if (setup.mode === 'spectate' && app.startTok === startTok) syncLook();
 }
 
 async function setUpGame(setup, opts) {
+  const startTok = app.startTok, keep = setup.mode === 'record' || setup.mode === 'spectate';
+  const saved = keep ? myGame() || app.saved : null;   // someone else's game leaves this player's own to come back to
   app.token++;
   brain.cancel();
   resetCoach();
@@ -479,11 +523,12 @@ async function setUpGame(setup, opts) {
   if (!$('ledger').hidden) toggleLedger(false);
   const net = setup.mode === 'online';
   if (!net) leaveOnline(true);   // any other kind of game ends an online match
+  if (setup.mode !== 'spectate') online.unwatch();
   const { side, seats } = net ? { side: online.seat, seats: { [online.seat]: 'human', [other(online.seat)]: 'remote' } } : seatsFor(setup);
   app.seats = seats;
   app.used = { ...setup, human: side };
   app.aided = new Set(); app.newMark = null;
-  app.saved = null;
+  app.saved = saved;
   const old = app.game;
   showHud();
   await fadeRebuild(setup.n);
@@ -493,7 +538,7 @@ async function setUpGame(setup, opts) {
   // Clear the old pieces off the board with a quick flourish, timed on the board's own clock and spread
   // over half a second at most, so it has finished by the reset below. The reset stops anything of it
   // still to come, so no removal meant for the old game can land on a piece of the new one.
-  if (old && old.n === g.n && !opts.resumed) {
+  if (board.cells.some(c => c !== EMPTY) && (old || opts.assemble) && !opts.resumed) {
     const left = [];
     for (let i = 0; i < board.cells.length; i++) if (board.cells[i] !== EMPTY) left.push(i);
     if (left.length) {
@@ -502,32 +547,62 @@ async function setUpGame(setup, opts) {
       left.forEach((cell, k) => board.tweens.add(k * step, 0, () => { if (board.cells[cell] !== EMPTY) board.remove(cell, { fast: true, silent: true }); }));
       await sleep(((left.length - 1) * step + 0.32) * 1000 + 40);
     }
-    if (app.game !== g) return;
+    if (app.game !== g || app.startTok !== startTok) return;
   }
-  board.sync(g.cells);
-  board.setLastMove(g.lastCell); board.setHint(-1);
   stage.cast.wood.goHome(); stage.cast.stone.goHome();
+  board.setHint(-1);
+  updateCards();
+  // Someone else's game goes up at speed, in the order it was played, with the day passing over it.
+  const pieces = opts.assemble && !reducedMotion() ? piecesOf(g) : [];
+  if (pieces.length) {
+    board.sync(new Int8Array(g.size));
+    board.setLastMove(-1);
+    updateLight();
+    const span = clamp(pieces.length * 0.05, 0.4, 1.8);
+    sound.play('assemble', { pieces, span });
+    board.assemble(pieces, span);
+    setSign('', null, { swing: false });
+    while (app.game === g && app.startTok === startTok && board.tweens.busy) {
+      setSign(countMoves(board.cells.reduce((k, c) => k + (c !== EMPTY), g.moves.length - pieces.length)), null, { swing: false });
+      await sleep(40);
+    }
+    if (app.game !== g || app.startTok !== startTok) return;
+  } else board.sync(g.cells);
+  board.setLastMove(g.lastCell);
   app.clock = opts.clock !== undefined ? opts.clock : setup.clock > 0 && setup.mode !== 'watch' ? { [WOOD]: setup.clock * 60000, [STONE]: setup.clock * 60000 } : null;
   app.net.clockAt = Date.now(); app.net.clockSaved = 0; app.net.claimTold = false;   // the mover reports its clock at once
+  if (setup.mode === 'record') { showRecord(g); return; }
   app.phase = 'play';
   app.started = Date.now();
   app.swapNudged = false;
   app.cursor = -1;
   updateLight();
   updateCards(); updateLedger(); renderClocks(true);
-  if (!opts.resumed) sound.play('start');
+  if (!opts.resumed && !pieces.length) sound.play('start');
   const you = vsCpu() || net ? ` You are the ${NAME[side]}.` : watching() ? ` The ${LEVEL_NAME[levelOf(WOOD)]} Woodsman plays the ${LEVEL_NAME[levelOf(STONE)]} Mason.` : '';
-  announce(`${opts.resumed ? 'Game resumed' : net ? 'New game online' : 'New game'} on ${g.n} by ${g.n}.${you}`);
+  announce(`${opts.resumed ? 'Game resumed' : net ? 'New game online' : spectating() ? `Watching ${sideName(WOOD)} play ${sideName(STONE)}` : 'New game'} on ${g.n} by ${g.n}.${you}`);
   if (net && g.over) app.instantEnd = true;
   save();
   app.starting = false;
   nextTurn();
 }
 
+// A position's pieces, [cell, player], in the order they were played.
+function piecesOf(g) {
+  return g.moves.filter(m => m.kind === 'place' ? g.cells[m.cell] === m.player : true).map(m => (m.kind === 'place' ? [m.cell, m.player] : [m.to, STONE]));
+}
+
 function resume(saved) {
   const g = saved && HexGame.fromJSON(saved.game);
   if (!g || g.over) return false;
   app.token++;
+  if (app.cancelCelebration) app.cancelCelebration();
+  app.celebrating = false; app.skipCelebration = null; app.thinking = false; app.hinting = false;
+  online.unwatch();
+  exitReview(false);
+  hideResult();
+  app.phase = 'idle';
+  if (!$('ledger').hidden) toggleLedger(false);
   brain.cancel();
   resetCoach();
   app.seats = { [WOOD]: saved.seats?.[WOOD] === 'cpu' ? 'cpu' : 'human', [STONE]: saved.seats?.[STONE] === 'cpu' ? 'cpu' : 'human' };
@@ -575,6 +650,12 @@ function turnSign() {
     else if (online.asking) setSign(`Asking ${oppName()} to take back…`, KIND[online.seat], { swing: false });
     else if (app.seats[p] === 'remote') setSign(online.away ? `Waiting for ${oppName()} to come back…` : `${oppName()}'s turn`, KIND[p]);
     else setSign(g.canSwap() ? 'Your turn: build or swap' : 'Your turn', KIND[p]);
+  }
+  else if (spectating()) {
+    const s = online.look && online.look.now;
+    if (!online.connected) setSign(online.status === 'unavailable' ? 'Can\'t reach the online game' : 'Reconnecting…', null, { swing: false });
+    else if (s && s.away[p]) setSign(`Waiting for ${sideName(p)} to come back…`, KIND[p], { swing: false });
+    else setSign(nameThere(p) ? `${nameThere(p)}'s turn` : `${NAME[p]} to build`, KIND[p]);
   }
   else if (app.seats[p] === 'cpu') setSign(`${NAME[p]} is thinking…`, KIND[p]);
   else if (vsCpu()) setSign(g.canSwap() ? 'Your turn: build or swap' : 'Your turn', KIND[p]);
@@ -668,7 +749,7 @@ function doSwap() {
   stage.board.setLastMove(m.to);
   const msg = `The Mason claims the opening: the deck on ${cellName(g.n, m.from)} becomes a tower on ${cellName(g.n, m.to)}.`;
   if (onlineGame() && app.seats[STONE] === 'human') online.moved(g, app.clock);
-  toast(watching() ? 'The Mason claims the opening.' : app.seats[STONE] === 'cpu' ? 'The Mason claims your opening! Build again.' : app.seats[STONE] === 'remote' ? `${oppName()} claims your opening! Build again.` : 'You claim the opening.', 3400);
+  toast(watching() || spectating() ? `${nameThere(STONE) || 'The Mason'} claims the opening.` : app.seats[STONE] === 'cpu' ? 'The Mason claims your opening! Build again.' : app.seats[STONE] === 'remote' ? `${oppName()} claims your opening! Build again.` : 'You claim the opening.', 3400);
   announce(msg);
   afterMove();
 }
@@ -879,6 +960,7 @@ function bindBoardInput() {
       if (e.key === ' ') { e.preventDefault(); setWatchPaused(!app.watchPaused); }
       return;
     }
+    if (lookingOn()) return;
     const n = g.n;
     const moves = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] };
     if (moves[e.key]) {
@@ -899,7 +981,7 @@ function bindBoardInput() {
   });
   canvas.addEventListener('focus', () => {
     if (performance.now() - pressedAt < 500 || (lastPointer.type === 'mouse' && lastPointer.x >= 0)) return;
-    if (app.game && app.phase === 'play' && !watching()) { showCursor(); toast('Arrow keys move, Enter builds.', 2200); }
+    if (app.game && app.phase === 'play' && !watching() && !lookingOn()) { showCursor(); toast('Arrow keys move, Enter builds.', 2200); }
   });
   canvas.addEventListener('blur', () => { if (app.cursor >= 0) { stage.board.setHover(-1, WOOD, false); } });
   // The wheel zooms about the pointer. A trackpad pinch comes as a wheel with Ctrl held, in small steps.
@@ -931,6 +1013,9 @@ function bindKeys() {
     if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA')) return;
     const k = e.key.toLowerCase();
     if (app.celebrating && app.skipCelebration && (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); app.skipCelebration(); return; }
+    // with the moves open, the arrows walk through them
+    const walk = !$('ledger').hidden && canStudy() ? { ArrowLeft: -1, ArrowRight: 1, Home: -Infinity, End: Infinity }[e.key] : 0;
+    if (walk) { e.preventDefault(); showPly((app.review < 0 ? app.game.moves.length : app.review) + walk); return; }
     if (e.key === 'Escape') {
       if (!$('ledger').hidden) { toggleLedger(false); return; }
       if (app.pending >= 0) { clearPending(); return; }
@@ -955,7 +1040,7 @@ function bindKeys() {
 
 function canUndo() {
   const g = app.game;
-  if (!g || !g.moves.length || app.review >= 0 || app.celebrating || watching()) return false;
+  if (!g || !g.moves.length || app.review >= 0 || app.celebrating || watching() || lookingOn()) return false;
   if (onlineGame()) return app.phase === 'play' && !g.over && online.phase === 'playing' && g.moves.some(m => m.player === online.seat);
   if (app.phase !== 'play' && app.phase !== 'over') return false;
   if (!vsCpu()) return true;
@@ -1148,9 +1233,11 @@ function slipWords(n, e) {
   const better = cellName(n, e.best);
   const why = explain(e.cells, n, e.p, e.best);
   const slip = critique(e.cells, n, e.p, e.move, e.best, e.lastQ);
-  if (slip && slip.kind === 'cut' && slip.cell === e.best) return { text: slip.text, why, slip, tip: slip.tip };
+  // the reasons speak to the player who moved; in a saved game that is someone else
+  const say = text => (recorded() ? text.replace(/\byour\b/g, `the ${NAME[e.p]}'s`) : text);
+  if (slip && slip.kind === 'cut' && slip.cell === e.best) return { text: say(slip.text), why, slip, tip: slip.tip };
   const text = `${slip ? slip.text + ' ' : ''}Better was ${better}: it ${why.text}.`;
-  return { text, why, slip, tip: (slip && slip.tip) || why.tip };
+  return { text: say(text), why, slip, tip: (slip && slip.tip) || why.tip };
 }
 
 function showNote(g, e) {
@@ -1294,11 +1381,14 @@ function judgedPlies(g, p) {
   return out;
 }
 
+// Whose swings to look for: this player's, or in a saved game those of the side that lost it.
+const turnsSide = () => (vsCpu() ? humanSide() : recorded() && app.game && app.game.over && app.game.n <= 13 ? other(app.game.winner) : 0);
+
 function turnsButtonIdle() { const b = $('res-turns'); b.disabled = false; b.textContent = 'Where it turned'; }
 
 // Fill in what the coach didn't see during play, then show the three biggest swings on the result card.
 async function whereItTurned() {
-  const g = app.game, p = humanSide();
+  const g = app.game, p = turnsSide();
   if (!g || !g.over || !p || app.coach.turns) return;
   const gen = app.coach.gen;
   const plies = judgedPlies(g, p);
@@ -1339,10 +1429,10 @@ function renderTurns() {
   if (!g || !Array.isArray(list)) { $('turns').hidden = true; return; }
   const swings = list.filter(e => e.best >= 0 && e.best !== e.move && e.before - e.after >= 0.08)
     .sort((a, b) => (b.before - b.after) - (a.before - a.after)).slice(0, 3).sort((a, b) => a.ply - b.ply);
-  const won = g.winner === humanSide();
+  const won = g.winner === turnsSide();
   $('turns-note').textContent = swings.length ? 'Tap one to see it' : '';
   $('turns-list').innerHTML = !swings.length
-    ? `<li class="tn-empty">${won ? 'No big swings: every move held up. Well played!' : 'No single big slip: the computer pulled ahead a little at a time.'}</li>`
+    ? `<li class="tn-empty">${won ? 'No big swings: every move held up. Well played!' : `No single big slip: the ${recorded() ? NAME[g.winner] : 'computer'} pulled ahead a little at a time.`}</li>`
     : swings.map(e => {
       const words = slipWords(g.n, e);
       return `<li><button type="button" data-turn="${e.ply}"><span class="tn-move">Move ${e.ply + 1} · ${esc(cellName(g.n, e.move))}</span>` +
@@ -1396,13 +1486,13 @@ function updateTools() {
   $('act-hint').disabled = !human || app.hinting;
   $('act-heat').hidden = !coachOn() || watching();
   $('act-heat').disabled = !(human && g.moves.length) && !app.coach.heat;
-  $('act-resign').disabled = !play || app.celebrating || watching() || (vsCpu() || onlineGame() ? !humanSide() : false) || (onlineGame() && online.phase !== 'playing');
+  $('act-resign').disabled = !play || app.celebrating || watching() || lookingOn() || (vsCpu() || onlineGame() ? !humanSide() : false) || (onlineGame() && online.phase !== 'playing');
   $('act-moves').disabled = !g;
   $('act-build').hidden = app.pending < 0;
   // two computers: Pause and Pace stand in for the player's own tools
-  const watch = watching();
+  const watch = watching() || lookingOn();
   for (const id of ['act-swap', 'act-undo', 'act-hint', 'act-resign']) $(id).hidden = watch;
-  $('act-pause').hidden = $('act-speed').hidden = !watch;
+  $('act-pause').hidden = $('act-speed').hidden = !watching();
   // online: no hints, Undo asks the other player, and a game they walked away from can be claimed
   const net = onlineGame();
   $('act-hint').hidden = watch || net;
@@ -1415,6 +1505,7 @@ function updateTools() {
   $('act-claim').hidden = !canClaim();
   $('act-pause').disabled = !play || app.celebrating;
   updateWatchTools();
+  for (const b of document.querySelectorAll('[data-rec]')) b.hidden = !canKeep();
 }
 
 function updateWatchTools() {
@@ -1440,7 +1531,7 @@ function updateWatchTools() {
 
 // Watching: hold the next move (the computer may go on thinking) while paused, studying or away.
 const watchHeld = () => watching() && (app.watchPaused || app.review >= 0 || paused());
-const canStudy = () => !!app.game && ((app.phase === 'over' && !app.celebrating) || (app.phase === 'play' && watching() && app.watchPaused));
+const canStudy = () => !!app.game && ((app.phase === 'over' && !app.celebrating) || (app.phase === 'play' && ((watching() && app.watchPaused) || spectating())));
 
 function setWatchPaused(on) {
   if (!watching() || app.phase !== 'play' || app.celebrating) on = false;
@@ -1479,14 +1570,14 @@ function bindTools() {
   click('act-build', () => { if (app.pending >= 0) { const c = app.pending; app.pending = -1; $('act-build').hidden = true; playMove(c); } });
   click('act-resign', () => askResign());
   click('act-claim', () => askClaim());
-  click('res-leave', () => { sound.play('click'); leaveOnline(false); hideResult(); openMenu(); });
+  click('res-leave', () => { sound.play('click'); leaveOnline(false); online.unwatch(); hideResult(); openMenu(); });
   click('wait-cancel', () => { sound.play('click'); leaveOnline(false); hideWait(); openMenu(); });
   click('act-pause', () => setWatchPaused(!app.watchPaused));
   click('act-speed', () => cyclePace());
   click('act-moves', () => toggleLedger());
   click('act-coords', () => toggleCoords());
   click('ledger-close', () => toggleLedger(false));
-  click('res-again', () => { sound.play('click'); if (onlineGame()) askRematch(); else newGame(app.used || app.setup); });
+  click('res-again', () => { sound.play('click'); if (onlineGame()) askRematch(); else if (lookingOn()) openMenu(); else newGame(app.used || app.setup); });
   click('res-switch', () => {
     const u = app.used || app.setup;
     if (u.mode === 'watch') {   // the two computers trade skills
@@ -1538,6 +1629,7 @@ async function showWaiting() {
   const s = online.settings;
   if (!s) return;
   app.token++;
+  online.unwatch();
   brain.cancel();
   if (app.cancelCelebration) app.cancelCelebration();
   app.thinking = false; app.hinting = false; app.celebrating = false; app.skipCelebration = null;
@@ -1804,6 +1896,7 @@ function onNet(type, d) {
     case 'lobby':
     case 'names':
       renderLobby();
+      if (type !== 'lobby' && spectating()) { updateCards(); if (app.phase === 'play' && app.review < 0) turnSign(); }
       if (type !== 'lobby' && onlineGame()) { updateCards(); if (app.phase === 'play') turnSign(); if (app.phase === 'over' && !$('result').hidden && !app.celebrating) showResult(); }
       break;
     case 'joined':
@@ -1872,11 +1965,222 @@ function onNet(type, d) {
       if (inGame && !d.quiet) toast(`${oppName()} is back.`, 2200);
       if (onlineGame()) { updateCards(); updateTools(); if (app.phase === 'play') turnSign(); }
       break;
+    case 'look':
+      syncLook();
+      break;
     case 'connection':
+      if (spectating() && app.phase === 'play' && app.review < 0) turnSign();
       if (onlineGame()) { if (app.phase === 'play') turnSign(); updateTools(); }
       if (!online.connected && inGame && app.phase === 'play') toast('Connection lost. Reconnecting…', 2600);
       break;
   }
+}
+
+// ---- looking on ------------------------------------------------------------------------------
+// A game two other people are playing: online.js follows it (online.look), and here it goes on the
+// board. It goes up at speed as far as it has got, then each move is built as it is played.
+
+function watchTable(entry) {
+  if (!online.watch(entry)) { online.unwatch(); openMenu(); return; }
+  startLook();
+}
+
+function startLook() {
+  const s = online.look && online.look.now;
+  if (!s) return;
+  const clock = s.settings.clock ? { [WOOD]: s.clocks[WOOD] ?? s.settings.clock * 60000, [STONE]: s.clocks[STONE] ?? s.settings.clock * 60000 } : null;
+  app.net.lookAt = Date.now();
+  app.net.told1 = s.clocks[WOOD]; app.net.told2 = s.clocks[STONE];
+  return newGame({ ...DEFAULT_SETUP, mode: 'spectate', n: s.settings.n, swap: s.settings.swap, clock: s.settings.clock, round: `${online.look.code}.${s.g}` }, { game: s.game, clock, assemble: s.game.moves.length > 0 });
+}
+
+// Bring the board in line with the match being followed: new moves one by one, a takeback at once, an
+// ending, the next game of the match. While the viewer is looking back over earlier moves it all waits.
+function syncLook() {
+  const s = online.look && online.look.now, g = app.game;
+  if (!s || !spectating() || app.starting || !g) return;
+  if (app.used.round !== `${online.look.code}.${s.g}`) { startLook(); return; }
+  if (app.clock) for (const p of [WOOD, STONE]) if (s.clocks[p] !== null && s.clocks[p] !== app.net[`told${p}`]) { app.net[`told${p}`] = s.clocks[p]; app.clock[p] = s.clocks[p]; }
+  renderClocks(true);
+  if (!g.over && app.review < 0) {
+    const mine = encodeMoves(g.moves), theirs = encodeMoves(s.game.moves);
+    if (mine !== theirs) {
+      if (theirs.startsWith(mine)) {
+        for (const t of s.game.moves.slice(g.moves.length)) {
+          if (t.kind === 'swap') { if (!g.canSwap()) break; doSwap(); }
+          else if (!playMove(t.cell)) break;
+        }
+      }
+      if (encodeMoves(g.moves) !== theirs) { replaceGame(s.game); return; }
+    }
+    if (s.game.over && !g.over) {                       // resigned, out of time or left: the board can't tell
+      app.token++;
+      g.winner = s.game.winner; g.reason = s.game.reason; g.path = null;
+      app.phase = 'over';
+      endGame();
+      return;
+    }
+  }
+  updateCards();
+  if (app.phase === 'play' && app.review < 0) turnSign();
+}
+
+// Their clocks as last heard, running on here in between while both are at the board.
+function tickLookClock() {
+  const c = app.clock, g = app.game, now = Date.now();
+  const dt = Math.min(1000, Math.max(0, now - (app.net.lookAt || now)));
+  app.net.lookAt = now;
+  if (!c || !g || app.phase !== 'play' || g.over || !online.lookLive) return;
+  c[g.toMove] = Math.max(0, c[g.toMove] - dt);
+  renderClocks();
+}
+
+// ---- saved games -----------------------------------------------------------------------------
+// A finished game can be kept as a file, or sent as a link that opens it (record.js). Opened again, by
+// the link, by the menu's folder, by dropping the file on the page or by pasting either, it goes up on
+// the board and can be stepped through as if it had just been played.
+
+const canKeep = () => app.phase === 'over' && !app.celebrating && !!app.game && app.game.moves.length > 0;
+
+// Names go along only where players choose the ones they go by (Firebase); a computer goes by its skill.
+function recordNames() {
+  if (recorded()) return app.used.names;
+  const names = { [WOOD]: '', [STONE]: '' };
+  for (const p of [WOOD, STONE]) {
+    if (app.seats[p] === 'cpu') names[p] = `Computer, ${LEVEL_NAME[levelOf(p)]}`;
+    else if (!online.choosesNames) continue;
+    else if (spectating()) names[p] = nameThere(p);
+    else if (onlineGame()) names[p] = app.seats[p] === 'remote' ? online.oppName : online.myName;
+  }
+  return names;
+}
+
+// Where a shared game opens: this page, or FarBank's own address when it runs inside another one.
+function homePage() {
+  if (!framed() && /^https?:$/.test(location.protocol)) return location.origin + location.pathname;
+  return document.querySelector('meta[property="og:url"]')?.content || location.href;
+}
+
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { /* refused, or too old a browser */ }
+  const box = document.createElement('textarea');
+  box.value = text; box.setAttribute('readonly', ''); box.style.cssText = 'position:fixed;top:0;opacity:0';
+  document.body.appendChild(box);
+  box.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch { ok = false; }
+  box.remove();
+  return ok;
+}
+
+// The button turns into a tick for a moment.
+function ticked(b) {
+  const svg = b.querySelector('.px-icon');
+  if (!svg || b.dataset.ticked) return;
+  b.dataset.ticked = '1';
+  svg.outerHTML = icon('check');
+  setTimeout(() => { delete b.dataset.ticked; const now = b.querySelector('.px-icon'); if (now) now.outerHTML = icon(b.dataset.icon); }, 1500);
+}
+
+let claudeSaves = null;    // inside Claude, pages save files through it; null where they can't
+async function saveRecord(b) {
+  if (!canKeep()) return;
+  const g = app.game, text = toSgf(g, { names: recordNames() }), name = fileName(g);
+  if (window.claude) {
+    if (claudeSaves) {      // it takes only file types it knows, and SGF isn't one: the same words, as text
+      try { await claudeSaves.save({ filename: `${name}.txt`, data: text }); ticked(b); return; }
+      catch (err) { if (err && (err.code === 'declined' || err.code === 'rate_limited')) return; }
+    }
+    if (await copyText(text)) { ticked(b); toast('Game copied', 1600); } else toast('Can\'t save files here.', 2200);
+    return;
+  }
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/x-go-sgf' }));
+  const a = document.createElement('a');
+  a.href = url; a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  ticked(b);
+  announce('Game saved.');
+}
+
+async function shareRecord(b) {
+  if (!canKeep()) return;
+  const url = toLink(homePage(), app.game, { names: recordNames() });
+  if (navigator.share && !framed() && matchMedia('(pointer: coarse)').matches) {
+    try { await navigator.share({ title: 'FarBank', url }); ticked(b); return; }
+    catch (err) { if (err && err.name === 'AbortError') return; }
+  }
+  if (await copyText(url)) { ticked(b); toast('Link copied', 1600); } else toast('Couldn\'t copy the link.', 2200);
+}
+
+function openRecord(rec) {
+  leaveFirst(() => {
+    leaveOnline(true);
+    for (const d of document.querySelectorAll('dialog[open]')) d.close();
+    newGame({ ...DEFAULT_SETUP, mode: 'record', n: rec.game.n, swap: rec.game.swapRule, clock: 0, names: rec.names }, { game: rec.game, clock: null, assemble: true });
+  });
+}
+
+function openText(text) {
+  const rec = readRecord(text);
+  if (rec) openRecord(rec);
+  else { sound.play('deny'); toast('That isn\'t a game of Hex.', 2400); }
+}
+
+// The game is up: light the winner's way across, and set out the moves.
+function showRecord(g) {
+  app.phase = 'over';
+  app.started = app.ended = Date.now();
+  app.cursor = -1;
+  updateLight(); renderClocks(true); updateCards(); updateTools();
+  save();
+  announce(`${sideName(WOOD)} against ${sideName(STONE)}, ${countMoves(g.moves.length)} on ${g.n} by ${g.n}.${g.over ? ` ${headline(g)}` : ''}`);
+  if (g.over) lightWin(g, !reducedMotion());
+  else setSign(countMoves(g.moves.length), null, { swing: false });
+  toggleLedger(true);
+}
+
+function bindRecords() {
+  Promise.resolve().then(() => window.claude?.use?.('downloads')).then(d => { claudeSaves = d || null; }, () => {});
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-rec]');
+    if (!b) return;
+    sound.unlock(); sound.play('click');
+    if (b.dataset.rec === 'save') saveRecord(b); else shareRecord(b);
+  });
+  const file = $('open-file');
+  const read = f => { if (f) f.slice(0, 300000).text().then(openText, () => toast('Couldn\'t read that file.', 2200)); };
+  $('menu-open').addEventListener('click', () => { sound.unlock(); sound.play('click'); file.click(); });
+  file.addEventListener('change', () => { read(file.files[0]); file.value = ''; });
+  const over = on => document.body.classList.toggle('dropping', on);
+  addEventListener('dragover', e => { if ([...(e.dataTransfer?.types || [])].some(t => t === 'Files' || t === 'text/plain')) { e.preventDefault(); over(true); } });
+  addEventListener('dragleave', e => { if (!e.relatedTarget) over(false); });
+  addEventListener('drop', e => {
+    over(false);
+    if (e.target.closest?.('input')) return;
+    e.preventDefault();
+    sound.unlock();
+    const f = e.dataTransfer.files[0];
+    if (f) read(f); else openText(e.dataTransfer.getData('text/plain'));
+  });
+  addEventListener('paste', e => {
+    if (e.target.closest?.('input, textarea')) return;
+    const f = e.clipboardData?.files[0], text = e.clipboardData?.getData('text/plain') || '';
+    if (f) read(f);
+    else if (readRecord(text)) openText(text);        // anything else pasted here was meant for somewhere else
+  });
+  addEventListener('hashchange', () => { const rec = linkedRecord(); if (rec) openRecord(rec); });
+}
+
+// The game in the page's address, if a shared link opened it. It is taken out of the address: a reload
+// is for coming back to a game of one's own.
+function linkedRecord() {
+  if (!location.hash.startsWith('#game=')) return null;
+  const rec = fromLink(location.href);
+  try { history.replaceState(null, '', location.pathname + location.search); } catch { /* a sandboxed page: leave it */ }
+  return rec;
 }
 
 // ---- the ledger and review -------------------------------------------------------------------
@@ -1888,6 +2192,7 @@ function toggleLedger(force) {
   $('act-moves').setAttribute('aria-expanded', String(open));
   if (!open) {
     exitReview(true);
+    if (spectating()) syncLook();
     if (app.phase === 'over' && !app.celebrating && app.game && app.game.over) showResult();
   } else if (app.phase === 'over') hideResult();
   updateLedger();
@@ -1916,7 +2221,7 @@ function updateLedger() {
   $('review-bar').hidden = !study;
   if (study) {
     const k = app.review >= 0 ? app.review : g.moves.length;
-    $('rv-pos').textContent = `${k} / ${g.moves.length}`;
+    $('rv-pos').textContent = `${k}/${g.moves.length}`;
     $('rv-first').disabled = $('rv-prev').disabled = k <= 0;
     $('rv-next').disabled = $('rv-last').disabled = k >= g.moves.length;
   }
@@ -1924,19 +2229,30 @@ function updateLedger() {
   if (!$('ledger').hidden && app.review < 0 && g && g.moves.length) list.lastElementChild?.scrollIntoView({ block: 'nearest' });
 }
 
+// The move between plies a and b (one apart), if stepping over it can be shown as a build or a removal
+// rather than the board just being set: not while something is still moving (someone clicking through
+// quickly), nor for a swap.
+function stepMove(a, b) {
+  const g = app.game, m = Math.abs(a - b) === 1 ? g.moves[Math.min(a, b)] : null;
+  return m && m.kind === 'place' && !reducedMotion() && !stage.board.tweens.busy ? m : null;
+}
+
 function showPly(k) {
   const g = app.game;
   if (!canStudy()) return;
   k = clamp(k, 0, g.moves.length);
+  const board = stage.board, from = app.review < 0 ? g.moves.length : app.review;
   if (k === g.moves.length) { exitReview(true); return; }
-  const board = stage.board;
+  const step = stepMove(from, k);
   if (app.review < 0) {   // entering review: put the celebration away
     board.clearVictory();
     stage.cast.wood.goHome(); stage.cast.stone.goHome();
   }
   app.review = k;
   board.setHint(-1);
-  board.sync(g.cellsAt(k));
+  if (!step) board.sync(g.cellsAt(k));
+  else if (k > from) board.place(step.cell, step.player, { fast: true });
+  else board.remove(step.cell, { fast: true });
   const m = g.moves[k - 1];
   board.setLastMove(!m ? -1 : m.kind === 'swap' ? m.to : m.cell);
   hideResult();
@@ -1950,25 +2266,34 @@ function showPly(k) {
 // Back to the final position of a finished game (or nothing to do).
 function exitReview(restore) {
   if (app.review < 0) return;
+  const g = app.game, board = stage && stage.board;
+  const step = restore && g ? stepMove(app.review, g.moves.length) : null;
   app.review = -1;
-  const g = app.game;
-  if (stage) stage.board.setHint(-1);
+  if (board) board.setHint(-1);
   if (!restore || !g) return;
-  const board = stage.board;
-  board.sync(g.cells);
+  if (step) board.place(step.cell, step.player, { fast: true });
+  else board.sync(g.cells);
   board.setLastMove(g.lastCell);
   if (g.over) {
-    if (g.path) {
-      const cells = heroRoute(g.path, g.winner).path;
-      board.victoryBegin(g.winner, cells);
-      for (const c of cells) board.waveCell(c, { instant: true });
-    } else board.victoryBegin(g.winner);
-    setSign(headline(g), KIND[g.winner], { swing: false, win: true });
-    stage.cast.get(KIND[g.winner]).cheer();
-    stage.cast.get(KIND[other(g.winner)]).sulk();
-  } else turnSign();
+    if (step) board.tweens.add(0.5, 0, () => { if (app.game === g && app.review < 0 && !app.celebrating) lightWin(g, false); });
+    else lightWin(g, false);
+  } else if (app.phase === 'play') { turnSign(); syncLook(); } else setSign(countMoves(g.moves.length), null, { swing: false });
   updateLight();
   updateLedger();
+}
+
+// A finished game as it stands: the winning chain lit from end to end (`run`: the light running along
+// it from the winner's home bank), the headline up and the builders in their moods.
+function lightWin(g, run) {
+  const board = stage.board, w = g.winner;
+  if (g.path) {
+    const cells = heroRoute(g.path, w).path;
+    board.victoryBegin(w, cells);
+    cells.forEach((c, k) => { if (run) board.tweens.add(k * 0.055, 0, () => board.waveCell(c)); else board.waveCell(c, { instant: true }); });
+  } else board.victoryBegin(w);
+  setSign(headline(g), KIND[w], { swing: false, win: true });
+  stage.cast.get(KIND[w]).cheer();
+  stage.cast.get(KIND[other(w)]).sulk();
 }
 
 // ---- the end of a game -----------------------------------------------------------------------
@@ -2155,10 +2480,10 @@ function showResult() {
   const you = vsCpu() || net ? app.seats[w] === 'human' : null;
   const title = $('result-title');
   title.className = 'result-title ' + KIND[w];
-  title.textContent = you === true ? 'You win!' : net ? `${oppName()} wins` : `The ${NAME[w]} wins`;
-  const moves = countMoves(g.moves.length), time = fmtDuration((app.ended || Date.now()) - app.started);
+  title.textContent = you === true ? 'You win!' : net ? `${oppName()} wins` : nameThere(w) ? `${nameThere(w)} wins` : `The ${NAME[w]} wins`;
+  const moves = countMoves(g.moves.length), time = lookingOn() ? '' : ` (${fmtDuration((app.ended || Date.now()) - app.started)})`;
   let sub;
-  if (g.reason === 'connect') sub = w === WOOD ? `The bridge reaches the far bank after ${moves} (${time}).` : `The wall runs from falls to falls after ${moves} (${time}).`;
+  if (g.reason === 'connect') sub = w === WOOD ? `The bridge reaches the far bank after ${moves}${time}.` : `The wall runs from falls to falls after ${moves}${time}.`;
   else if (g.reason === 'resign') sub = `The ${NAME[l]} resigned after ${moves}.`;
   else if (g.reason === 'left') sub = net && you ? `${oppName()} left the game after ${moves}.` : `The ${NAME[l]} left the game after ${moves}.`;
   else sub = `The ${NAME[l]}'s clock ran out after ${moves}.`;
@@ -2170,12 +2495,13 @@ function showResult() {
   sw.textContent = watching() ? 'Swap skills' : 'Switch sides';
   // an online match may have left it waiting on a rematch, or off because the other player had gone
   const again = $('res-again');
-  again.textContent = watching() ? 'Watch again' : 'Play again';
+  again.textContent = watching() ? 'Watch again' : recorded() ? 'New game' : 'Play again';
   again.disabled = false;
-  $('res-leave').hidden = !net;
+  again.hidden = spectating();         // the next game of their match, if they play one, comes by itself
+  $('res-leave').hidden = !net && !spectating();
   if (net) updateRematch();
   // against the computer: where the game turned, at once if the coach saw every move, else on request
-  const p = humanSide(), judged = vsCpu() && p ? judgedPlies(g, p) : [];
+  const p = turnsSide(), judged = p ? judgedPlies(g, p) : [];
   $('res-turns').hidden = !judged.length || !!app.coach.turns;
   if (Array.isArray(app.coach.turns)) renderTurns();
   else $('turns').hidden = true;
@@ -2372,18 +2698,19 @@ function updateCards() {
     const seat = app.seats[p];
     const cpuSeat = (vsCpu() || watching()) && seat === 'cpu';
     const net = onlineGame(), remote = net && seat === 'remote', away = remote && online.phase === 'playing' && online.away;
-    card.querySelector('.name').textContent = (vsCpu() || net) && seat === 'human' ? 'You' : remote ? oppName() : NAME[p];
-    card.querySelector('.role').textContent = cpuSeat ? `Computer · ${LEVEL_NAME[levelOf(p)]}` : remote ? (online.phase !== 'playing' ? `${NAME[p]} · waiting for a player` : away ? `${NAME[p]} · away` : `${NAME[p]} · online`) : vsCpu() || net ? `${NAME[p]} · ${GOAL[p].toLowerCase()}` : GOAL[p];
-    card.setAttribute('aria-label', `${NAME[p]}${cpuSeat ? `, computer, ${LEVEL_NAME[levelOf(p)]}` : remote ? `, ${oppName()}, online${away ? ', away' : ''}` : vsCpu() || net ? ', you' : ''}`);
-    card.classList.toggle('away', away);
+    const there = lookingOn() ? nameThere(p) : '', gone = spectating() && !!online.look && !!online.look.now && online.look.now.away[p] && app.phase === 'play';
+    card.querySelector('.name').textContent = (vsCpu() || net) && seat === 'human' ? 'You' : remote ? oppName() : there || NAME[p];
+    card.querySelector('.role').textContent = spectating() ? `${NAME[p]}${gone ? ' · away' : ''}` : there ? `${NAME[p]} · ${p === WOOD ? 'bank to bank' : 'falls to falls'}` : cpuSeat ? `Computer · ${LEVEL_NAME[levelOf(p)]}` : remote ? (online.phase !== 'playing' ? `${NAME[p]} · waiting for a player` : away ? `${NAME[p]} · away` : `${NAME[p]} · online`) : vsCpu() || net ? `${NAME[p]} · ${GOAL[p].toLowerCase()}` : GOAL[p];
+    card.setAttribute('aria-label', `${NAME[p]}${there ? `, ${there}${gone ? ', away' : ''}` : cpuSeat ? `, computer, ${LEVEL_NAME[levelOf(p)]}` : remote ? `, ${oppName()}, online${away ? ', away' : ''}` : vsCpu() || net ? ', you' : ''}`);
+    card.classList.toggle('away', away || gone);
     const toMove = !!g && app.phase === 'play' && g.toMove === p;
     card.classList.toggle('active', toMove);
     card.classList.toggle('idle', !!g && app.phase === 'play' && !toMove);
     card.classList.toggle('thinking', toMove && app.thinking && !app.watchPaused);
     // a crest: yours against the computer or online, and your opponent's online
     const mine = app.newMark && !app.newMark.shown ? app.newMark.prev : myMark;   // the old one until the reveal
-    const mk = seat === 'human' && (vsCpu() || net) ? mine : remote ? online.oppMark : '';
-    setCrest(card, mk, seat === 'human' ? 'Your' : `${oppName()}'s`);
+    const mk = seat === 'human' && (vsCpu() || net) ? mine : remote ? online.oppMark : spectating() && online.look && online.look.now ? online.look.now.marks[p] : '';
+    setCrest(card, mk, seat === 'human' ? 'Your' : `${remote ? oppName() : sideName(p)}'s`);
   }
 }
 
@@ -2408,6 +2735,7 @@ function renderClocks(force = false) {
 let lastTickSecond = -1;
 function tickClock(dt) {
   if (onlineGame()) { tickNetClock(); return; }
+  if (spectating()) { tickLookClock(); return; }
   const c = app.clock, g = app.game;
   if (!c || !g || app.phase !== 'play' || app.review >= 0 || paused()) return;
   const p = g.toMove;
@@ -2546,14 +2874,15 @@ async function boot(data) {
   }
   window.__farbankStarted = true;
   decorate();
-  bindSettings(); bindMenu(); bindTools(); bindBoardInput(); bindKeys(); bindZoomTools(); bindInstall();
+  bindSettings(); bindMenu(); bindTools(); bindBoardInput(); bindKeys(); bindZoomTools(); bindInstall(); bindRecords();
   stage.onZoom = zoomed => updateZoomTools(zoomed);
   await fontsReady();
-  const n = netResume === 'resume' ? online.settings.n : current && !current.over ? current.n : app.setup.n;
+  const linked = netResume === 'resume' ? null : linkedRecord();
+  const n = netResume === 'resume' ? online.settings.n : linked ? linked.game.n : current && !current.over ? current.n : app.setup.n;
   stage.build(n);
   applySettings();
   measureAndLayout();
-  if (netResume === 'resume') { /* the match puts its own position up */ }
+  if (netResume === 'resume' || linked) { /* the match, or the game in the link, goes up by itself */ }
   else if (current && !current.over) { stage.board.sync(current.cells); stage.board.setLastMove(current.lastCell); }
   else showSample(n);
   updateLight(true);
@@ -2591,8 +2920,9 @@ async function boot(data) {
   if (netResume === 'resume') { resumeOnline(); return; }
   if (current && !current.over) {
     app.saved = stored.current;
-    if (fromHot && resume(stored.current)) return;
+    if (fromHot && !linked && resume(stored.current)) return;
   }
+  if (linked) { openRecord(linked); return; }
   openMenu();
 }
 
@@ -2643,7 +2973,7 @@ function updateAges() {
   // reload; and a game counts towards the rare sights once it has run to ten moves
   const seed = gameSeed(g);
   wild.setSeed(seed);
-  if (seed != null && g.moves.length >= 10) sightings.countGame(seed);
+  if (seed != null && g.moves.length >= 10 && !recorded()) sightings.countGame(seed);
   const born = new Int32Array(g.n * g.n).fill(-1);
   g.moves.slice(0, k).forEach((m, j) => {
     if (m.kind === 'swap') { born[m.from] = -1; born[m.to] = j; } else born[m.cell] = j;

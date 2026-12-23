@@ -12,9 +12,10 @@
 // joins by publishing a match that names the host; the host names the guest back. From then on each
 // side publishes its whole copy of the game, and reconciling the two copies (netplay.js) is all the
 // syncing there is; a reload, a dropped connection or a new version of the page just means reading
-// the other copy again.
+// the other copy again. Anyone else in the room can look on in the same way, by reading both copies:
+// the players are not told, and nothing is published about it.
 
-import { PROTOCOL, makeCode, makeId, isId, readMatch, readSettings, reconcile, takebackLength, seatOf, buildGame, encodeMoves } from './netplay.js';
+import { PROTOCOL, makeCode, makeId, isId, readMatch, readSettings, reconcile, takebackLength, seatOf, buildGame, encodeMoves, lookOn } from './netplay.js';
 import { WOOD, STONE, other } from './hex.js';
 import { readMark } from './marks.js';
 
@@ -56,6 +57,7 @@ export class Online {
     this.lastPub = '';
     this.downAt = 0;
     this.mark = '';           // this player's mark, published for others to see
+    this.look = null;         // someone else's match this tab is looking on at (see lookOn)
   }
 
   setMark(mark) { this.mark = readMark(mark); this.publish(); }
@@ -154,6 +156,7 @@ export class Online {
     const now = Date.now();
     if (this.downAt && this.connected && now - this.downAt > BLIP) { this.connected = false; this.emit('connection'); }
     this.evaluate();
+    this.follow();
   }
 
   get usable() { return this.status === 'ready'; }
@@ -174,6 +177,7 @@ export class Online {
     this.here = peers.filter(p => !p.isMe && p.kind === 'viewer').length;
     this.peers = peers.filter(p => !p.sameTab && p.presence && p.presence.fb === PROTOCOL && isId(p.presence.cid));
     this.evaluate();
+    this.follow();
     this.emit('lobby');
   }
 
@@ -186,6 +190,80 @@ export class Online {
       out.push({ code: m.c, cid: p.presence.cid, by: p.by, mine: p.isMe, settings: readSettings(m), since: Number(p.presence.t0) || 0, mark: readMark(p.presence.mk) });
     }
     return out.sort((a, b) => a.since - b.since);
+  }
+
+  // Games being played now by other people, for anyone to look on at: both players here, not over yet.
+  get tables() {
+    const at = new Map(), out = [];
+    for (const p of this.peers) {
+      const m = readMatch(p.presence.m), cid = p.presence.cid, had = at.get(cid);
+      if (m && m.o && cid !== this.cid && !(had && (Number(had.p.presence.t0) || 0) > (Number(p.presence.t0) || 0))) at.set(cid, { p, m });
+    }
+    for (const [host, { p, m }] of at) {
+      const o = m.r === 'h' && at.get(m.o);
+      if (!o || o.m.r !== 'g' || o.m.c !== m.c || o.m.o !== host) continue;
+      const t = lookOn(m, o.m);
+      if (!t || t.game.over) continue;
+      const seats = { [t.hostSeat]: p, [other(t.hostSeat)]: o.p };
+      out.push({
+        code: m.c, host, guest: m.o, hostBy: p.by, guestBy: o.p.by, settings: t.settings, moves: t.game.moves.length,
+        by: { [WOOD]: seats[WOOD].by, [STONE]: seats[STONE].by }, marks: { [WOOD]: readMark(seats[WOOD].presence.mk), [STONE]: readMark(seats[STONE].presence.mk) },
+      });
+    }
+    return out.sort((a, b) => (a.code < b.code ? -1 : 1));       // an order that stays put as they play
+  }
+
+  // ---- looking on ------------------------------------------------------------------------------
+
+  // Follow someone else's match (an entry of `tables`). `look.now` is then where it stands (netplay.js,
+  // lookOn), with who sits where, and 'look' is emitted whenever it changes.
+  watch(entry) {
+    const seen = () => ({ peer: null, m: null, at: Date.now(), left: -1 });
+    this.look = { code: entry.code, host: { cid: entry.host, by: entry.hostBy, r: 'h', ...seen() }, guest: { cid: entry.guest, by: entry.guestBy, r: 'g', ...seen() }, now: null, key: '' };
+    this.follow();
+    return !!this.look.now;
+  }
+
+  unwatch() { this.look = null; }
+
+  // Clocks run on while both players are here.
+  get lookLive() { const s = this.look && this.look.now; return !!s && this.connected && !s.game.over && !s.away[WOOD] && !s.away[STONE]; }
+
+  follow() {
+    const L = this.look;
+    if (!L) return;
+    const now = Date.now();
+    for (const who of [L.host, L.guest]) {
+      const peer = this.newest(who.cid, who.by);
+      if (!peer) continue;                                // gone for the moment: what they last showed stands
+      who.peer = peer; who.at = now;
+      const m = readMatch(peer.presence.m);
+      if (m && m.c === L.code && m.r === who.r) { who.m = m; who.left = -1; }
+      else if (who.m && who.left < 0) who.left = who.m.g;  // still here, but no longer in this match: they left it
+    }
+    const s = lookOn(L.host.m, L.guest.m);
+    if (!s) return;
+    const seats = { [s.hostSeat]: L.host, [other(s.hostSeat)]: L.guest };
+    s.by = {}; s.marks = {}; s.away = {};
+    for (const p of [WOOD, STONE]) {
+      const who = seats[p];
+      s.by[p] = who.by; s.marks[p] = readMark(who.peer && who.peer.presence.mk);
+      s.away[p] = who.left >= 0 || now - who.at > BLIP;
+      if (who.left === s.g && s.game.resign(p)) s.game.reason = 'left';
+    }
+    L.now = s;
+    const key = JSON.stringify([s.g, s.e, s.mv, s.game.winner, s.clocks, s.marks, s.away]);
+    if (key !== L.key) { L.key = key; this.emit('look'); }
+  }
+
+  // The newest page of the player with this id (a reload leaves the old one behind for a moment).
+  newest(cid, by) {
+    let best = null;
+    for (const p of this.peers) {
+      if (p.presence.cid !== cid || (by && p.by && p.by !== by)) continue;
+      if (!best || (Number(p.presence.t0) || 0) > (Number(best.presence.t0) || 0)) best = p;
+    }
+    return best;
   }
 
   // A display name for a player id. On Claude it comes from the platform, looked up once, never from
@@ -429,13 +507,7 @@ export class Online {
   findOpponent() {
     const m = this.m;
     if (!m || !m.o) return null;
-    const oppBy = this.local.oppBy;
-    let best = null;
-    for (const p of this.peers) {
-      if (p.presence.cid !== m.o) continue;
-      if (oppBy && p.by && p.by !== oppBy) continue;
-      if (!best || (Number(p.presence.t0) || 0) > (Number(best.presence.t0) || 0)) best = p;
-    }
+    const best = this.newest(m.o, this.local.oppBy);
     return best ? { peer: best.peer, by: best.by, m: readMatch(best.presence.m), mk: readMark(best.presence.mk) } : null;
   }
 

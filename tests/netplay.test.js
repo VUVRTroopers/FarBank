@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { encodeMoves, decodeMoves, buildGame, readMatch, readSettings, reconcile, takebackLength, seatOf, hostSeat, makeCode, makeId, isCode, isId, moverAt, cleanName } from '../js/netplay.js';
+import { encodeMoves, decodeMoves, buildGame, readMatch, readSettings, lookOn, reconcile, takebackLength, seatOf, hostSeat, makeCode, makeId, isCode, isId, moverAt, cleanName } from '../js/netplay.js';
 import { HexGame, WOOD, STONE, parseCell } from '../js/hex.js';
 
 const S = { n: 7, swap: true, clock: 0, hs: WOOD };
@@ -134,4 +134,36 @@ test('chosen names are tidied before anyone sees them', () => {
   assert.equal(cleanName('nineteen characters a'), 'nineteen characters');   // no trailing space after the cut
   assert.equal(cleanName(null), '');
   assert.equal(cleanName(42), '42');
+});
+
+// ---- looking on --------------------------------------------------------------------------------
+
+const copyOf = (r, mv, extra = {}) => readMatch({ c: 'BCDF', r, o: r === 'h' ? 'guest00' : 'host000', n: 7, sw: 1, ck: 5, hs: STONE, g: 0, e: 0, mv, ...extra });
+
+test('looking on: the longer copy of the same game is the one shown', () => {
+  const s = lookOn(copyOf('h', '000102'), copyOf('g', '00010203'));
+  assert.equal(s.mv, '00010203'); assert.equal(s.game.moves.length, 4); assert.equal(s.hostSeat, STONE); assert.equal(s.game.over, false);
+  assert.equal(lookOn(copyOf('h', '00010203'), copyOf('g', '000102')).mv, '00010203');
+  assert.equal(lookOn(copyOf('h', '0001'), null).mv, '0001');
+  assert.equal(lookOn(null, copyOf('g', '0001')).mv, '0001');
+  assert.equal(lookOn(null, null), null);
+});
+
+test('looking on: a takeback, a new game and copies that disagree', () => {
+  assert.equal(lookOn(copyOf('h', '000102'), copyOf('g', '00', { e: 1 })).mv, '00');
+  const next = lookOn(copyOf('h', '00010203', { rs: 0 }), copyOf('g', '05', { g: 1 }));
+  assert.equal(next.g, 1); assert.equal(next.mv, '05'); assert.equal(next.hostSeat, WOOD); assert.equal(next.game.over, false);
+  assert.equal(lookOn(copyOf('h', '0001'), copyOf('g', '0002')).mv, '0001');          // the host's word stands
+  assert.equal(lookOn(copyOf('h', '0000'), copyOf('g', '')), null);                     // no legal game to show
+});
+
+test('looking on: how a game ends, and each player\'s own clock', () => {
+  const end = (h, g) => { const s = lookOn(copyOf('h', '0001', h), copyOf('g', '0001', g)); return [s.game.winner, s.game.reason]; };
+  assert.deepEqual(end({ rs: 0 }, {}), [WOOD, 'resign']);        // the host is the Mason here
+  assert.deepEqual(end({}, { rs: 0 }), [STONE, 'resign']);
+  assert.deepEqual(end({}, { tf: [0, WOOD] }), [STONE, 'time']);
+  assert.deepEqual(end({ cl: 0 }, {}), [STONE, 'left']);
+  assert.deepEqual(end({ rs: 3 }, { cl: 2 }), [0, null]);         // about some other game of the match
+  assert.deepEqual(lookOn(copyOf('h', '0001', { tm: [100000, 200000, 2] }), copyOf('g', '0001', { tm: [90000, 210000, 2] })).clocks, { [WOOD]: 90000, [STONE]: 200000 });
+  assert.deepEqual(lookOn(copyOf('h', '0001'), null).clocks, { [WOOD]: null, [STONE]: null });
 });

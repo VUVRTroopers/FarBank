@@ -131,6 +131,33 @@ export function reconcile({ settings, mine, theirs, iAmHost }) {
   return iAmHost ? { take: false, conflict: true } : { take: true, mv: theirs.mv, e: theirs.e, game, conflict: true };
 }
 
+// ---- looking on --------------------------------------------------------------------------------
+
+// A match as someone looking on sees it, from the two players' copies (as readMatch gives them; either
+// may be missing for a moment): the game they are on, played out and settled as far as the copies say,
+// and each side's clock as its own player last reported it (null where there is none). Null when there
+// is nothing to show.
+export function lookOn(host, guest) {
+  const from = host || guest;
+  if (!from) return null;
+  const settings = { n: from.n, swap: from.swap, clock: from.clock, hs: from.hs };
+  const g = Math.max(host ? host.g : 0, guest ? guest.g : 0);
+  const H = host && host.g === g ? host : null, G = guest && guest.g === g ? guest : null;
+  let copy = H || G;
+  if (H && G && reconcile({ settings, mine: { e: H.e, mv: H.mv }, theirs: { e: G.e, mv: G.mv }, iAmHost: true }).take) copy = G;
+  const game = buildGame(settings, copy.mv);
+  if (!game) return null;
+  const seat = hostSeat(settings.hs, g), clocks = { [WOOD]: null, [STONE]: null };
+  for (const [c, p] of [[H, seat], [G, other(seat)]]) {
+    if (!c) continue;
+    if (c.tm) clocks[p] = c.tm[p - 1];
+    if (c.rs === g) game.resign(p);                                    // each settles it only if nothing has yet
+    else if (c.tf && c.tf[0] === g) game.timeout(c.tf[1]);
+    else if (c.cl === g && game.resign(other(p))) game.reason = 'left';
+  }
+  return { settings, g, e: copy.e, mv: copy.mv, game, hostSeat: seat, clocks };
+}
+
 // Allowing a takeback asked for by `seat`: the list cut back to just before that player's last move
 // (taking the other player's reply with it, if they had answered), or null if they have no move.
 export function takebackLength(str, seat) {
