@@ -241,7 +241,7 @@ button, input, select { font: inherit; color: inherit; }
 /* a crest, pinned to the corner of a player's portrait (see marks.js) */
 .card .portrait-frame { position: relative; }
 .crest {
-  position: absolute; right: -7px; bottom: -7px; padding: 0; margin: 0; border: 0; background: none; cursor: help;
+  position: absolute; padding: 0; margin: 0; border: 0; background: none; cursor: help;
   display: block; line-height: 0; filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.35));
 }
 .crest::before { content: ''; position: absolute; inset: -6px; }   /* a bigger target for a finger */
@@ -257,10 +257,8 @@ button, input, select { font: inherit; color: inherit; }
 .crest-tip b { display: block; font-size: 15px; margin-bottom: 3px; }
 .crest-tip ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .crest-tip li { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
-.gem { flex: none; width: 8px; height: 8px; box-shadow: 0 0 0 2px #26160c; }
-.gem.r1 { background: linear-gradient(135deg, #ffd3a2 30%, #e8893f 31%, #e8893f 70%, #9c4c1a 71%); }
-.gem.r2 { background: linear-gradient(135deg, #ffffff 30%, #d6e4ee 31%, #d6e4ee 70%, #8193a1 71%); }
-.gem.r3 { background: linear-gradient(135deg, #fff8cf 30%, #ffc629 31%, #ffc629 70%, #b8840a 71%); }
+.crest-tip li i { flex: none; width: 12px; display: grid; place-items: center; }     /* that win's own seal */
+.crest-tip li canvas { image-rendering: pixelated; }
 .crest-tip small { display: block; margin-top: 5px; font-size: 12px; color: var(--ink-soft); white-space: normal; }
 .crest-mini { display: inline-block; margin-left: 7px; vertical-align: middle; image-rendering: pixelated; }
 /* a crest just earned: the old one flares and goes, the new one pops in among pixel stars */

@@ -306,6 +306,10 @@ export class Sound {
       }
       case 'crest': {   // a crest sparkling onto your card: a quick, soft twinkle over a low note
         const pan = opts.pan || 0;
+        if (opts.soft) {   // a win noted behind the crest: just two quiet notes
+          [[7, 0], [12, 0.09]].forEach(([s, d]) => this.pluck(t + d, s - 1, { gain: 0.09, bright: 0.45, pan }));
+          break;
+        }
         [[0, 0], [7, 0.07], [12, 0.14], [16, 0.22]].forEach(([s, d], i) => this.pluck(t + d, s - 1, { gain: 0.15 - i * 0.02, bright: 0.55, pan }));
         this.pluck(t + 0.02, -13, { gain: 0.11, bright: 0.35, pan: pan * 0.5 });
         break;

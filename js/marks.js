@@ -31,21 +31,23 @@ export function award(mark, n, level) {
   return { mark: next, up: true, n, rank: r, was: Number(m[i]) };
 }
 
-// The shape of the emblem: its metal follows the best rank held anywhere, its frame the largest
-// board won on, and each board won on adds a gem in its own rank's colour.
+// What the emblem shows of a mark, for a player's standing at a glance: `level`, the toughest computer
+// beaten on any board (its whole form), and `size`, the largest board that one was beaten on (its gem),
+// as a place in SIZES. A tougher computer always outranks a bigger board, so no win ever makes an
+// emblem humbler; what it leaves out is in describe().
 export function tierOf(mark) {
   const m = readMark(mark);
   if (!m) return null;
-  const ranks = [...m].map(Number);
-  const top = ranks.reduce((a, r, i) => (r ? i : a), -1);
-  return { metal: Math.max(...ranks), size: top, gems: ranks.slice(0, top + 1) };
+  const level = Math.max(...[...m].map(Number));
+  return { level, size: m.lastIndexOf(String(level)) };
 }
 
-// The best rank on each board, largest board first, for the words beside the emblem.
+// The best win on each board, the proudest first (so the first is the one the emblem shows), for the
+// words beside it.
 export function describe(mark) {
   const m = readMark(mark);
   if (!m) return [];
-  return SIZES.map((n, i) => ({ n, rank: Number(m[i]) })).filter(e => e.rank).reverse();
+  return SIZES.map((n, i) => ({ n, rank: Number(m[i]) })).filter(e => e.rank).sort((a, b) => b.rank - a.rank || b.n - a.n);
 }
 
 export const rankLine = ({ n, rank }) => `${RANK_NAME[rank]} beaten on ${n}×${n}`;

@@ -5,7 +5,7 @@ import { Stage, PIXEL_TARGETS } from './stage.js';
 import { Sound } from './audio.js';
 import { Brain } from './brain.js';
 import { HexGame, WOOD, STONE, EMPTY, cellName, other } from './hex.js';
-import { drawPortrait, drawEmblem, icon, mark, drawMark, markArt } from './sprites.js';
+import { drawPortrait, drawEmblem, icon, mark, markArt, drawArt } from './sprites.js';
 import { award, tierOf, describe, rankLine, loadMark, saveMark, readMark, SIZES } from './marks.js';
 import { timeAt, KERB } from './world.js';
 import { analyse, progressOf, LAMPS } from './analysis.js';
@@ -2204,16 +2204,13 @@ function earnMark(g, w) {
   app.newMark = { ...res, prev: have, shown: false };
 }
 
-// Pixels of crest art per css pixel, by the crest's size (it grows with the largest board won on).
-const CARD_UNIT = [2, 1.5, 1, 1];          // a pin at the portrait's corner, never hiding the face
-const LOBBY_UNIT = [2, 1.5, 1, 1];
+// Css pixels for each pixel of the art. On a card a full crest is a little over half the portrait.
+const cardUnit = frame => frame.offsetWidth * 0.55 / 20, LOBBY_UNIT = 1, TIP_UNIT = 1;
 
 // Draw a crest onto a canvas in whole device pixels, close to `u` css pixels for each of its own.
-function paintCrest(canvas, mk, u) {
-  const t = tierOf(mk);
-  if (!t) return null;
+function paintArt(canvas, art, u) {
   const dpr = window.devicePixelRatio || 1, k = Math.max(1, Math.round(u * dpr));
-  const art = drawMark(canvas, t, k);
+  drawArt(canvas, art, k);
   canvas.style.width = `${art.w * k / dpr}px`;
   canvas.style.height = `${art.h * k / dpr}px`;
   return { ...art, css: k / dpr };
@@ -2234,9 +2231,13 @@ function setCrest(frame, mk, whose) {
     wireCrestTip(b);
   }
   b.hidden = false;
-  const u = CARD_UNIT[tierOf(mk).size];
-  const key = `${mk}|${u.toFixed(2)}|${window.devicePixelRatio || 1}`;
-  if (b.dataset.key !== key) { b.dataset.key = key; b.art = paintCrest(b.firstChild, mk, u); }
+  const t = tierOf(mk), u = cardUnit(frame), key = `${t.level}|${t.size}|${u}|${window.devicePixelRatio || 1}`;
+  if (b.dataset.key !== key) {
+    b.dataset.key = key;
+    const a = b.art = paintArt(b.firstChild, markArt(t), u);
+    b.style.right = `${-Math.round(a.w * a.css * 0.2)}px`;       // hung off the corner, clear of the face
+    b.style.bottom = `${-Math.round(a.h * a.css * 0.36)}px`;
+  }
   b.dataset.mark = mk; b.dataset.whose = whose;
   b.setAttribute('aria-label', `${whose} crest: ${crestWords(mk)}`);
   if (tipOwner === b) showCrestTip(b);
@@ -2246,8 +2247,10 @@ function setCrest(frame, mk, whose) {
 let tipOwner = null, tipTimer = 0;
 function showCrestTip(b, linger = false) {
   const tip = $('crest-tip'), mk = b.dataset.mark;
-  tip.innerHTML = `<b>${esc(b.dataset.whose)} crest</b><ul>${describe(mk).map(d => `<li><i class="gem r${d.rank}"></i>${esc(rankLine(d))}</li>`).join('')}</ul>` +
+  const wins = describe(mk);
+  tip.innerHTML = `<b>${esc(b.dataset.whose)} crest</b><ul>${wins.map(d => `<li><i><canvas aria-hidden="true"></canvas></i>${esc(rankLine(d))}</li>`).join('')}</ul>` +
     '<small>Won against the computer with no coach, hints or take-backs.</small>';
+  tip.querySelectorAll('canvas').forEach((c, i) => paintArt(c, markArt({ level: wins[i].rank, size: SIZES.indexOf(wins[i].n) }, true), TIP_UNIT));
   tip.hidden = false;
   tipOwner = b;
   const r = b.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
@@ -2273,55 +2276,56 @@ addEventListener('resize', () => { if (tipOwner) hideCrestTip(); if (app.game) u
 // A small crest beside a name in the list of open games.
 const crestTag = v => { const mk = readMark(v); return mk ? `<canvas class="crest-mini" data-mark="${mk}" role="img" aria-label="Crest: ${esc(crestWords(mk))}" title="${esc(crestWords(mk))}"></canvas>` : ''; };
 function paintCrests(root) {
-  root.querySelectorAll('canvas[data-mark]').forEach(c => { const t = tierOf(c.dataset.mark); if (t) paintCrest(c, c.dataset.mark, LOBBY_UNIT[t.size]); });
+  root.querySelectorAll('canvas[data-mark]').forEach(c => { const t = tierOf(c.dataset.mark); if (t) paintArt(c, markArt(t), LOBBY_UNIT); });
 }
 
-// A crest just earned, once the win has played out: the old crest (if any) flares and gives way, and
-// the new one pops onto your card in a burst of pixel stars, its new gem glinting, with a soft
-// twinkle. No words: hover or tap it to read it.
+// A win that counts, once it has played out. If it changes the crest, the old one (if any) flares and
+// gives way, and the new one pops onto your card in a burst of pixel stars, its gem glinting, with a
+// soft twinkle. A win the crest doesn't show (a gentler computer than its own, or a smaller board)
+// still goes on the list behind it, so its gem just glints. No words: hover or tap it to read it.
 function revealCrest(nm) {
   if (app.newMark !== nm || nm.shown) return;
   const me = humanSide(), frame = me && $('card-' + me).querySelector('.portrait-frame');
   const old = frame && frame.querySelector('.crest:not([hidden])');
+  const was = tierOf(nm.prev), now = tierOf(nm.mark), same = !!was && was.level === now.level && was.size === now.size;
   const show = () => {
     if (app.newMark !== nm) return;                 // a new game began meanwhile
     nm.shown = true;
     updateCards();
     const b = frame && frame.querySelector('.crest');
-    if (b && !b.hidden && !reducedMotion()) sparkle(b, nm);
+    if (b && !b.hidden && !reducedMotion()) sparkle(b, same);
   };
-  announce(`New crest: ${rankLine(nm)}.`);
-  sound.play('crest', { pan: me === WOOD ? -0.5 : 0.5 });
-  if (old && !reducedMotion()) {
+  announce(`${same ? 'Added to your crest' : 'New crest'}: ${rankLine(nm)}.`);
+  sound.play('crest', { pan: me === WOOD ? -0.5 : 0.5, soft: same });
+  if (old && !same && !reducedMotion()) {
     old.classList.remove('crest-in'); void old.offsetWidth; old.classList.add('crest-out');
     setTimeout(() => { old.classList.remove('crest-out'); show(); }, 280);
   } else show();
 }
 
-function sparkle(b, nm) {
-  b.classList.remove('crest-in'); void b.offsetWidth; b.classList.add('crest-in');
+function sparkle(b, glintOnly) {
   b.querySelector('.crest-sparks')?.remove();
   const box = document.createElement('span');
   box.className = 'crest-sparks'; box.setAttribute('aria-hidden', 'true');
-  const r = Math.max(b.offsetWidth, b.offsetHeight) / 2 + 9;
-  for (let k = 0; k < 8; k++) {                     // stars bursting out all round
-    const a = k / 8 * Math.PI * 2 + 0.3, i = document.createElement('i');
-    i.style.setProperty('--dx', `${Math.round(Math.cos(a) * r)}px`);
-    i.style.setProperty('--dy', `${Math.round(Math.sin(a) * r * 0.85)}px`);
-    i.style.animationDelay = `${(k % 3) * 60}ms`;
-    if (k % 2) i.className = 'gold';
-    box.appendChild(i);
+  if (!glintOnly) {
+    b.classList.remove('crest-in'); void b.offsetWidth; b.classList.add('crest-in');
+    setTimeout(() => b.classList.remove('crest-in'), 700);
+    const r = Math.max(b.offsetWidth, b.offsetHeight) / 2 + 9;
+    for (let k = 0; k < 8; k++) {                   // stars bursting out all round
+      const a = k / 8 * Math.PI * 2 + 0.3, i = document.createElement('i');
+      i.style.setProperty('--dx', `${Math.round(Math.cos(a) * r)}px`);
+      i.style.setProperty('--dy', `${Math.round(Math.sin(a) * r * 0.85)}px`);
+      i.style.animationDelay = `${(k % 3) * 60}ms`;
+      if (k % 2) i.className = 'gold';
+      box.appendChild(i);
+    }
   }
-  const art = b.art, gem = art && art.gems[SIZES.indexOf(nm.n)];
-  if (gem) {                                        // and a glint on the gem just set
-    const g = document.createElement('i');
-    g.className = 'glint';
-    g.style.left = `${(gem[0] + 1) * art.css}px`; g.style.top = `${(gem[1] + 1) * art.css}px`;
-    box.appendChild(g);
-  }
+  const g = document.createElement('i'), { gem, css } = b.art;      // and a glint on the gem
+  g.className = 'glint';
+  g.style.left = `${gem[0] * css}px`; g.style.top = `${gem[1] * css}px`;
+  box.appendChild(g);
   b.appendChild(box);
   setTimeout(() => box.remove(), 1800);
-  setTimeout(() => b.classList.remove('crest-in'), 700);
 }
 
 function hideResult() {
