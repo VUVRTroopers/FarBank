@@ -1042,6 +1042,7 @@ function resetCoach() {
   coach.cancel();
   const c = app.coach;
   c.gen++; c.ponder = null; c.judging = null; c.log = []; c.turns = null;
+  turnsButtonIdle();                    // it may still have been going over the last game
   hideNote(false);
   setHeat(false);
   showOdds(false);
@@ -1292,6 +1293,8 @@ function judgedPlies(g, p) {
   return out;
 }
 
+function turnsButtonIdle() { const b = $('res-turns'); b.disabled = false; b.textContent = 'Where it turned'; }
+
 // Fill in what the coach didn't see during play, then show the three biggest swings on the result card.
 async function whereItTurned() {
   const g = app.game, p = humanSide();
@@ -1317,7 +1320,7 @@ async function whereItTurned() {
       }, () => app.game !== g || app.coach.gen !== gen);
     } catch { res = null; }
     if (app.game !== g || app.coach.gen !== gen) return;
-    if (!res) { app.coach.turns = null; btn.disabled = false; btn.textContent = 'Where it turned'; toast('Couldn\'t go over the game this time.'); return; }
+    if (!res) { app.coach.turns = null; turnsButtonIdle(); toast('Couldn\'t go over the game this time.'); return; }
     for (const k of missing) {
       const r0 = values.get(k), r1 = values.get(k + 1), m = g.moves[k];
       if (!r0) continue;
@@ -1326,7 +1329,7 @@ async function whereItTurned() {
     }
   }
   app.coach.turns = plies.map(k => app.coach.log[k]).filter(Boolean);
-  btn.hidden = true; btn.disabled = false; btn.textContent = 'Where it turned';
+  btn.hidden = true; turnsButtonIdle();
   renderTurns();
 }
 
@@ -2164,7 +2167,10 @@ function showResult() {
   const sw = $('res-switch'), u = app.used || app.setup;
   sw.hidden = !(vsCpu() || (watching() && u.level !== u.levelw));
   sw.textContent = watching() ? 'Swap skills' : 'Switch sides';
-  $('res-again').textContent = watching() ? 'Watch again' : 'Play again';
+  // an online match may have left it waiting on a rematch, or off because the other player had gone
+  const again = $('res-again');
+  again.textContent = watching() ? 'Watch again' : 'Play again';
+  again.disabled = false;
   $('res-leave').hidden = !net;
   if (net) updateRematch();
   // against the computer: where the game turned, at once if the coach saw every move, else on request
