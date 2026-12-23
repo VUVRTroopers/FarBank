@@ -457,7 +457,22 @@ fieldset.seg:disabled { opacity: 0.45; }
 .range input { flex: 1; accent-color: var(--red); height: 32px; }
 .menu-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; justify-content: center; }
 .menu-actions .wbtn { flex: 1 1 160px; }
-.menu-links { display: flex; justify-content: center; gap: 18px; margin-top: 6px; }
+.menu-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 18px; margin-top: 12px; }
+/* the tip jar: a mug level with the links, its steam rising a pixel at a time and thinning out */
+.tip { position: relative; display: grid; place-items: center; width: 44px; height: 44px; color: #8f6f43; }
+.tip svg { display: block; width: 32px; }
+.tip .mug { height: 22px; }
+.tip .steam {
+  position: absolute; left: 6px; bottom: 29px; height: 22px; overflow: hidden; pointer-events: none;
+  --thin: linear-gradient(rgba(0, 0, 0, 0.18) 4px, rgba(0, 0, 0, 0.4) 0 10px, rgba(0, 0, 0, 0.62) 0 16px, rgba(0, 0, 0, 0.8) 0);
+  -webkit-mask-image: var(--thin); mask-image: var(--thin);
+}
+.tip .steam path { animation: steam 3.2s steps(8) infinite; }
+.tip:hover { color: #6a4a2c; }
+.tip:focus-visible { outline: 3px solid var(--red); outline-offset: 2px; }
+@keyframes steam { to { transform: translateY(-8px); } }
+@media (max-width: 440px) { .menu-links { gap: 0 5px; } .menu-links .link { padding-left: 2px; padding-right: 2px; } }
+@media (max-width: 380px) { .menu-links .roomy { display: none; } }
 
 .rules p { margin: 8px 0; }
 .rule-row { display: flex; gap: 12px; align-items: flex-start; padding: 8px 10px; margin: 8px 0; background: var(--parch-2); }

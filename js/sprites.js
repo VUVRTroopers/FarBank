@@ -511,6 +511,34 @@ export function mark(name) {
   return `<svg class="px-mark" viewBox="0 0 10 9" aria-hidden="true" focusable="false" shape-rendering="crispEdges">${body}</svg>`;
 }
 
+// The tip jar in the menu: an enamel camp mug of coffee. Its steam is two wisps, seen through a window
+// STEAM_H rows high, that repeat every STEAM.length rows: style.css lifts them a pixel at a time, for ever.
+const MUG = [
+  '..kkkkkkkkk.....',
+  '.kccccccccck....',
+  '.kcbbBBBbbckkk..',
+  '.kLcccccccDkRRk.',
+  '.kLRRRRRRRDkkkRk',
+  '.kLRRRRRRRDk.kRk',
+  '.kLRRRRRRRDk.kDk',
+  '.kRRRRRRRRDkkDDk',
+  '.kRRRRRRRDDkDDk.',
+  '.kRRRRRRDDDkkk..',
+  '..kkkkkkkkk.....',
+];
+const MUG_PAL = { k: '#24150c', c: '#f8ecd2', b: '#3b1f10', B: '#6e4021', L: '#e8735a', R: '#c23b25', D: '#8c2417' };
+const STEAM = ['.#..', '##..', '#...', '##..', '.##.', '..#.', '.##.', '....'], STEAM_H = 11;
+export function mug() {
+  const paths = {}, n = STEAM.length;
+  MUG.forEach((row, y) => [...row].forEach((ch, x) => { if (ch !== '.') (paths[ch] ||= []).push(`M${x} ${y}h1v1h-1z`); }));
+  const body = Object.entries(paths).map(([ch, d]) => `<path d="${d.join('')}" fill="${MUG_PAL[ch]}"/>`).join('');
+  let steam = '';
+  for (let y = 0; y < n + STEAM_H; y++) for (const [at, late] of [[2, 0], [6, 3]])
+    [...STEAM[(y + late) % n]].forEach((ch, x) => { if (ch === '#') steam += `M${at + x} ${y}h1v1h-1z`; });
+  const svg = (cls, h, inner) => `<svg class="${cls}" viewBox="0 0 16 ${h}" aria-hidden="true" focusable="false" shape-rendering="crispEdges">${inner}</svg>`;
+  return svg('steam', STEAM_H, `<path d="${steam}" fill="currentColor"/>`) + svg('mug', MUG.length, body);
+}
+
 // Crossed axe and mason's hammer, for the title board.
 const EMBLEM = [
   '......kMk.............',

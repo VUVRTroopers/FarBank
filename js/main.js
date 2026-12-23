@@ -5,7 +5,7 @@ import { Stage, PIXEL_TARGETS } from './stage.js';
 import { Sound } from './audio.js';
 import { Brain } from './brain.js';
 import { HexGame, WOOD, STONE, EMPTY, cellName, other } from './hex.js';
-import { drawPortrait, drawEmblem, icon, mark, markArt, drawArt } from './sprites.js';
+import { drawPortrait, drawEmblem, icon, mark, mug, markArt, drawArt } from './sprites.js';
 import { award, tierOf, describe, rankLine, loadMark, saveMark, readMark, SIZES } from './marks.js';
 import { timeAt, KERB } from './world.js';
 import { analyse, progressOf, LAMPS } from './analysis.js';
@@ -360,6 +360,7 @@ function bindMenu() {
   menu.addEventListener('close', () => { refreshHover(); updateTools(); });
   $('menu-rules').addEventListener('click', () => $('rules').showModal());
   $('menu-settings').addEventListener('click', () => { syncSettingsForm(); $('settings').showModal(); });
+  $('menu-tip').addEventListener('click', () => sound.play('click'));   // a plain link: the browser opens it outside the game
   $('btn-menu').addEventListener('click', () => { sound.play('click'); openMenu(); });
   $('btn-settings').addEventListener('click', () => { sound.play('click'); syncSettingsForm(); $('settings').showModal(); });
 }
@@ -2500,6 +2501,7 @@ function decorate() {
   for (const el of document.querySelectorAll('[data-mark]')) el.innerHTML = mark(el.dataset.mark);
   drawEmblem($('emblem'));
   drawEmblem($('menu-emblem'));
+  $('menu-tip').innerHTML = mug();
   drawPortrait($('card-1').querySelector('.portrait'), 'wood');
   drawPortrait($('card-2').querySelector('.portrait'), 'stone');
 }
