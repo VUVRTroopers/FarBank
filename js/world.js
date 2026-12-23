@@ -386,7 +386,12 @@ export class World {
       const t = ta + (tb - ta) * i / 12;
       upperCols.push({ x: p.x + T.x * t, z: p.z + T.z * t, ox: UP_OUT.x, oz: UP_OUT.z });
     }
-    this.falls.push(this.makeFall(upperCols, UPPER_WATER_Y, WATER_Y, { back: 0.35, start: 0.05, arc: 0.16 }));
+    const upperFall = { back: 0.35, start: 0.05, arc: 0.16, height };
+    this.falls.push(this.makeFall(upperCols, UPPER_WATER_Y, WATER_Y, upperFall));
+    // where it lands: the river churns white there, and clears as it runs on (see makeWaterMaterial)
+    const land = upperFall.start + upperFall.arc * Math.sqrt(UPPER_WATER_Y - WATER_Y), tm = (ta + tb) / 2;
+    this.waterMat.uniforms.foot.value.set(p.x + T.x * tm + UP_OUT.x * land, p.z + T.z * tm + UP_OUT.z * land, (tb - ta) / 2);
+    this.waterMat.uniforms.away.value.set(UP_OUT.x, UP_OUT.z);
 
     // Lower falls: the river spills over the escarpment along the lip itself, from bank to bank.
     let s = n / 2;
@@ -404,7 +409,7 @@ export class World {
       const x = xa + (xb - xa) * i / nc;
       lowerCols.push({ x, z: this.zEsc(x) - LIP, ox: 0, oz: 1 });
     }
-    const lowerFall = { back: 0.25, start: LIP, arc: 0.55 };
+    const lowerFall = { back: 0.25, start: LIP, arc: 0.55, height };
     this.falls.push(this.makeFall(lowerCols, WATER_Y, CLOUD_Y - 0.8, lowerFall));
     const xm = (xa + xb) / 2, lowerW = xb - xa;
     this.fallPoints = { upper: { ...p, y: WATER_Y }, lower: { x: xm, y: WATER_Y, z: this.zEsc(xm) - LIP } };
@@ -456,8 +461,9 @@ export class World {
 
   // A falling sheet of water. cols: the lip, as points {x, z} with an outward direction {ox, oz}. The
   // sheet starts a little back on the river (back), curls over the brink, then falls from y0 to y1,
-  // leaning out by start + arc·√drop.
-  makeFall(cols, y0, y1, { back, start, arc }) {
+  // leaning out by start + arc·√drop. Each column knows the place on the lip it came over and how deep
+  // the river is there (height gives its bed), so the river's colour and ripples carry on down it.
+  makeFall(cols, y0, y1, { back, start, arc, height }) {
     const drop = y0 - y1;
     // rows: [outward offset, y, distance down the face]
     const rows = [[-back, y0 + 0.012, -back], [0, y0 + 0.012, 0], [start * 0.55, y0 - 0.07, 0.1], [start, y0 - 0.22, 0.25]];
@@ -468,7 +474,13 @@ export class World {
     rows.push([start + arc * Math.sqrt(drop - 0.2), y1, drop]);
     let span = 0;
     for (let i = 1; i < cols.length; i++) span += Math.hypot(cols[i].x - cols[i - 1].x, cols[i].z - cols[i - 1].z);
-    const pos = [], uv = [], extra = [];
+    const pos = [], uv = [], extra = [], lip = [], run = [];
+    // which way the lip runs at each column, per unit of width
+    const runs = cols.map((_, i) => {
+      const i0 = Math.max(0, i - 1), i1 = Math.min(cols.length - 1, i + 1), w = span * (i1 - i0) / (cols.length - 1);
+      return [(cols[i1].x - cols[i0].x) / w, (cols[i1].z - cols[i0].z) / w];
+    });
+    const beds = cols.map(c => y0 - height(c.x - c.ox * 0.15, c.z - c.oz * 0.15));
     for (const [o, y, d] of rows) {
       for (let i = 0; i < cols.length; i++) {
         const c = cols[i], u = i / (cols.length - 1);
@@ -477,6 +489,9 @@ export class World {
         pos.push(c.x + c.ox * oo, y, c.z + c.oz * oo);
         uv.push(i / (cols.length - 1), d);
         extra.push(span, y - y1);
+        const on = Math.min(o, 0);                       // on the river itself, just where it is
+        lip.push(c.x + c.ox * on, c.z + c.oz * on, beds[i]);
+        run.push(...runs[i]);
       }
     }
     const idx = [], w = cols.length;
@@ -488,6 +503,8 @@ export class World {
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setAttribute('fall', new THREE.Float32BufferAttribute(extra, 2));   // (width, height above the foot)
+    g.setAttribute('lip', new THREE.Float32BufferAttribute(lip, 3));      // (x, z, depth of the river there)
+    g.setAttribute('run', new THREE.Float32BufferAttribute(run, 2));
     g.setIndex(idx);
     const m = new THREE.Mesh(g, this.fallMat);
     m.layers.set(1);
@@ -915,12 +932,28 @@ const NOISE_GLSL = /* glsl */`
   }
 `;
 
+// The river's look, shared with the falls so that one runs into the other: water in blocks a tenth of a
+// unit wide, deep blue in the middle and paler over the shallows, with soft-toned ripples drawn out
+// along the current. `ripple` is their height, 0 to 1; the taller it is, the paler the water.
+const RIVER_COLORS = () => ({ deep: { value: new THREE.Color(0x1c4f66) }, shallow: { value: new THREE.Color(0x3a8fa0) }, foam: { value: new THREE.Color(0xeaf7f4) } });
+const RIVER_GLSL = /* glsl */`
+  ${NOISE_GLSL}
+  const vec2 FLOW = vec2(0.866, 0.5);
+  vec2 along(vec2 p) { return vec2(dot(p, FLOW), dot(p, vec2(-FLOW.y, FLOW.x))); }
+  float ripple(vec2 q, float time) {
+    return vnoise(vec2(q.x * 1.3 - time * 0.9, q.y * 4.0)) * 0.6 + vnoise(vec2(q.x * 3.1 - time * 1.7, q.y * 7.0 + 3.0)) * 0.4;
+  }
+  vec3 riverBed(float depth) { return mix(shallow, deep, clamp(depth / 1.1, 0.0, 1.0)); }
+  float ripples(float n) { return step(0.68, n) * 0.09 + step(0.8, n) * 0.08; }
+  float shoreFoam(float depth, vec2 q, float time) { return step(depth, 0.12 + 0.07 * sin(time * 2.0 + q.x * 5.0 + q.y * 3.0)); }
+`;
+
 function makeWaterMaterial() {
   return new THREE.ShaderMaterial({
     fog: true,
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
-      time: { value: 0 }, tint: { value: new THREE.Color(0xc8ecf0) },
-      deep: { value: new THREE.Color(0x1c4f66) }, shallow: { value: new THREE.Color(0x3a8fa0) }, foam: { value: new THREE.Color(0xeaf7f4) },
+      time: { value: 0 }, tint: { value: new THREE.Color(0xc8ecf0) }, ...RIVER_COLORS(),
+      foot: { value: new THREE.Vector3(0, 0, 0) }, away: { value: new THREE.Vector2(1, 0) },   // where the upper falls land (x, z, half their width), and the way they face
     }]),
     vertexShader: /* glsl */`
       attribute float depth;
@@ -938,21 +971,30 @@ function makeWaterMaterial() {
     `,
     fragmentShader: /* glsl */`
       uniform float time;
-      uniform vec3 tint, deep, shallow, foam;
+      uniform vec3 tint, deep, shallow, foam, foot;
+      uniform vec2 away;
       varying float vDepth;
       varying vec3 vWorld;
-      ${NOISE_GLSL}
+      ${RIVER_GLSL}
       #include <fog_pars_fragment>
       void main() {
-        vec2 flow = vec2(0.866, 0.5);
         vec2 p = floor(vWorld.xz * 10.0) / 10.0;
-        vec2 q = vec2(dot(p, flow), dot(p, vec2(-flow.y, flow.x)));
-        float n = vnoise(vec2(q.x * 1.3 - time * 0.9, q.y * 4.0)) * 0.6 + vnoise(vec2(q.x * 3.1 - time * 1.7, q.y * 7.0 + 3.0)) * 0.4;
-        float d = clamp(vDepth / 1.1, 0.0, 1.0);
-        vec3 col = mix(shallow, deep, d);
-        col += step(0.68, n) * 0.09 + step(0.8, n) * 0.08;
-        float shore = step(vDepth, 0.12 + 0.07 * sin(time * 2.0 + q.x * 5.0 + q.y * 3.0));
-        col = mix(col, foam, shore * 0.9);
+        vec2 q = along(p);
+        float n = ripple(q, time);
+        vec3 col = riverBed(vDepth);
+        // below the falls the water churns: the same ripples, stirred up until they break white
+        vec2 f = p - foot.xy;
+        float out_ = dot(f, away), side = max(0.0, abs(dot(f, vec2(-away.y, away.x))) - foot.z);
+        float churn = foot.z > 0.0 && vWorld.y < 0.0 && out_ > -0.6 ? 1.0 - smoothstep(0.0, 2.6, length(vec2(max(out_, 0.0), side * 1.6))) : 0.0;
+        float white = ripples(n), froth = 0.0;
+        if (churn > 0.02) {
+          float boil = vnoise(vec2(q.x * 2.6 - time * 1.2, q.y * 3.4)) * 0.6 + vnoise(q * 6.0 - vec2(time * 2.0, 0.0)) * 0.4;
+          float c = boil * 0.8 + churn * churn * 0.42;
+          white = max(white, step(0.58, c) * 0.09 + step(0.68, c) * 0.09);
+          froth = step(0.77, c) * 0.4 + step(0.87, c) * 0.45;
+        }
+        col = mix(col + white, foam, froth);
+        col = mix(col, foam, shoreFoam(vDepth, q, time) * 0.9);
         float sp = step(0.992, hash(floor(vWorld.xz * 6.0) + floor(time * 4.0)));
         col += sp * 0.5;
         col *= tint;
@@ -963,52 +1005,56 @@ function makeWaterMaterial() {
   });
 }
 
-// Falling water in the river's own colours: glassy at the brink, streaked in lanes that run at their own
-// speeds, breaking white along the edges and at the foot.
+// Falling water: the river itself, tipped over the edge. It leaves the lip in the river's colours, blocks
+// and ripples and at the river's pace, then gathers speed, which draws the ripples out into long soft
+// strands. It pales as it thins, frays to white down its sides, and breaks up in foam at the foot.
 function makeFallMaterial() {
   return new THREE.ShaderMaterial({
     side: THREE.DoubleSide,
-    uniforms: {
-      time: { value: 0 }, tint: { value: new THREE.Color(0xc8ecf0) },
-      deep: { value: new THREE.Color(0x1f5f75) }, mid: { value: new THREE.Color(0x3a8fa0) },
-      light: { value: new THREE.Color(0x9ad8e0) }, foam: { value: new THREE.Color(0xeaf7f4) },
-    },
+    uniforms: { time: { value: 0 }, tint: { value: new THREE.Color(0xc8ecf0) }, ...RIVER_COLORS() },
     vertexShader: /* glsl */`
       attribute vec2 fall;
-      varying vec2 vUv;
-      varying vec2 vFall;
-      void main() { vUv = uv; vFall = fall; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
+      attribute vec3 lip;
+      attribute vec2 run;
+      varying vec2 vUv, vFall, vRun;
+      varying vec3 vLip;
+      void main() { vUv = uv; vFall = fall; vLip = lip; vRun = run; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
     `,
     fragmentShader: /* glsl */`
       uniform float time;
-      uniform vec3 tint, deep, mid, light, foam;
-      varying vec2 vUv;
-      varying vec2 vFall;
-      ${NOISE_GLSL}
+      uniform vec3 tint, deep, shallow, foam;
+      varying vec2 vUv, vFall, vRun;
+      varying vec3 vLip;
+      ${RIVER_GLSL}
+      const float PACE = 0.7, PULL = 1.1;                            // the river's pace, and how fast it quickens
       void main() {
-        float span = vFall.x, above = vFall.y;
-        float x = vUv.x * span, d = vUv.y;
-        float lane = floor(x * 4.4);                                   // narrow lanes, each with its own pace
-        float speed = 2.2 + hash(vec2(lane, 1.0)) * 1.4;
-        float fall = max(d, 0.0);
-        float white = smoothstep(0.2, 5.0, fall);                       // more broken water lower down
-        // long bands of deep and mid water, with light streaks and white flecks sliding down them
-        float body = vnoise(vec2(lane * 0.9 + 3.0, fall * 0.3 - time * speed * 0.2));
-        float s = vnoise(vec2(lane * 1.3, fall * 0.75 - time * speed));
-        float t = vnoise(vec2(lane * 2.1 + 7.0, fall * 1.3 - time * speed * 1.25));
-        vec3 col = mix(mid, deep, step(0.52, body));
-        col = mix(col, light, step(0.71 - white * 0.1, s));
-        col = mix(col, foam, step(0.88 - white * 0.14, t));
-        col *= 1.04 - 0.14 * smoothstep(0.5, 7.0, fall);               // the lower face sits in shadow
-        // the brink: river-coloured on the flat, then a bright band where the water turns over
-        col = mix(col, mid, step(d, -0.1));
-        col = mix(col, light, step(-0.1, d) * step(d, 0.12));
-        // broken white along the sides and at the foot
+        float span = vFall.x, above = floor(vFall.y * 10.0) / 10.0;
+        float x = (floor(vUv.x * span * 10.0) + 0.5) / 10.0, d = floor(vUv.y * 10.0) / 10.0, drop = max(d, 0.0);
         float edge = min(x, span - x), k = clamp(span / 4.0, 0.45, 1.0);   // narrow falls, narrower foam
-        float e1 = (0.06 + 0.12 * s) * k, e2 = (0.2 + 0.1 * t) * k;
-        col = mix(col, foam, step(edge, e1) * step(0.05, d));
-        col = mix(col, light, step(edge, e2) * step(e1, edge) * step(0.05, d));
-        col = mix(col, foam, step(above, (0.35 + 0.8 * s) * (0.5 + 0.5 * k)));
+        // how long this water has been falling: patterns laid out in that time stretch as it speeds up
+        float since = (sqrt(PACE * PACE + 2.0 * PULL * drop) - PACE) / PULL;
+        // the river's own ripples, carried over the lip (in the river's blocks on the flat, then in the
+        // sheet's own)...
+        vec2 q = along(vUv.y < 0.0 ? floor(vLip.xy * 10.0) / 10.0 : vLip.xy + vRun * (x - vUv.x * span));
+        float n = ripple(vec2(q.x + since * PACE, q.y), time);
+        // ...draw together into strands: broad ones, and finer ones between them
+        float s = vnoise(vec2(x * 2.4 + 5.0, (since - time) * 1.25)) * 0.58 + vnoise(vec2(x * 5.2, (since - time) * 2.3 + 9.0)) * 0.42;
+        n = mix(n, s, smoothstep(0.0, 0.5, drop));
+        // the more it has broken up, the paler: lower down, along the sides and at the foot
+        float air = 0.07 * smoothstep(0.3, 5.0, drop)
+          + 0.34 * (1.0 - smoothstep(0.0, 0.42 * k, edge)) * smoothstep(-0.05, 0.4, drop)
+          + 0.46 * (1.0 - smoothstep(0.0, 1.3 * k, above));
+        vec3 col = mix(riverBed(vLip.z), shallow, 0.42 * smoothstep(0.0, 1.0, drop));
+        // broad, slow folds in the sheet
+        float fold = vnoise(vec2(x * 1.1 + 11.0, since * 0.5 - time * 0.12));
+        col *= 1.0 - 0.13 * step(0.54, fold) * smoothstep(0.2, 0.8, drop);
+        col *= 1.0 - 0.2 * step(0.15, d) * (1.0 - smoothstep(0.2, 1.1, d));   // in shade just under the brink
+        float m = n + air;
+        col += step(0.55, m) * 0.07 + step(0.65, m) * 0.1;
+        col = mix(col, foam, step(0.77, m) * 0.5 + step(0.9, m) * 0.35);
+        // the brink: a thin gleam where the water turns over, brighter where a ripple goes through it
+        col += step(0.0, d) * step(d, 0.05) * (0.1 + step(0.5, n) * 0.1);
+        col = mix(col, foam, step(d, -0.01) * shoreFoam(vLip.z, q, time) * 0.9);
         gl_FragColor = vec4(col * tint, 1.0);
       }
     `,
