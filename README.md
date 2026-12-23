@@ -22,7 +22,7 @@ The Woodsman wants a bridge from the near bank to the far one. The Mason wants a
 
 Someone always gets across. Hex is a game that can't end in a draw.
 
-FarBank is about 10,000 lines of plain JavaScript, with no build step and no game assets: every model, texture, portrait and sound is made by code when the page loads. The only pictures are the icons and the link preview in `brand/`.
+FarBank is about 16,000 lines of plain JavaScript, with no build step and no game assets: every model, texture, portrait and sound is made by code when the page loads. The only pictures are the icons and the link preview in `brand/`.
 
 <p align="center">
   <img src="docs/screenshots/victory.gif" alt="The last deck goes down, a wave of light runs along the winning chain from bank to bank, and the result card slides up: the Woodsman wins." width="800">
@@ -32,7 +32,7 @@ FarBank is about 10,000 lines of plain JavaScript, with no build step and no gam
 
 <table>
   <tr>
-    <td width="66%"><img src="docs/screenshots/closeup.png" alt="Zoomed in: the Woodsman at a chopping block by the campfire, timber decks with lanterns, and a stone tower with a little hoist and its crew."></td>
+    <td width="66%"><img src="docs/screenshots/closeup.png" alt="Zoomed in: the Woodsman at a chopping block by the campfire, six-sided timber decks joined by gangways, and a row of stone towers, one with a little hoist and its crew."></td>
     <td width="34%" rowspan="2"><img src="docs/screenshots/phone.png" alt="FarBank on a phone held upright: the board turned to fill the tall screen, with the toolbar along the bottom."></td>
   </tr>
   <tr>
