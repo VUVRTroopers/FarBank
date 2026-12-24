@@ -27,7 +27,7 @@
 <meta property="og:image:alt" content="FarBank: a hex board spanning a river gorge at golden hour, red timber decks and blue stone towers racing across it, with a log cabin, pines and a campfire on the banks.">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preload" href="fonts/pixelify-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=18b1e744ae">
+<link rel="stylesheet" href="style.css?v=fee5227ac1">
 </head>
 <body>
 <div id="safe-probe" class="safe-probe" aria-hidden="true"></div>
@@ -166,13 +166,13 @@
       <p class="tagline">Hex on the frontier. Bridge the gorge, or wall it off.</p>
     </div>
 
-    <fieldset class="seg" id="f-mode">
-      <legend>Game</legend>
+    <fieldset class="tabs" id="f-mode">
+      <legend class="sr-only">Game</legend>
       <div class="opts">
-        <label title="You against the computer"><input type="radio" name="mode" value="cpu" checked aria-label="One player, against the computer"><span>1 player</span></label>
-        <label title="Two players taking turns on this device"><input type="radio" name="mode" value="local" aria-label="Two players on this device"><span>2 players</span></label>
-        <label title="Play someone on another device"><input type="radio" name="mode" value="online" aria-label="Online, against someone on another device"><span>Online</span></label>
-        <label title="Watch two computers play each other"><input type="radio" name="mode" value="watch" aria-label="Watch two computers play each other"><span>Watch</span></label>
+        <label title="You against the computer"><input type="radio" name="mode" value="cpu" checked aria-label="One player, against the computer"><span><i data-pic="solo"></i>1 player</span></label>
+        <label title="Two players taking turns on this device"><input type="radio" name="mode" value="local" aria-label="Two players on this device"><span><i data-pic="duo"></i>2 players</span></label>
+        <label title="Play someone on another device"><input type="radio" name="mode" value="online" aria-label="Online, against someone on another device"><span><i data-pic="globe"></i>Online</span></label>
+        <label title="Watch two computers play each other"><input type="radio" name="mode" value="watch" aria-label="Watch two computers play each other"><span><i data-pic="eye"></i>Watch</span></label>
       </div>
     </fieldset>
     <section id="f-online" class="lobby" hidden aria-labelledby="lobby-title">
@@ -182,52 +182,72 @@
       <p id="lobby-note" class="lobby-note"></p>
     </section>
     <p id="host-head" class="host-head" hidden>Or host a game of your own:</p>
-    <fieldset class="seg" id="f-side">
-      <legend>You play</legend>
+    <fieldset class="seats" id="f-side">
+      <legend class="sr-only">You play</legend>
       <div class="opts">
-        <label><input type="radio" name="side" value="wood" checked><span>Woodsman</span></label>
-        <label><input type="radio" name="side" value="stone"><span>Mason</span></label>
-        <label><input type="radio" name="side" value="random"><span>Either</span></label>
+        <label class="seat wood"><input type="radio" name="side" value="wood" checked aria-label="Woodsman">
+          <span><span class="portrait-frame"><canvas class="portrait" data-who="wood" aria-hidden="true"></canvas></span><span class="seat-who"><b>Woodsman</b><i></i></span></span></label>
+        <label class="seat die" title="Either side, by chance"><input type="radio" name="side" value="random" aria-label="Either side, by chance"><span data-pic="die"></span></label>
+        <label class="seat stone"><input type="radio" name="side" value="stone" aria-label="Mason">
+          <span><span class="portrait-frame"><canvas class="portrait" data-who="stone" aria-hidden="true"></canvas></span><span class="seat-who"><b>Mason</b><i></i></span></span></label>
       </div>
     </fieldset>
-    <fieldset class="seg" id="f-level-wood" hidden>
-      <legend>Woodsman</legend>
-      <div class="opts">
-        <label><input type="radio" name="levelw" value="apprentice"><span>Apprentice</span></label>
-        <label><input type="radio" name="levelw" value="journeyman"><span>Journeyman</span></label>
-        <label><input type="radio" name="levelw" value="foreman"><span>Foreman</span></label>
-        <label><input type="radio" name="levelw" value="master" checked><span>Master</span></label>
+    <fieldset class="rail" id="f-level-wood" data-rail="skill" hidden>
+      <legend class="sr-only">Woodsman</legend>
+      <div class="rail-in">
+        <span class="rail-face" aria-hidden="true"><canvas class="rail-pic"></canvas></span>
+        <span class="rail-says" aria-hidden="true"><span class="rail-name" data-who="wood">Woodsman</span><b class="rail-value"></b></span>
+        <div class="opts">
+          <label title="Apprentice"><input type="radio" name="levelw" value="apprentice" aria-label="Apprentice"><span></span></label>
+          <label title="Journeyman"><input type="radio" name="levelw" value="journeyman" aria-label="Journeyman"><span></span></label>
+          <label title="Foreman"><input type="radio" name="levelw" value="foreman" aria-label="Foreman"><span></span></label>
+          <label title="Master"><input type="radio" name="levelw" value="master" checked aria-label="Master"><span></span></label>
+        </div>
       </div>
     </fieldset>
-    <fieldset class="seg" id="f-level">
-      <legend id="f-level-legend">Computer's skill</legend>
-      <div class="opts">
-        <label><input type="radio" name="level" value="apprentice"><span>Apprentice</span></label>
-        <label><input type="radio" name="level" value="journeyman" checked><span>Journeyman</span></label>
-        <label><input type="radio" name="level" value="foreman"><span>Foreman</span></label>
-        <label><input type="radio" name="level" value="master"><span>Master</span></label>
+    <fieldset class="rail" id="f-level" data-rail="skill">
+      <legend class="sr-only" id="f-level-legend">Computer</legend>
+      <div class="rail-in">
+        <span class="rail-face" aria-hidden="true"><canvas class="rail-pic"></canvas></span>
+        <span class="rail-says" aria-hidden="true"><span class="rail-name" id="f-level-name">Computer</span><b class="rail-value"></b></span>
+        <div class="opts">
+          <label title="Apprentice"><input type="radio" name="level" value="apprentice" aria-label="Apprentice"><span></span></label>
+          <label title="Journeyman"><input type="radio" name="level" value="journeyman" checked aria-label="Journeyman"><span></span></label>
+          <label title="Foreman"><input type="radio" name="level" value="foreman" aria-label="Foreman"><span></span></label>
+          <label title="Master"><input type="radio" name="level" value="master" aria-label="Master"><span></span></label>
+        </div>
       </div>
     </fieldset>
-    <fieldset class="seg" id="f-size">
-      <legend>Board</legend>
-      <div class="opts">
-        <label><input type="radio" name="n" value="7"><span>7×7</span></label>
-        <label><input type="radio" name="n" value="9"><span>9×9</span></label>
-        <label><input type="radio" name="n" value="11" checked><span>11×11</span></label>
-        <label><input type="radio" name="n" value="13"><span>13×13</span></label>
+    <fieldset class="rail" id="f-size" data-rail="size">
+      <legend class="sr-only">Board</legend>
+      <div class="rail-in">
+        <span class="rail-face" aria-hidden="true"><canvas class="rail-pic"></canvas></span>
+        <span class="rail-says" aria-hidden="true"><span class="rail-name">Board</span><b class="rail-value"></b></span>
+        <div class="opts">
+          <label title="7×7"><input type="radio" name="n" value="7" aria-label="7×7"><span></span></label>
+          <label title="9×9"><input type="radio" name="n" value="9" aria-label="9×9"><span></span></label>
+          <label title="11×11"><input type="radio" name="n" value="11" checked aria-label="11×11"><span></span></label>
+          <label title="13×13"><input type="radio" name="n" value="13" aria-label="13×13"><span></span></label>
+        </div>
       </div>
     </fieldset>
-    <fieldset class="seg" id="f-clock">
-      <legend>Clock</legend>
-      <div class="opts">
-        <label><input type="radio" name="clock" value="0" checked><span>None</span></label>
-        <label><input type="radio" name="clock" value="5"><span>5 min</span></label>
-        <label><input type="radio" name="clock" value="10"><span>10 min</span></label>
-        <label><input type="radio" name="clock" value="20"><span>20 min</span></label>
+    <fieldset class="rail" id="f-clock" data-rail="clock">
+      <legend class="sr-only">Clock</legend>
+      <div class="rail-in">
+        <span class="rail-face" aria-hidden="true"><canvas class="rail-pic"></canvas></span>
+        <span class="rail-says" aria-hidden="true"><span class="rail-name">Clock</span><b class="rail-value"></b></span>
+        <div class="opts">
+          <label title="No clock"><input type="radio" name="clock" value="0" checked aria-label="No clock"><span></span></label>
+          <label title="5 minutes each"><input type="radio" name="clock" value="5" aria-label="5 minutes each"><span></span></label>
+          <label title="10 minutes each"><input type="radio" name="clock" value="10" aria-label="10 minutes each"><span></span></label>
+          <label title="20 minutes each"><input type="radio" name="clock" value="20" aria-label="20 minutes each"><span></span></label>
+        </div>
       </div>
     </fieldset>
-    <label class="check" id="f-coach"><input type="checkbox" name="coach" id="opt-coach"><span><b>Coach.</b> Shows your chances as you play, explains a move that throws them away, and can mark the strong spots. Wins with the coach on, a hint or a take-back earn no crest.</span></label>
-    <label class="check"><input type="checkbox" name="swap" id="opt-swap" checked><span><b>Swap rule.</b> After the Woodsman's first build, the Mason may claim it.</span></label>
+    <div class="toggles">
+      <label class="toggle" id="f-coach" title="Shows your chances as you play, explains a move that throws them away, and can mark the strong spots. Wins with the coach on, a hint or a take-back earn no crest."><input type="checkbox" name="coach" id="opt-coach"><span><i data-pic="hint"></i><span><b>Coach</b><small>Tips as you play. No crest.</small></span></span></label>
+      <label class="toggle" title="After the Woodsman's first build, the Mason may claim it."><input type="checkbox" name="swap" id="opt-swap" checked><span><i data-pic="swap"></i><span><b>Swap rule</b><small>Evens out going first.</small></span></span></label>
+    </div>
 
     <div class="menu-actions">
       <button id="menu-continue" class="wbtn" type="button" hidden>Continue game</button>
@@ -369,49 +389,50 @@
 <script type="importmap">
 {
   "imports": {
-    "./js/ai-worker.js": "./js/ai-worker.js?v=18b1e744ae",
-    "./js/ai.js": "./js/ai.js?v=18b1e744ae",
-    "./js/analysis.js": "./js/analysis.js?v=18b1e744ae",
-    "./js/audio.js": "./js/audio.js?v=18b1e744ae",
-    "./js/board.js": "./js/board.js?v=18b1e744ae",
-    "./js/bow.js": "./js/bow.js?v=18b1e744ae",
-    "./js/brain.js": "./js/brain.js?v=18b1e744ae",
-    "./js/characters.js": "./js/characters.js?v=18b1e744ae",
-    "./js/coach.js": "./js/coach.js?v=18b1e744ae",
-    "./js/cranes.js": "./js/cranes.js?v=18b1e744ae",
-    "./js/fauna.js": "./js/fauna.js?v=18b1e744ae",
-    "./js/finish.js": "./js/finish.js?v=18b1e744ae",
-    "./js/firebase-config.js": "./js/firebase-config.js?v=18b1e744ae",
-    "./js/firebase-room.js": "./js/firebase-room.js?v=18b1e744ae",
-    "./js/fx.js": "./js/fx.js?v=18b1e744ae",
-    "./js/geo.js": "./js/geo.js?v=18b1e744ae",
-    "./js/hex.js": "./js/hex.js?v=18b1e744ae",
-    "./js/judge-weights.js": "./js/judge-weights.js?v=18b1e744ae",
-    "./js/judge.js": "./js/judge.js?v=18b1e744ae",
-    "./js/keeper.js": "./js/keeper.js?v=18b1e744ae",
-    "./js/main.js": "./js/main.js?v=18b1e744ae",
-    "./js/marks.js": "./js/marks.js?v=18b1e744ae",
-    "./js/netplay.js": "./js/netplay.js?v=18b1e744ae",
-    "./js/online.js": "./js/online.js?v=18b1e744ae",
-    "./js/pixel.js": "./js/pixel.js?v=18b1e744ae",
-    "./js/props.js": "./js/props.js?v=18b1e744ae",
-    "./js/reasons.js": "./js/reasons.js?v=18b1e744ae",
-    "./js/record.js": "./js/record.js?v=18b1e744ae",
-    "./js/sightings.js": "./js/sightings.js?v=18b1e744ae",
-    "./js/sprites.js": "./js/sprites.js?v=18b1e744ae",
-    "./js/stage.js": "./js/stage.js?v=18b1e744ae",
-    "./js/structures.js": "./js/structures.js?v=18b1e744ae",
-    "./js/taps.js": "./js/taps.js?v=18b1e744ae",
-    "./js/textures.js": "./js/textures.js?v=18b1e744ae",
-    "./js/three.js": "./js/three.js?v=18b1e744ae",
-    "./js/timber.js": "./js/timber.js?v=18b1e744ae",
-    "./js/tunes.js": "./js/tunes.js?v=18b1e744ae",
-    "./js/wildlife.js": "./js/wildlife.js?v=18b1e744ae",
-    "./js/world.js": "./js/world.js?v=18b1e744ae"
+    "./js/ai-worker.js": "./js/ai-worker.js?v=fee5227ac1",
+    "./js/ai.js": "./js/ai.js?v=fee5227ac1",
+    "./js/analysis.js": "./js/analysis.js?v=fee5227ac1",
+    "./js/audio.js": "./js/audio.js?v=fee5227ac1",
+    "./js/board.js": "./js/board.js?v=fee5227ac1",
+    "./js/bow.js": "./js/bow.js?v=fee5227ac1",
+    "./js/brain.js": "./js/brain.js?v=fee5227ac1",
+    "./js/characters.js": "./js/characters.js?v=fee5227ac1",
+    "./js/coach.js": "./js/coach.js?v=fee5227ac1",
+    "./js/controls.js": "./js/controls.js?v=fee5227ac1",
+    "./js/cranes.js": "./js/cranes.js?v=fee5227ac1",
+    "./js/fauna.js": "./js/fauna.js?v=fee5227ac1",
+    "./js/finish.js": "./js/finish.js?v=fee5227ac1",
+    "./js/firebase-config.js": "./js/firebase-config.js?v=fee5227ac1",
+    "./js/firebase-room.js": "./js/firebase-room.js?v=fee5227ac1",
+    "./js/fx.js": "./js/fx.js?v=fee5227ac1",
+    "./js/geo.js": "./js/geo.js?v=fee5227ac1",
+    "./js/hex.js": "./js/hex.js?v=fee5227ac1",
+    "./js/judge-weights.js": "./js/judge-weights.js?v=fee5227ac1",
+    "./js/judge.js": "./js/judge.js?v=fee5227ac1",
+    "./js/keeper.js": "./js/keeper.js?v=fee5227ac1",
+    "./js/main.js": "./js/main.js?v=fee5227ac1",
+    "./js/marks.js": "./js/marks.js?v=fee5227ac1",
+    "./js/netplay.js": "./js/netplay.js?v=fee5227ac1",
+    "./js/online.js": "./js/online.js?v=fee5227ac1",
+    "./js/pixel.js": "./js/pixel.js?v=fee5227ac1",
+    "./js/props.js": "./js/props.js?v=fee5227ac1",
+    "./js/reasons.js": "./js/reasons.js?v=fee5227ac1",
+    "./js/record.js": "./js/record.js?v=fee5227ac1",
+    "./js/sightings.js": "./js/sightings.js?v=fee5227ac1",
+    "./js/sprites.js": "./js/sprites.js?v=fee5227ac1",
+    "./js/stage.js": "./js/stage.js?v=fee5227ac1",
+    "./js/structures.js": "./js/structures.js?v=fee5227ac1",
+    "./js/taps.js": "./js/taps.js?v=fee5227ac1",
+    "./js/textures.js": "./js/textures.js?v=fee5227ac1",
+    "./js/three.js": "./js/three.js?v=fee5227ac1",
+    "./js/timber.js": "./js/timber.js?v=fee5227ac1",
+    "./js/tunes.js": "./js/tunes.js?v=fee5227ac1",
+    "./js/wildlife.js": "./js/wildlife.js?v=fee5227ac1",
+    "./js/world.js": "./js/world.js?v=fee5227ac1"
   }
 }
 </script>
-<script type="module" src="js/main.js?v=18b1e744ae"></script>
+<script type="module" src="js/main.js?v=fee5227ac1"></script>
 <!-- stamp: end -->
 </body>
 </html>

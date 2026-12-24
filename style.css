@@ -429,7 +429,9 @@ dialog.sheet {
 dialog.sheet::backdrop { background: rgba(14, 8, 3, 0.55); }
 dialog.sheet form { padding: 11px 15px 11px; }
 dialog.menu::backdrop { background: linear-gradient(rgba(14, 8, 3, 0.25), rgba(14, 8, 3, 0.55)); }
-dialog.menu { width: min(644px, calc(100vw - 36px - 2 * max(var(--safe-left), var(--safe-right)))); }
+dialog.menu { width: min(600px, calc(100vw - 36px - 2 * max(var(--safe-left), var(--safe-right)))); }
+/* it hangs from the same height whatever it holds, so its tabs stay put as they are tapped */
+dialog.menu { margin-top: max(18px + var(--safe-top), 50vh - 330px); }
 dialog.small-sheet { width: min(404px, calc(100vw - 36px - 2 * max(var(--safe-left), var(--safe-right)))); }
 dialog h2 { margin: 0; font-size: 28px; line-height: 1.05; }
 dialog h3 { margin: 18px 0 4px; font-size: 19px; }
@@ -446,9 +448,6 @@ fieldset.seg legend { padding: 0; margin-bottom: 4px; font-size: 15px; font-weig
 /* options sit in one row of equal buttons; the six times of day make two rows of three */
 fieldset.seg .opts { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
 #f-light .opts { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.menu fieldset.seg { margin-top: 8px; }
-.menu fieldset.seg legend { float: left; width: 8.4em; margin: 0; padding-top: 12px; }
-.menu fieldset.seg .opts { margin-left: 8.4em; }
 fieldset.seg label { position: relative; flex: 1 1 auto; }
 fieldset.seg input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
 fieldset.seg span {
@@ -461,6 +460,82 @@ fieldset.seg label:hover span { background: #ecdab4; }
 fieldset.seg input:checked + span { background: var(--timber-3); color: var(--cream); box-shadow: inset 0 0 0 2px var(--timber-1), inset 0 3px 0 var(--timber-4); }
 fieldset.seg input:focus-visible + span { outline: 3px solid var(--red); outline-offset: 2px; }
 fieldset.seg:disabled { opacity: 0.45; }
+
+/* ---- the menu's controls (controls.js) ------------------------------------------------------- */
+:is(.tabs, .seats, .rail) { border: 0; margin: 0; padding: 0; }
+:is(.tabs, .seats, .rail) label { position: relative; }
+:is(.tabs, .seats, .rail, .toggle) input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.menu .px-icon { filter: none; }
+
+/* what to play: four tabs in one plank */
+.tabs .opts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: var(--parch-2); box-shadow: inset 0 0 0 2px var(--parch-3); }
+.tabs label > span { display: grid; justify-items: center; gap: 3px; padding: 9px 2px 8px; font-size: 16px; line-height: 1.1; white-space: nowrap; color: var(--ink-soft); }
+.tabs label > span i { display: block; height: 24px; }
+.tabs label:hover > span { color: var(--ink); background: rgba(255, 246, 222, 0.5); }
+.tabs input:checked + span { background: var(--timber-3); color: var(--cream); box-shadow: inset 0 0 0 2px var(--timber-1), inset 0 5px 0 var(--timber-4); }
+.tabs input:focus-visible + span { outline: 3px solid var(--red); outline-offset: 2px; position: relative; z-index: 1; }
+
+/* who plays what: the players' cards as they are in the game, and a die between them for either */
+.seats { margin-top: 14px; padding: 0 3px; }
+.seats .opts { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 12px; }
+.seat > span { display: flex; align-items: center; gap: 12px; padding: 7px 10px 7px 7px; background: linear-gradient(#4a3120, #3a2415); box-shadow: 0 0 0 3px var(--timber-1); transition: filter 0.15s, box-shadow 0.15s; }
+.seat .portrait-frame { flex: none; width: 56px; height: 56px; padding: 4px; box-shadow: inset 0 0 0 3px var(--timber-1); }
+.seat.wood .portrait-frame { background: linear-gradient(#e8a27c, #c8735a); }
+.seat.stone .portrait-frame { background: linear-gradient(#9cc3ea, #6f97c7); }
+.seat-who { display: grid; gap: 3px; line-height: 1.1; white-space: nowrap; }
+.seat-who b { font-size: 19px; font-weight: 500; color: var(--cream); }
+.seat-who i { font-style: normal; font-size: 15px; color: #cdb48a; }
+.seat:not(.yours):not(.maybe):not(.die) .portrait { filter: saturate(0.55) brightness(0.86); }
+.seat:hover > span { filter: brightness(1.12); }
+.seat.yours.wood > span { box-shadow: 0 0 0 3px var(--timber-1), 0 0 0 6px var(--red); }
+.seat.yours.stone > span { box-shadow: 0 0 0 3px var(--timber-1), 0 0 0 6px var(--blue); }
+.seat.yours i { color: var(--gold); }
+.seat.die > span { width: 48px; height: 48px; padding: 0; justify-content: center; background: none; box-shadow: none; color: #b08a55; }
+.seat.die .px-icon { width: 36px; height: 36px; }
+.seat.die:hover > span { color: var(--timber-5); filter: none; }
+.seat.die input:checked + span { color: var(--red); }
+.seat input:focus-visible + span { outline: 3px solid var(--red); outline-offset: 8px; }
+.seat.die input:focus-visible + span { outline-offset: 0; }
+.seats:disabled .die { visibility: hidden; }
+.seats:disabled input { cursor: default; }
+.seats:disabled .seat:hover > span { filter: none; }
+
+/* how to play it: a picture, what it says, and the pegs to slide along */
+.rail { margin-top: 10px; }
+.rail-in { display: grid; grid-template-columns: 84px 128px minmax(0, 1fr); align-items: center; gap: 0 12px; min-height: 54px; }
+.rail-face { display: grid; place-items: center; height: 50px; }
+.rail-pic { display: block; image-rendering: pixelated; }
+.rail-pic.nudge { animation: nudge 0.24s steps(4); }
+@keyframes nudge { 40% { transform: translateY(-4px); } }
+.rail-says { display: grid; line-height: 1.15; }
+.rail-name { font-size: 14px; color: var(--ink-soft); }
+.rail-name:is([data-who=wood], [data-who=stone])::after { content: ''; display: inline-block; width: 8px; height: 8px; margin-left: 7px; background: var(--red); box-shadow: 0 0 0 2px var(--timber-1); vertical-align: 1px; }
+.rail-name[data-who=stone]::after { background: var(--blue); }
+.rail-value { font-size: 20px; font-weight: 600; white-space: nowrap; }
+.rail .opts { --at: 0; position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); height: 52px; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.rail .opts::before, .rail .opts::after { content: ''; position: absolute; top: 22px; left: 12.5%; height: 8px; pointer-events: none; }
+.rail .opts::before { right: 12.5%; background: var(--parch-3); box-shadow: inset 0 2px 0 #a88c5e; }
+.rail .opts::after { width: calc(var(--at) * 25%); background: var(--timber-4); box-shadow: inset 0 2px 0 var(--timber-3); transition: width 0.16s steps(5); }
+.rail label { z-index: 1; display: grid; place-items: center; }
+.rail label > span { position: relative; display: grid; place-items: center; }
+.rail label canvas { display: block; image-rendering: pixelated; }
+.rail label:hover input:not(:checked) + span { filter: brightness(1.08); transform: translateY(-2px); }
+.rail input:focus-visible + span { outline: 3px solid var(--red); outline-offset: 3px; }
+.rail.sliding, .rail.sliding input { cursor: grabbing; }
+
+/* the two extras: switches */
+.toggles { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; margin-top: 12px; }
+.toggle { position: relative; display: block; cursor: pointer; }
+.toggle > span { display: flex; align-items: center; gap: 10px; height: 100%; padding: 8px 10px; background: var(--parch-2); box-shadow: inset 0 0 0 2px var(--parch-3); color: var(--ink-soft); }
+.toggle > span > i { flex: none; height: 24px; }
+.toggle > span > span { flex: 1; display: grid; line-height: 1.15; }
+.toggle b { font-size: 17px; font-weight: 600; color: var(--ink); }
+.toggle small { font-size: 14px; }
+.toggle > span::after { content: ''; flex: none; width: 36px; height: 20px; background: linear-gradient(var(--cream), var(--cream)) 3px 3px / 14px 14px no-repeat var(--parch-3); box-shadow: 0 0 0 2px var(--ink-soft); transition: background-position 0.14s steps(4); }
+.toggle input:checked + span::after { background-color: var(--red); background-position: 19px 3px; box-shadow: 0 0 0 2px var(--timber-1); }
+.toggle input:checked + span > i { color: var(--red-d); }
+.toggle:hover > span { background: #ecdab4; }
+.toggle input:focus-visible + span { outline: 3px solid var(--red); outline-offset: 2px; }
 
 .check { display: flex; gap: 10px; align-items: flex-start; margin-top: 14px; font-size: 16px; cursor: pointer; }
 .check input { width: 22px; height: 22px; margin: 1px 0 0; flex: none; accent-color: var(--red); cursor: pointer; }
@@ -538,16 +613,46 @@ fieldset.seg:disabled { opacity: 0.45; }
   dialog.sheet form { padding: 7px 7px 7px; }
   .menu h1 { font-size: 40px; }
   #menu-emblem { width: 50px; height: 41px; }
-  .menu fieldset.seg legend { float: none; width: auto; padding-top: 0; margin-bottom: 4px; }
-  .menu fieldset.seg .opts { margin-left: 0; }
 }
-/* four game modes and four skills: two rows of two once they would wrap on one */
 @media (max-width: 640px) {
-  :is(#f-mode, #f-level, #f-level-wood) .opts { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   /* the way into a game stays in view while the choices scroll behind it */
   .menu .menu-actions { position: sticky; z-index: 1; bottom: 0; margin: 8px -7px 0; padding: 10px 7px 8px; background: var(--parch); box-shadow: 0 -2px 0 var(--parch-3); }
 }
+/* the pegs go under what they say */
+@media (max-width: 560px) {
+  .rail-in { grid-template-columns: 84px minmax(0, 1fr); }
+  .rail-face { grid-row: 1 / span 2; }
+  .rail-says { display: flex; align-items: baseline; gap: 8px; padding-left: 12.5%; margin-left: -12px; }
+  .rail-value { font-size: 18px; }
+  .rail .opts { height: 46px; }
+  .rail .opts::before, .rail .opts::after { top: 19px; }
+  .seats .opts { gap: 6px; }
+  .seat > span { gap: 7px; padding: 5px 0 5px 5px; }
+  .seat .portrait-frame { width: 42px; height: 42px; padding: 3px; }
+  .seat-who b { font-size: 16px; }
+  .seat-who i { font-size: 14px; }
+  .seat.die > span { width: 40px; height: 44px; }
+  .tabs label > span { font-size: 14px; }
+  .toggles { gap: 6px; }
+  .toggle > span { gap: 7px; padding: 7px; }
+  .toggle > span > i { display: none; }
+  .toggle b { font-size: 16px; }
+  .toggle small { font-size: 13px; }
+}
 @media (max-width: 380px) {
+  .rail-in { gap: 0 4px; }
+  .rail-says { gap: 6px; padding-left: 2px; margin-left: 0; }
+  .rail-name { font-size: 12px; }
+  .rail-value { font-size: 16px; }
+  .seat > span { gap: 5px; padding: 4px 0 4px 4px; }
+  .seat .portrait-frame { width: 30px; height: 30px; padding: 3px; }
+  .seat-who b { font-size: 13px; }
+  .seat-who i { font-size: 12px; }
+  .seats .opts { gap: 4px; }
+  .seat.die > span { width: 34px; }
+  .seat.die .px-icon { width: 24px; height: 24px; }
+  .toggles { grid-auto-flow: row; }
+  .tabs label > span { font-size: 13px; }
   fieldset.seg span { font-size: 14px; padding: 6px 4px; }
   .tools { gap: 4px; padding: 5px; }
   .wbtn.tool { width: 44px; }
@@ -593,6 +698,30 @@ fieldset.seg:disabled { opacity: 0.45; }
   .result-actions { margin-top: 0; flex: none; flex-wrap: nowrap; gap: 8px; }
   .result-actions .wbtn { padding-left: 12px; padding-right: 12px; }
   .ledger { top: calc(var(--bar-h) + 70px); bottom: 64px; }
+}
+/* and the menu opens out into two columns: who plays and the way in on the left, the rails on the right */
+@media (max-height: 520px) and (min-width: 640px) {
+  dialog.menu { width: min(820px, calc(100vw - 36px - 2 * max(var(--safe-left), var(--safe-right)))); }
+  dialog.menu form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); grid-auto-flow: row dense; align-items: center; gap: 6px 18px; padding: 8px 12px 6px; }
+  .menu form > * { grid-column: 1; margin: 0; }
+  .menu form > :is(.menu-head, .tabs, .lobby, .host-head) { grid-column: 1 / -1; }
+  .menu form > .rail { grid-column: 2; }
+  #menu-emblem { width: 44px; height: 36px; }
+  .menu h1 { font-size: 32px; }
+  .tagline { flex: 0 1 auto; margin: 0 0 0 6px; font-size: 15px; }
+  .tabs label > span { display: flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 4px; }
+  .rail-in { grid-template-columns: 80px 114px minmax(0, 1fr); gap: 0 6px; min-height: 0; }
+  .rail-value { font-size: 18px; }
+  .seat .portrait-frame { width: 40px; height: 40px; padding: 3px; }
+  .seat > span { gap: 8px; padding: 4px 4px 4px 5px; }
+  .seat-who b { font-size: 17px; }
+  .seat-who i { font-size: 14px; }
+  .seat.die > span { width: 40px; height: 44px; }
+  .seats .opts { gap: 6px; }
+  .toggle > span { gap: 7px; padding: 5px 7px; }
+  .toggle > span > i { display: none; }
+  .toggle b { font-size: 16px; }
+  .toggle small { font-size: 13px; }
 }
 
 /* ---- motion --------------------------------------------------------------------------------- */

@@ -146,6 +146,7 @@ npm run stamp
 | the sounds (all synthesised with Web Audio) | `js/audio.js` |
 | the tunes that open, swap, win and lose a game | `js/tunes.js` |
 | the rules, board sizes and swap rule | `js/hex.js` |
+| the menu's rails, seats and pictures | `js/controls.js` |
 | what earns a crest, and how it is drawn | `js/marks.js`, `js/sprites.js` (`markArt`) |
 
 <details>
@@ -153,6 +154,7 @@ npm run stamp
 
 - `index.html`, `style.css`: the page, menus and HUD.
 - `js/main.js`: game flow, menus, input and saving.
+- `js/controls.js`: the menu's controls: the rails to slide along, the seats, and the pictures that change with them.
 - `js/hex.js`: the rules (moves, swap rule, win detection).
 - `js/ai.js`, `js/ai-worker.js`, `js/brain.js`: the computer player (MCTS with RAVE) and its worker.
 - `js/judge.js`, `js/judge-weights.js`: the neural network that guides the Master and the coach, and what it has learned. It runs in WebAssembly, or in plain JavaScript where that isn't allowed.

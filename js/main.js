@@ -5,7 +5,8 @@ import { Stage, PIXEL_TARGETS } from './stage.js';
 import { Sound } from './audio.js';
 import { Brain } from './brain.js';
 import { HexGame, WOOD, STONE, EMPTY, cellName, other } from './hex.js';
-import { drawPortrait, drawEmblem, icon, mark, mug, markArt, drawArt } from './sprites.js';
+import { drawPortrait, drawEmblem, icon, mark, mug, markArt, paintArt } from './sprites.js';
+import { initControls, showControls } from './controls.js';
 import { award, tierOf, describe, rankLine, loadMark, saveMark, readMark, SIZES } from './marks.js';
 import { timeAt, KERB } from './world.js';
 import { analyse, progressOf, LAMPS } from './analysis.js';
@@ -246,20 +247,25 @@ function readSetupForm() {
   };
 }
 
-// Two computers: the side picker gives way to the Woodsman's skill, the computer's skill becomes the
-// Mason's, and the clock rests (each computer keeps to its own thinking time).
+// Two players: both seats are taken, and no computer's skill to set.
+// Two computers: the seats give way to the Woodsman's skill, the computer's skill becomes the Mason's,
+// and there is no clock (each computer keeps to its own thinking time).
 // Online: the open games appear above the settings, which become the ones to host with.
 function setupFormState() {
-  const mode = readSetupForm().mode, local = mode === 'local', watch = mode === 'watch', net = mode === 'online';
+  const { mode, side } = readSetupForm(), local = mode === 'local', watch = mode === 'watch', net = mode === 'online';
   $('f-side').hidden = watch;
   $('f-level-wood').hidden = !watch;
   $('f-side').disabled = local;
-  $('f-level').disabled = local;
-  $('f-level').hidden = net;
-  $('f-level-legend').textContent = watch ? 'Mason' : 'Computer\'s skill';
-  $('f-clock').disabled = watch;
+  $('f-level').disabled = $('f-level').hidden = net || local;
+  $('f-level-legend').textContent = $('f-level-name').textContent = watch ? 'Mason' : 'Computer';
+  $('f-level-name').dataset.who = watch ? 'stone' : '';
+  $('f-clock').disabled = $('f-clock').hidden = watch;
   $('f-coach').hidden = mode !== 'cpu';
   $('f-online').hidden = $('host-head').hidden = !net;
+  const them = net ? 'Anyone' : 'Computer';
+  showControls($('setup-form'), local ? { seats: { wood: 'Player 1', stone: 'Player 2' }, yours: 'both' }
+    : side === 'random' ? { seats: { wood: 'You?', stone: 'You?' }, yours: 'either' }
+    : { seats: { wood: side === 'wood' ? 'You' : them, stone: side === 'stone' ? 'You' : them }, yours: side });
   $('menu-start').textContent = watch ? 'Start watching' : net ? 'Host a game' : 'New game';
   $('menu-start').disabled = net && !online.usable;
   if (net) { online.connect(); renderLobby(); }
@@ -338,6 +344,7 @@ function leaveFirst(go) {
 
 function bindMenu() {
   const menu = $('menu');
+  initControls($('setup-form'), { reduced: reducedMotion, sound: k => sound.play('peg', { k }) });
   $('setup-form').addEventListener('change', () => { setupFormState(); app.setup = readSetupForm(); save(); });
   $('setup-form').addEventListener('submit', e => {
     e.preventDefault();
@@ -2542,15 +2549,6 @@ function earnMark(g, w) {
 // It may stick out of the card's side by a little less than the cards' own margin.
 const CREST_OUT = () => $('card-1').offsetLeft - 3;
 const cardUnit = frame => frame.offsetWidth * 0.55 / 20, LOBBY_UNIT = 1, TIP_UNIT = 1;
-
-// Draw a crest onto a canvas in whole device pixels, close to `u` css pixels for each of its own.
-function paintArt(canvas, art, u) {
-  const dpr = window.devicePixelRatio || 1, k = Math.max(1, Math.round(u * dpr));
-  drawArt(canvas, art, k);
-  canvas.style.width = `${art.w * k / dpr}px`;
-  canvas.style.height = `${art.h * k / dpr}px`;
-  return { ...art, css: k / dpr };
-}
 
 const crestWords = mk => describe(mk).map(rankLine).join(', ');
 

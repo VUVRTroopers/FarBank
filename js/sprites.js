@@ -103,6 +103,58 @@ const ICONS = {
     '..###..###..',
     '..###..###..',
     '............'],
+  solo: [
+    '............',
+    '....####....',
+    '...######...',
+    '...######...',
+    '...######...',
+    '....####....',
+    '............',
+    '..########..',
+    '.##########.',
+    '.##########.',
+    '.##########.',
+    '............'],
+  duo: [
+    '............',
+    '..###..++...',
+    '.#####.+++..',
+    '.#####.+++..',
+    '.#####.+++..',
+    '..###..++...',
+    '............',
+    '.#####.+++..',
+    '#######.+++.',
+    '#######.+++.',
+    '#######.+++.',
+    '............'],
+  globe: [
+    '....####....',
+    '..##.##.##..',
+    '.#..#..#..#.',
+    '.#..#..#..#.',
+    '############',
+    '#...#..#...#',
+    '#...#..#...#',
+    '############',
+    '.#..#..#..#.',
+    '.#..#..#..#.',
+    '..##.##.##..',
+    '....####....'],
+  die: [
+    '............',
+    '.##########.',
+    '.#..####..#.',
+    '.#..####..#.',
+    '.##########.',
+    '.####..####.',
+    '.####..####.',
+    '.##########.',
+    '.#..####..#.',
+    '.#..####..#.',
+    '.##########.',
+    '............'],
   menu: [
     '............',
     '............',
@@ -705,10 +757,39 @@ export function markArt({ level, size }, bare = false) {
   return { w, h, px: out, gem: [cx - x0, oy + sh / 2 - y0] };
 }
 
+// A peg for the menu's rails, the shape of a crest's seal, with a number cut into it ('0' is no limit):
+// parchment, or timber once chosen. The number is part of the picture, so a browser that recolours the
+// page's words leaves the two in step.
+const WIDE = { 0: ['.##..##.', '#..##..#', '#..##..#', '.##..##.'], 5: ['####', '#...', '###.', '...#', '...#', '###.'], 7: ['####', '...#', '..#.', '..#.', '.#..', '.#..'], 9: ['.##.', '#..#', '#..#', '.###', '...#', '.##.'] };
+const NARROW = { 0: ['.#.', '#.#', '#.#', '#.#', '#.#', '.#.'], 1: ['.#.', '##.', '.#.', '.#.', '.#.', '###'], 2: ['##.', '..#', '..#', '.#.', '#..', '###'], 3: ['##.', '..#', '.#.', '..#', '..#', '##.'] };
+const PEG = { off: { k: '#8a6b42', L: '#fff6de', M: '#ecdcb6', D: '#cdb383', t: '#5a3820' }, on: { k: '#24150c', L: '#a9743f', M: '#6b4326', D: '#43280f', t: '#f6ead0' } };
+export function pegArt(on, number) {
+  const c = PEG[on ? 'on' : 'off'], w = 12, h = SEAL.length, px = new Array(w * h).fill(null);
+  const seal = (x, y) => SEAL[y] !== undefined && Math.abs(x + 0.5 - 6) < SEAL[y];
+  const inside = (x, y) => seal(x, y) && N4.every(([a, b]) => seal(x + a, y + b));
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (!seal(x, y)) continue;
+    const lit = (x + 0.5 - 6) * 0.6 + (y + 0.5 - h / 2);
+    px[y * w + x] = !inside(x, y) ? c.k : N4.every(([a, b]) => inside(x + a, y + b)) ? c.M : lit < -0.6 ? c.L : lit > 0.6 ? c.D : c.M;
+  }
+  const face = WIDE[number] || NARROW[number[0]].map((row, y) => `${row}..${NARROW[number[1]][y]}`);
+  face.forEach((row, y) => [...row].forEach((ch, x) => { if (ch === '#') px[(y + (h - face.length) / 2) * w + x + (w - row.length) / 2] = c.t; }));
+  return { w, h, px };
+}
+
 // Draw it crisply: `k` device pixels for each of its pixels.
 export function drawArt(canvas, art, k = 2) {
   canvas.width = art.w * k; canvas.height = art.h * k;
   const g = canvas.getContext('2d');
   art.px.forEach((c, i) => { if (c) { g.fillStyle = c; g.fillRect((i % art.w) * k, Math.floor(i / art.w) * k, k, k); } });
   return art;
+}
+
+// Draw art onto a canvas in whole device pixels, close to `u` css pixels for each of its own.
+export function paintArt(canvas, art, u) {
+  const dpr = window.devicePixelRatio || 1, k = Math.max(1, Math.round(u * dpr));
+  drawArt(canvas, art, k);
+  canvas.style.width = `${art.w * k / dpr}px`;
+  canvas.style.height = `${art.h * k / dpr}px`;
+  return { ...art, css: k / dpr };
 }

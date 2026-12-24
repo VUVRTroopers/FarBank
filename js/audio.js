@@ -403,6 +403,10 @@ export class Sound {
       case 'hover':
         this.tone(t, { freq: 1400 + Math.random() * 100, type: 'sine', gain: 0.025, decay: 0.03 });
         break;
+      case 'peg':     // a peg slotted home on one of the menu's rails, a little higher the further along
+        this.tone(t, { freq: 430 * 1.122 ** (opts.k || 0), to: 330 * 1.122 ** (opts.k || 0), type: 'triangle', gain: 0.1, decay: 0.05 });
+        this.hit(t, { freq: 1700, q: 2.5, gain: 0.05, decay: 0.02 });
+        break;
       case 'click':
         this.tone(t, { freq: 620, to: 420, type: 'triangle', gain: 0.12, decay: 0.05 });
         this.hit(t, { freq: 2400, q: 3, gain: 0.06, decay: 0.02 });
