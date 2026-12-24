@@ -25,7 +25,10 @@ export const LEVELS = {
   // has none but the clock: a cap in iterations would starve the big boards, which need the most thought.
   apprentice: { iterations: 1400, ms: 600, temp: 0.85, label: 'Apprentice' },
   journeyman: { iterations: 26000, ms: 1600, temp: 0, closes: true, label: 'Journeyman' },
-  master: { iterations: 160000, ms: 4200, temp: 0, closes: true, judge: { from: 10, ms: n => 6000 - 700 * Math.max(0, 13 - n) }, label: 'Master' },
+  // Halfway from the Journeyman to the Master. On the small boards playouts alone, and many of them, get
+  // there; on the big ones it takes the Master's own eye for the board, with only a glance to use it.
+  foreman: { iterations: 160000, ms: 4200, temp: 0, closes: true, judge: { from: 10, ms: 3000, iterations: 1200 }, label: 'Foreman' },
+  master: { iterations: 160000, ms: 4200, temp: 0, closes: true, judge: { from: 0, ms: n => 6000 - 700 * Math.max(0, 13 - n) }, label: 'Master' },
   hint: { iterations: 40000, ms: 1300, temp: 0, closes: true, judge: { from: 0, ms: 1300, iterations: 10000 }, label: 'Hint' },
   // The coach: studying the player's position while they think, and a shorter look at the position a
   // move leaves behind.

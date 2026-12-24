@@ -43,9 +43,9 @@ test('the judge can tell who stands better, from either side', () => {
 });
 
 test('Master asks the judge on the big boards only; the coach on all of them', () => {
-  for (const n of [7, 9]) assert.equal(asksJudge('master', n), false);
-  for (const n of [11, 13]) assert.equal(asksJudge('master', n), true);
-  for (const n of [7, 9, 11, 13]) { assert.equal(asksJudge('coach', n), true); assert.equal(asksJudge('journeyman', n), false); assert.equal(asksJudge('apprentice', n), false); }
+  for (const n of [7, 9]) assert.equal(asksJudge('foreman', n), false);
+  for (const n of [11, 13]) assert.equal(asksJudge('foreman', n), true);
+  for (const n of [7, 9, 11, 13]) { assert.equal(asksJudge('coach', n), true); assert.equal(asksJudge('master', n), true); assert.equal(asksJudge('journeyman', n), false); assert.equal(asksJudge('apprentice', n), false); }
   assert.equal(asksJudge('nobody', 13), false);
 });
 

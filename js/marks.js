@@ -1,20 +1,26 @@
 // Marks: what a player has beaten the computer at, unaided. One rank for each board size, the best
-// only: 0 none, 1 the Apprentice, 2 the Journeyman, 3 the Master. A win counts when no coach, hint or
+// only: 0 none, 1 the Apprentice, 2 the Journeyman, 3 the Foreman, 4 the Master. A win counts when no coach, hint or
 // take-back was used in that game. The four ranks travel as one short string, smallest board first
-// ("0302": the Journeyman on 9×9 and the Master on 11×11). It is kept in this browser and shown to
+// ("0402": the Master on 9×9 and the Journeyman on 13×13). It is kept in this browser and shown to
 // online opponents through the page's presence; it is purely for show, so nothing checks it.
 
 export const SIZES = [7, 9, 11, 13];
-export const LEVELS = ['apprentice', 'journeyman', 'master'];          // rank 1, 2, 3
-export const RANK_NAME = ['', 'Apprentice', 'Journeyman', 'Master'];
-const KEY = 'farbank.marks.v1';
+export const LEVELS = ['apprentice', 'journeyman', 'foreman', 'master'];   // rank 1, 2, 3, 4
+export const RANK_NAME = ['', 'Apprentice', 'Journeyman', 'Foreman', 'Master'];
+const KEY = 'farbank.marks.v2', KEY_OF_THREE = 'farbank.marks.v1';
 const NONE = '0000';
 
 // A mark from anywhere (this browser, another player's page): four ranks, or '' if it isn't one.
 // '' also stands for "nothing earned yet".
 export function readMark(v) {
-  return typeof v === 'string' && /^[0-3]{4}$/.test(v) && v !== NONE ? v : '';
+  return typeof v === 'string' && /^[0-4]{4}$/.test(v) && v !== NONE ? v : '';
 }
+
+// A mark from when there were three computers and 3 was the Master, as it reads now.
+export const fromThree = v => (typeof v === 'string' && /^[0-3]{4}$/.test(v) ? readMark(v.replace(/3/g, '4')) : '');
+
+// The mark in another player's presence: `cr`, or `mk` if their page is from before the Foreman.
+export const markOf = presence => (presence ? readMark(presence.cr) || fromThree(presence.mk) : '');
 
 export const rankOf = (mark, n) => {
   const i = SIZES.indexOf(n), m = readMark(mark);
@@ -53,7 +59,10 @@ export function describe(mark) {
 export const rankLine = ({ n, rank }) => `${RANK_NAME[rank]} beaten on ${n}×${n}`;
 
 export function loadMark() {
-  try { return readMark(JSON.parse(localStorage.getItem(KEY) || 'null')); } catch { return ''; }
+  try {
+    const now = localStorage.getItem(KEY);
+    return now !== null ? readMark(JSON.parse(now)) : fromThree(JSON.parse(localStorage.getItem(KEY_OF_THREE) || 'null'));
+  } catch { return ''; }
 }
 export function saveMark(mark) {
   try { localStorage.setItem(KEY, JSON.stringify(readMark(mark))); } catch { /* private mode: it lasts the visit */ }

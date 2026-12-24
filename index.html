@@ -27,7 +27,7 @@
 <meta property="og:image:alt" content="FarBank: a hex board spanning a river gorge at golden hour, red timber decks and blue stone towers racing across it, with a log cabin, pines and a campfire on the banks.">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preload" href="fonts/pixelify-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=3ee6d23ba6">
+<link rel="stylesheet" href="style.css?v=18b1e744ae">
 </head>
 <body>
 <div id="safe-probe" class="safe-probe" aria-hidden="true"></div>
@@ -195,6 +195,7 @@
       <div class="opts">
         <label><input type="radio" name="levelw" value="apprentice"><span>Apprentice</span></label>
         <label><input type="radio" name="levelw" value="journeyman"><span>Journeyman</span></label>
+        <label><input type="radio" name="levelw" value="foreman"><span>Foreman</span></label>
         <label><input type="radio" name="levelw" value="master" checked><span>Master</span></label>
       </div>
     </fieldset>
@@ -203,6 +204,7 @@
       <div class="opts">
         <label><input type="radio" name="level" value="apprentice"><span>Apprentice</span></label>
         <label><input type="radio" name="level" value="journeyman" checked><span>Journeyman</span></label>
+        <label><input type="radio" name="level" value="foreman"><span>Foreman</span></label>
         <label><input type="radio" name="level" value="master"><span>Master</span></label>
       </div>
     </fieldset>
@@ -367,49 +369,49 @@
 <script type="importmap">
 {
   "imports": {
-    "./js/ai-worker.js": "./js/ai-worker.js?v=3ee6d23ba6",
-    "./js/ai.js": "./js/ai.js?v=3ee6d23ba6",
-    "./js/analysis.js": "./js/analysis.js?v=3ee6d23ba6",
-    "./js/audio.js": "./js/audio.js?v=3ee6d23ba6",
-    "./js/board.js": "./js/board.js?v=3ee6d23ba6",
-    "./js/bow.js": "./js/bow.js?v=3ee6d23ba6",
-    "./js/brain.js": "./js/brain.js?v=3ee6d23ba6",
-    "./js/characters.js": "./js/characters.js?v=3ee6d23ba6",
-    "./js/coach.js": "./js/coach.js?v=3ee6d23ba6",
-    "./js/cranes.js": "./js/cranes.js?v=3ee6d23ba6",
-    "./js/fauna.js": "./js/fauna.js?v=3ee6d23ba6",
-    "./js/finish.js": "./js/finish.js?v=3ee6d23ba6",
-    "./js/firebase-config.js": "./js/firebase-config.js?v=3ee6d23ba6",
-    "./js/firebase-room.js": "./js/firebase-room.js?v=3ee6d23ba6",
-    "./js/fx.js": "./js/fx.js?v=3ee6d23ba6",
-    "./js/geo.js": "./js/geo.js?v=3ee6d23ba6",
-    "./js/hex.js": "./js/hex.js?v=3ee6d23ba6",
-    "./js/judge-weights.js": "./js/judge-weights.js?v=3ee6d23ba6",
-    "./js/judge.js": "./js/judge.js?v=3ee6d23ba6",
-    "./js/keeper.js": "./js/keeper.js?v=3ee6d23ba6",
-    "./js/main.js": "./js/main.js?v=3ee6d23ba6",
-    "./js/marks.js": "./js/marks.js?v=3ee6d23ba6",
-    "./js/netplay.js": "./js/netplay.js?v=3ee6d23ba6",
-    "./js/online.js": "./js/online.js?v=3ee6d23ba6",
-    "./js/pixel.js": "./js/pixel.js?v=3ee6d23ba6",
-    "./js/props.js": "./js/props.js?v=3ee6d23ba6",
-    "./js/reasons.js": "./js/reasons.js?v=3ee6d23ba6",
-    "./js/record.js": "./js/record.js?v=3ee6d23ba6",
-    "./js/sightings.js": "./js/sightings.js?v=3ee6d23ba6",
-    "./js/sprites.js": "./js/sprites.js?v=3ee6d23ba6",
-    "./js/stage.js": "./js/stage.js?v=3ee6d23ba6",
-    "./js/structures.js": "./js/structures.js?v=3ee6d23ba6",
-    "./js/taps.js": "./js/taps.js?v=3ee6d23ba6",
-    "./js/textures.js": "./js/textures.js?v=3ee6d23ba6",
-    "./js/three.js": "./js/three.js?v=3ee6d23ba6",
-    "./js/timber.js": "./js/timber.js?v=3ee6d23ba6",
-    "./js/tunes.js": "./js/tunes.js?v=3ee6d23ba6",
-    "./js/wildlife.js": "./js/wildlife.js?v=3ee6d23ba6",
-    "./js/world.js": "./js/world.js?v=3ee6d23ba6"
+    "./js/ai-worker.js": "./js/ai-worker.js?v=18b1e744ae",
+    "./js/ai.js": "./js/ai.js?v=18b1e744ae",
+    "./js/analysis.js": "./js/analysis.js?v=18b1e744ae",
+    "./js/audio.js": "./js/audio.js?v=18b1e744ae",
+    "./js/board.js": "./js/board.js?v=18b1e744ae",
+    "./js/bow.js": "./js/bow.js?v=18b1e744ae",
+    "./js/brain.js": "./js/brain.js?v=18b1e744ae",
+    "./js/characters.js": "./js/characters.js?v=18b1e744ae",
+    "./js/coach.js": "./js/coach.js?v=18b1e744ae",
+    "./js/cranes.js": "./js/cranes.js?v=18b1e744ae",
+    "./js/fauna.js": "./js/fauna.js?v=18b1e744ae",
+    "./js/finish.js": "./js/finish.js?v=18b1e744ae",
+    "./js/firebase-config.js": "./js/firebase-config.js?v=18b1e744ae",
+    "./js/firebase-room.js": "./js/firebase-room.js?v=18b1e744ae",
+    "./js/fx.js": "./js/fx.js?v=18b1e744ae",
+    "./js/geo.js": "./js/geo.js?v=18b1e744ae",
+    "./js/hex.js": "./js/hex.js?v=18b1e744ae",
+    "./js/judge-weights.js": "./js/judge-weights.js?v=18b1e744ae",
+    "./js/judge.js": "./js/judge.js?v=18b1e744ae",
+    "./js/keeper.js": "./js/keeper.js?v=18b1e744ae",
+    "./js/main.js": "./js/main.js?v=18b1e744ae",
+    "./js/marks.js": "./js/marks.js?v=18b1e744ae",
+    "./js/netplay.js": "./js/netplay.js?v=18b1e744ae",
+    "./js/online.js": "./js/online.js?v=18b1e744ae",
+    "./js/pixel.js": "./js/pixel.js?v=18b1e744ae",
+    "./js/props.js": "./js/props.js?v=18b1e744ae",
+    "./js/reasons.js": "./js/reasons.js?v=18b1e744ae",
+    "./js/record.js": "./js/record.js?v=18b1e744ae",
+    "./js/sightings.js": "./js/sightings.js?v=18b1e744ae",
+    "./js/sprites.js": "./js/sprites.js?v=18b1e744ae",
+    "./js/stage.js": "./js/stage.js?v=18b1e744ae",
+    "./js/structures.js": "./js/structures.js?v=18b1e744ae",
+    "./js/taps.js": "./js/taps.js?v=18b1e744ae",
+    "./js/textures.js": "./js/textures.js?v=18b1e744ae",
+    "./js/three.js": "./js/three.js?v=18b1e744ae",
+    "./js/timber.js": "./js/timber.js?v=18b1e744ae",
+    "./js/tunes.js": "./js/tunes.js?v=18b1e744ae",
+    "./js/wildlife.js": "./js/wildlife.js?v=18b1e744ae",
+    "./js/world.js": "./js/world.js?v=18b1e744ae"
   }
 }
 </script>
-<script type="module" src="js/main.js?v=3ee6d23ba6"></script>
+<script type="module" src="js/main.js?v=18b1e744ae"></script>
 <!-- stamp: end -->
 </body>
 </html>

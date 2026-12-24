@@ -418,17 +418,19 @@ button, input, select { font: inherit; color: inherit; }
 body.dropping::after { content: ''; position: fixed; inset: 10px; z-index: 40; pointer-events: none; border: 4px dashed var(--gold); }
 
 /* ---- dialogs -------------------------------------------------------------------------------- */
+/* the frame is a border and what lies outside it, so what scrolls inside never slides over the timber */
 dialog.sheet {
-  width: min(600px, calc(100vw - 20px - 2 * max(var(--safe-left), var(--safe-right))));
-  max-height: calc(100% - 20px - 2 * max(var(--safe-top), var(--safe-bottom)));
-  margin: auto; padding: 0; border: 0; overflow: auto; overscroll-behavior: contain;
+  width: min(584px, calc(100vw - 36px - 2 * max(var(--safe-left), var(--safe-right))));
+  max-height: calc(100% - 36px - 2 * max(var(--safe-top), var(--safe-bottom)));
+  margin: auto; padding: 0; border: 3px solid var(--timber-1); overflow: auto; overscroll-behavior: contain;
   background: var(--parch); color: var(--ink);
-  box-shadow: inset 0 0 0 3px var(--timber-1), inset 0 0 0 8px var(--timber-3), inset 0 0 0 11px var(--timber-1);
+  box-shadow: 0 0 0 5px var(--timber-3), 0 0 0 8px var(--timber-1);
 }
 dialog.sheet::backdrop { background: rgba(14, 8, 3, 0.55); }
-dialog.sheet form { padding: 22px 26px 22px; }
+dialog.sheet form { padding: 11px 15px 11px; }
 dialog.menu::backdrop { background: linear-gradient(rgba(14, 8, 3, 0.25), rgba(14, 8, 3, 0.55)); }
-dialog.small-sheet { width: min(420px, calc(100vw - 20px - 2 * max(var(--safe-left), var(--safe-right)))); }
+dialog.menu { width: min(644px, calc(100vw - 36px - 2 * max(var(--safe-left), var(--safe-right)))); }
+dialog.small-sheet { width: min(404px, calc(100vw - 36px - 2 * max(var(--safe-left), var(--safe-right)))); }
 dialog h2 { margin: 0; font-size: 28px; line-height: 1.05; }
 dialog h3 { margin: 18px 0 4px; font-size: 19px; }
 dialog p, dialog li { font-size: 17px; }
@@ -533,15 +535,17 @@ fieldset.seg:disabled { opacity: 0.45; }
   .result-head .portrait { width: 48px; height: 48px; }
   .keep { flex-direction: column; }
   .ledger { left: 8px; right: 8px; width: auto; top: auto; bottom: 72px; height: min(36vh, 280px); }
-  dialog.sheet form { padding: 18px 18px 18px; }
+  dialog.sheet form { padding: 7px 7px 7px; }
   .menu h1 { font-size: 40px; }
   #menu-emblem { width: 50px; height: 41px; }
   .menu fieldset.seg legend { float: none; width: auto; padding-top: 0; margin-bottom: 4px; }
   .menu fieldset.seg .opts { margin-left: 0; }
 }
-/* four game modes: two rows of two once they would wrap on one */
-@media (max-width: 560px) {
-  #f-mode .opts { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* four game modes and four skills: two rows of two once they would wrap on one */
+@media (max-width: 640px) {
+  :is(#f-mode, #f-level, #f-level-wood) .opts { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* the way into a game stays in view while the choices scroll behind it */
+  .menu .menu-actions { position: sticky; z-index: 1; bottom: 0; margin: 8px -7px 0; padding: 10px 7px 8px; background: var(--parch); box-shadow: 0 -2px 0 var(--parch-3); }
 }
 @media (max-width: 380px) {
   fieldset.seg span { font-size: 14px; padding: 6px 4px; }

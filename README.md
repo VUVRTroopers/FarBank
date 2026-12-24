@@ -55,7 +55,7 @@ That's the whole rulebook. The depth is in shapes like the one Hex players call 
 
 ## What's in it
 
-- **Opponents:** the computer at three skills (Apprentice, Journeyman, Master), a friend on the same screen, or someone online. The computer is a Monte Carlo tree search that thinks in a Web Worker, so the scene never stalls. On the big boards the Master also has a feel for the position: a small neural network that learned Hex by playing itself, nothing else.
+- **Opponents:** the computer at four skills (Apprentice, Journeyman, Foreman, Master), a friend on the same screen, or someone online. The computer is a Monte Carlo tree search that thinks in a Web Worker, so the scene never stalls. The Master also has a feel for the position: a small neural network that learned Hex by playing itself, nothing else. The Foreman borrows it on the big boards, for a glance at a time.
 - **Watch mode:** set two computers on each other, pause, and step back through the moves to study them.
 - **A coach, for getting better:** turn it on in the menu for games against the computer.
   - **Win bar:** a bar under the turn sign shows each side's chances as you play.
@@ -63,7 +63,7 @@ That's the whole rulebook. The depth is in shapes like the one Hex players call 
   - **Spots:** lights up the strong moves, brightest for the best.
   - **Where it turned:** after the game, your three biggest swings, each a tap away in the review.
   - **Hints:** they come from the Master's full strength, network included, with or without the coach, and say why ("it bridges to your deck on d6", "it blocks the Mason from a distance").
-- **Crests:** beat the computer with no coach, no hints and no take-backs, and you earn a small pixel crest. Its form is the toughest computer you've beaten: a wooden token for the Apprentice, silver over crossed tools for the Journeyman, gold in a pine wreath for the Master. The gem in the middle grows with the biggest board you beat them on. Hover it for your best win on each board. It sits on your card and travels with you online, so your opponent can see it. It's kept in your browser, purely for show.
+- **Crests:** beat the computer with no coach, no hints and no take-backs, and you earn a small pixel crest. Its form is the toughest computer you've beaten: a wooden token for the Apprentice, copper over crossed tools for the Journeyman, silver on a sprig of pine for the Foreman, gold in a full wreath for the Master. The gem in the middle grows with the biggest board you beat them on. Hover it for your best win on each board. It sits on your card and travels with you online, so your opponent can see it. It's kept in your browser, purely for show.
 - **A board that keeps up with the game:**
   - the Woodsman's six-sided decks join with plank gangways and the Mason's towers with stone walls, and tight clusters fuse into platforms and ramparts;
   - lanterns light along each side's longest chain and brighten when someone is a move from winning;
@@ -190,7 +190,7 @@ npm run stamp
 
 ### Teaching the Master
 
-Random playouts are enough to read a 7×7 board, but on 13×13 they mostly see noise, and thinking longer barely helps. So on the big boards the Master asks a network of about 72,000 weights (119 KB) two questions about each position: where would a strong player look, and who stands better? It learned the answers only from games against itself, about 6,900 of them in two rounds, the second played by the pupil of the first.
+Random playouts are enough to read a 7×7 board, but on 13×13 they mostly see noise, and thinking longer barely helps. So the Master asks a network of about 72,000 weights (119 KB) two questions about each position: where would a strong player look, and who stands better? It learned the answers only from games against itself, about 6,900 of them in two rounds, the second played by the pupil of the first.
 
 To raise the next pupil on the current Master's games, you need Node.js, Python with PyTorch, and clang:
 

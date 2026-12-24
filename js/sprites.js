@@ -627,17 +627,20 @@ export function drawEmblem(canvas) {
 
 // ---- marks: the emblem for beating the computer unaided (marks.js keeps the ranks) -------------
 // Read it from across the table. Its whole form is the toughest computer beaten: a plain wooden token
-// for the Apprentice, silver over crossed axe and mason's hammer for the Journeyman, gold in a pine
-// wreath for the Master. The one gem at its heart is the largest board that computer was beaten on:
-// a chip for 7×7, then larger until it fills the face at 13×13, where the Master's also gets a star.
+// for the Apprentice, copper over crossed axe and mason's hammer for the Journeyman, silver with the
+// tools raised over a sprig of pine for the Foreman, gold in a full pine wreath for the Master. The one
+// gem at its heart is the largest board that computer was beaten on: a chip for 7×7, then larger until
+// it fills the face at 13×13, where the Master's also gets a star.
 const METAL = [null,
   { L: '#c98f56', M: '#9a6536', D: '#6b3f1c', S: '#43260f' },
+  { L: '#f7b98a', M: '#c4683a', D: '#84391c', S: '#4c1e0d' },
   { L: '#f7f9fb', M: '#b9c4cc', D: '#7d8991', S: '#46515a' },
   { L: '#fff2ad', M: '#e9b83a', D: '#a9771a', S: '#6a450a' },
 ];
 const GEM = [null,     // light, base, deep, shadow (none of them either side's red or blue)
   ['#fff0c4', '#ffb347', '#e8862c', '#a9551a'],     // amber
   ['#c6f7da', '#3fc486', '#22935f', '#12573f'],     // emerald
+  ['#e2fdff', '#6fdcea', '#2a9fb5', '#155a6b'],     // aquamarine
   ['#f3e0ff', '#b46fee', '#8440c4', '#4f2183'],     // amethyst
 ];
 // Hexagons as half-widths, row by row: the seal, and the gem for each board.
@@ -647,6 +650,7 @@ const AXE = ['.aa..', 'aaaA.', 'aaAA.', '.AAhH', '...hh'];
 const HAMMER = ['..iiI', '.iiII', '.iIII', 'HhII.', 'hh...'];
 const HAFT = ['...hH', '..hH.', '.hH..', 'hH...'];
 const BOUGH = ['.g.', 'gG.', '.Gg', 'g.G', 'gGG', '.GG', 'g.G', 'gGGG', '.GGGG', 'g..GGG', '.gGGGGGGtT', '...g.g.t'];   // the left one
+const SPRIG = BOUGH.slice(6);       // its lower half
 const STAR = ['..yy..', 'yyYYyy', '.yYYy.', '.y..y.'];
 const FRAME_PAL = { k: '#24150c', a: '#eef2f5', A: '#9aa8b2', i: '#b4bdc3', I: '#69737a', h: '#b07a48', H: '#6e4524', g: '#86c65c', G: '#3f7f38', t: '#d09a5c', T: '#7a4c26', y: '#fff2ad', Y: '#e9b83a' };
 const N4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -662,7 +666,7 @@ function gemPixel(level, size, x, y) {
 }
 
 // The emblem as pixels: { w, h, px, gem } with a colour (or null) for each pixel, row by row, cropped
-// to what is drawn, and the middle of the gem. `level` is 1 to 3, `size` 0 to 3 (see tierOf); `bare`
+// to what is drawn, and the middle of the gem. `level` is 1 to 4, `size` 0 to 3 (see tierOf); `bare`
 // leaves out what frames the seal.
 export function markArt({ level, size }, bare = false) {
   const half = 6, sh = SEAL.length, ox = 4, oy = 5, W = 2 * (half + ox), H = sh + 8, cx = ox + half;
@@ -674,8 +678,9 @@ export function markArt({ level, size }, bare = false) {
   // what frames the seal, then a dark outline round all of it
   if (level >= 2 && !bare) { stamp(AXE, 1, oy - 3); stamp(HAMMER, W - 6, oy - 3); }
   if (level === 2 && !bare) { stamp(HAFT, 2, oy + 11); stamp(HAFT, 2, oy + 11, true); }
-  if (level === 3 && !bare) { stamp(BOUGH, 0, oy + 4); stamp(BOUGH, 0, oy + 4, true); }
-  if (level === 3 && size === 3 && !bare) stamp(STAR, cx - 3, 0);
+  if (level === 3 && !bare) { stamp(SPRIG, 0, oy + 10); stamp(SPRIG, 0, oy + 10, true); }
+  if (level === 4 && !bare) { stamp(BOUGH, 0, oy + 4); stamp(BOUGH, 0, oy + 4, true); }
+  if (level === 4 && size === 3 && !bare) stamp(STAR, cx - 3, 0);
   const framed = px.slice();
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     if (framed[y * W + x] || seal(x, y)) continue;

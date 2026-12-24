@@ -23,7 +23,7 @@ const STORE_KEY = 'farbank.v1';
 const NAME = { [WOOD]: 'Woodsman', [STONE]: 'Mason' };
 const KIND = { [WOOD]: 'wood', [STONE]: 'stone' };
 const GOAL = { [WOOD]: 'Bridge from bank to bank', [STONE]: 'Wall from falls to falls' };
-const LEVEL_NAME = { apprentice: 'Apprentice', journeyman: 'Journeyman', master: 'Master' };
+const LEVEL_NAME = { apprentice: 'Apprentice', journeyman: 'Journeyman', foreman: 'Foreman', master: 'Master' };
 const MIN_THINK = 750;     // ms: even a quick reply waits this long, so moves don't snap back instantly
 // Watching two computers: the least time from one move to the next at each pace (a long search takes longer).
 const PACE = { slow: { ms: 2600, label: 'Slow' }, normal: { ms: 1200, label: 'Normal' }, fast: { ms: 350, label: 'Fast' } };

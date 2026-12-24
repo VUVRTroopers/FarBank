@@ -5,7 +5,7 @@
 //
 //   { fb: 1, cid, t0, m, mk } cid: this tab's player id (kept across reloads), t0: when the page loaded,
 //                            m: the match this tab is in, if any (see netplay.js for its fields),
-//                            mk: the player's mark, if they have one (see marks.js), for show only
+//                            cr: the player's mark, if they have one (see marks.js), for show only
 //
 // A host waiting for an opponent is simply a published match with no opponent yet, so the lobby is
 // the list of such matches, and it is always current: presence clears when a page closes. A guest
@@ -17,7 +17,7 @@
 
 import { PROTOCOL, makeCode, makeId, isId, readMatch, readSettings, reconcile, takebackLength, seatOf, buildGame, encodeMoves, lookOn } from './netplay.js';
 import { WOOD, STONE, other } from './hex.js';
-import { readMark } from './marks.js';
+import { readMark, markOf } from './marks.js';
 
 const STORE = 'farbank.online.v1';
 const TAB_KEY = 'farbank.online.tab';
@@ -164,7 +164,7 @@ export class Online {
   publish(force = false) {
     if (!this.room) return;
     const p = { fb: PROTOCOL, cid: this.cid, t0: this.t0, m: this.m ? { ...this.m } : null };
-    if (this.mark) p.mk = this.mark;
+    if (this.mark) p.cr = this.mark;
     const key = JSON.stringify(p);
     if (!force && key === this.lastPub) return;
     this.lastPub = key;
@@ -187,7 +187,7 @@ export class Online {
     for (const p of this.peers) {
       const m = readMatch(p.presence.m);
       if (!m || m.r !== 'h' || m.o || m.g !== 0 || m.mv !== '' || p.presence.cid === this.cid) continue;
-      out.push({ code: m.c, cid: p.presence.cid, by: p.by, mine: p.isMe, settings: readSettings(m), since: Number(p.presence.t0) || 0, mark: readMark(p.presence.mk) });
+      out.push({ code: m.c, cid: p.presence.cid, by: p.by, mine: p.isMe, settings: readSettings(m), since: Number(p.presence.t0) || 0, mark: markOf(p.presence) });
     }
     return out.sort((a, b) => a.since - b.since);
   }
@@ -207,7 +207,7 @@ export class Online {
       const seats = { [t.hostSeat]: p, [other(t.hostSeat)]: o.p };
       out.push({
         code: m.c, host, guest: m.o, hostBy: p.by, guestBy: o.p.by, settings: t.settings, moves: t.game.moves.length,
-        by: { [WOOD]: seats[WOOD].by, [STONE]: seats[STONE].by }, marks: { [WOOD]: readMark(seats[WOOD].presence.mk), [STONE]: readMark(seats[STONE].presence.mk) },
+        by: { [WOOD]: seats[WOOD].by, [STONE]: seats[STONE].by }, marks: { [WOOD]: markOf(seats[WOOD].presence), [STONE]: markOf(seats[STONE].presence) },
       });
     }
     return out.sort((a, b) => (a.code < b.code ? -1 : 1));       // an order that stays put as they play
@@ -247,7 +247,7 @@ export class Online {
     s.by = {}; s.marks = {}; s.away = {};
     for (const p of [WOOD, STONE]) {
       const who = seats[p];
-      s.by[p] = who.by; s.marks[p] = readMark(who.peer && who.peer.presence.mk);
+      s.by[p] = who.by; s.marks[p] = markOf(who.peer && who.peer.presence);
       s.away[p] = who.left >= 0 || now - who.at > BLIP;
       if (who.left === s.g && s.game.resign(p)) s.game.reason = 'left';
     }
@@ -508,7 +508,7 @@ export class Online {
     const m = this.m;
     if (!m || !m.o) return null;
     const best = this.newest(m.o, this.local.oppBy);
-    return best ? { peer: best.peer, by: best.by, m: readMatch(best.presence.m), mk: readMark(best.presence.mk) } : null;
+    return best ? { peer: best.peer, by: best.by, m: readMatch(best.presence.m), mk: markOf(best.presence) } : null;
   }
 
   // The same player id open in a newer tab (a duplicated tab, say): that tab plays on, this one
