@@ -310,6 +310,7 @@ export class Board3D {
     // Mason's ends: a crenellated parapet crowning a stone wall that rises sheer from the river. A paved
     // ledge, a step below the cells, runs from the wall in to the edge cells and fills the notches between
     // them, so the wall is built onto the board rather than standing off it.
+    this.merlons = {};
     for (const side of ['up', 'down']) {
       const r = side === 'up' ? 0 : n - 1;
       const mid = L.pos(r, (n - 1) / 2);
@@ -324,7 +325,12 @@ export class Board3D {
       const cz = sgn * (wallIn + outer) / 2;
       const caps = [part(box(len + 0.08, 0.06, PARAPET.depth + 0.06), { color: 0x9fb0c8, at: [0, PARAPET.top + 0.03, cz] })];
       const merlons = Math.round(len / 0.75);
-      for (let k = 0; k < merlons; k++) caps.push(part(box(0.26, 0.11, PARAPET.depth), { color: k % 2 ? 0x8a9bb5 : 0x95a6bf, at: [lerp(-len / 2 + 0.25, len / 2 - 0.25, k / (merlons - 1)), PARAPET.top + 0.115, cz] }));
+      const stands = this.merlons[side] = [];            // the tops of them, where a bird can stand
+      for (let k = 0; k < merlons; k++) {
+        const x = lerp(-len / 2 + 0.25, len / 2 - 0.25, k / (merlons - 1));
+        caps.push(part(box(0.26, 0.11, PARAPET.depth), { color: k % 2 ? 0x8a9bb5 : 0x95a6bf, at: [x, PARAPET.top + 0.115, cz] }));
+        stands.push([mid.x + x * Math.cos(rotY) + cz * Math.sin(rotY), PARAPET.top + 0.17, mid.z - x * Math.sin(rotY) + cz * Math.cos(rotY)]);
+      }
       const cap = add(merge(caps), this.mat.piece);
       cap.position.set(mid.x, 0, mid.z); cap.rotation.y = rotY;
       this.edgeMeshes[side] = [...meshes, cap];

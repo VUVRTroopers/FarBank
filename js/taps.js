@@ -1,16 +1,20 @@
 // Taps on the scenery around the board. None of them is a move and none of them is announced: they are
 // small things to find, for players who have time between moves.
-//   • a creature: it reacts in its own way (fauna.js), the keeper waves, a builder answers in his own way;
+//   • a creature: it jumps out of its skin, says so, and is away in its own fashion (fauna.js), the keeper
+//     waves, a builder answers in his own way; so do the birds, squirrels, marmots and butterflies on
+//     the board itself (critter);
 //   • the cabin: someone knocks, and the keeper comes to the door to see who it was (keeper.js);
-//   • the water: rings spread, the ducks shy away, sometimes a fish jumps;
-//   • the falls: spray and, in daylight, a little rainbow, and now and then a salmon leaps;
+//   • the water: a pebble goes skipping across it (pebble.js), the ducks object, sometimes a fish jumps;
+//   • the falls: they are strung, and in daylight each string draws its colour of a rainbow (bow.js), and
+//     now and then a salmon leaps;
 //   • a tree or a bush: it shakes, and something may burst out of it;
-//   • the reeds: they rustle, and a frog leaps out, or the mother duck leads her brood out;
+//   • the reeds: they part and sound like the pipes they are, and a frog leaps out, or the mother duck leads her brood out;
 //   • a fire: it crackles, sparks fly up and it flares a moment;
 //   • the grass: crickets hop away by day; at night fireflies drift up out of it;
 //   • a cliff face: a few pebbles come loose and tumble down into the river.
 
 import THREE from './three.js';
+import { WATER_Y } from './world.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = list => list[Math.floor(Math.random() * list.length)];
@@ -37,6 +41,7 @@ export class Taps {
     if (st.fauna.pokeAt(px, py)) return true;
     if (st.keeper.pokeAt(px, py)) return true;
     if (this.pokeCast(px, py)) return true;
+    if (this.pokeReeds(px, py)) return true;
     const hit = this.cast(px, py);
     if (!hit) return false;
     const { tag, object, point, instanceId, normal } = hit;
@@ -48,11 +53,49 @@ export class Taps {
       case 'pine': F.touchTree(W.flora.pines, object, instanceId); return true;
       case 'round': F.touchTree(W.flora.rounds, object, instanceId); return true;
       case 'bush': F.touchBush(instanceId); return true;
-      case 'reeds': F.touchReeds(); return true;
+      case 'reeds': F.touchReeds(point); return true;
       case 'fire': this.stirFire(object.userData.fire); return true;
       case 'ground': return normal && normal.y < 0.55 ? this.pebbles(point, normal) : this.grass(point);
       default: return false;
     }
+  }
+
+  // The creature on the board at (px, py), if there is one. `close`: only right on top of it, for where a
+  // piece could be built instead: the hand must really be on the bird.
+  critter(px, py, close = false) {
+    const st = this.stage, w = st.board && st.board.wild;
+    if (!st.n || !st.view || st.reduced || !w || !w.growth) return null;
+    let best = null, bd = 1;
+    const look = (kind, v, size, min) => {
+      const P = v.group.position, q = st.toScreen(P.x, P.y + size * 0.4, P.z), r = close ? Math.max(6, (size * 0.6) / st.view.s) : Math.max(min, size / st.view.s);
+      const d = Math.hypot(q.x - px, q.y - py) / r;
+      if (d < bd) { bd = d; best = { kind, v, size }; }
+    };
+    for (const v of w.birds) if (v.t >= 0 && v.state !== 'out') look('bird', v, 0.13, 15);
+    for (const v of w.runners) if (!v.done) look('runner', v, 0.2, 16);
+    for (const v of w.flutters) if (v.group.visible) look('butterfly', v, 0.1, 14);
+    return best;
+  }
+
+  // It is tapped. True if there was one there to tap.
+  pokeCritter(px, py, close = false) {
+    const hit = this.critter(px, py, close);
+    if (!hit) return false;
+    const st = this.stage, w = st.board.wild, F = st.fauna, { kind, v, size } = hit, P = v.group.position, pan = F.pan(P.x, P.y, P.z);
+    if (v.poked && performance.now() - v.poked < 500) return true;        // it heard you
+    v.poked = performance.now();
+    const at = { x: P.x, y: P.y + size, z: P.z };
+    if (kind === 'bird') {
+      const sp = v.sp.name;
+      F.surprise(at, size * 0.5);
+      this.sound('alarm', { sp, tap: true, big: v.sp.scale > 1.25, pan });
+      w.flock.startle(v);
+    } else if (kind === 'runner') {
+      F.surprise(at, size * 0.5, v.p === 1 ? [0xb5652f, 0xe0b078] : [0x9a7a54, 0xcbb089]);
+      this.sound(v.p === 1 ? 'chatter' : 'whistle', { tap: true, pan });
+      w.runs.startle(v);
+    } else { this.sound('flit', { tap: true, pan }); w.flutterOff(v); }
+    return true;
   }
 
   // The builders at their camps: a tap near one and he reacts in a way of his own (characters.js). Short
@@ -64,11 +107,23 @@ export class Taps {
       const p = c.root.position, q = st.toScreen(p.x, p.y + 0.4, p.z);
       if (Math.hypot(q.x - px, q.y - py) >= Math.max(18, 0.42 / st.view.s)) continue;
       if (st.reduced) return true;
+      if (c.mode !== 'act') st.fauna.surprise({ x: p.x, y: p.y + 0.86, z: p.z }, 0.14);
       const did = c.react({ night: (st.world.nightness || 0) > 0.5 });
       if (did === 'huff' && c.other) c.other.glance(c.root.position);
       return true;
     }
     return false;
+  }
+
+  // The reeds are thin things to hit: a tap anywhere in the bed is a hand through it, from the side it came.
+  pokeReeds(px, py) {
+    const st = this.stage, R = st.fauna.reeds;
+    if (!R || !R.mesh) return false;
+    const q = st.toScreen(R.x, WATER_Y + 0.12, R.z);
+    if (Math.hypot(q.x - px, (q.y - py) * 0.85) > Math.max(14, 0.24 / st.view.s)) return false;
+    const p = st.groundAt(px, py, WATER_Y);
+    st.fauna.touchReeds({ x: p.x, z: p.z });
+    return true;
   }
 
   // What is under the point: the nearest solid thing along the camera's line of sight, and what kind of
@@ -106,7 +161,7 @@ export class Taps {
   // The fire crackles, a fountain of sparks goes up, and it flares for a moment.
   stirFire(fire) {
     if (!fire) return;
-    this.sound('crackle');
+    this.sound('crackle', { pan: this.stage.fauna.pan(fire.x, fire.y, fire.z) });
     const fx = this.stage.fx, k = fire.scale * Math.max(1, fire.boost);
     for (let i = 0; i < 16; i++) {
       const a = rand(0, TAU), r = rand(0.1, 0.45);
@@ -123,7 +178,10 @@ export class Taps {
   pebbles(p, normal) {
     const st = this.stage, fx = st.fx;
     if (!st.world.clearOfBoard(p.x, p.y, p.z, 0.2, 0.1, 0.75)) return false;
-    this.sound('pebbles');
+    // it takes them as long to reach the river as there is cliff below them
+    const wet = st.fauna.wetAt(p.x + normal.x * 0.5, p.z + normal.z * 0.5) ? Math.sqrt((2 * Math.max(0.05, p.y - WATER_Y)) / 5) : 0;
+    this.sound('pebbles', { wet, pan: st.fauna.pan(p.x, p.y, p.z) });
+    if (wet) for (let i = 0; i < 3; i++) st.fauna.pebbles.ring(p.x + normal.x * (0.3 + 0.15 * i) + rand(-0.12, 0.12), WATER_Y, p.z + normal.z * (0.3 + 0.15 * i) + rand(-0.12, 0.12), 0.35, { delay: wet + i * 0.11 });
     const n = 3 + Math.floor(Math.random() * 3);
     for (let i = 0; i < n; i++) {
       fx.emit(p.x + normal.x * 0.05 + rand(-0.06, 0.06), p.y + rand(-0.04, 0.06), p.z + normal.z * 0.05 + rand(-0.06, 0.06), {
@@ -144,6 +202,7 @@ export class Taps {
     const night = (W.nightness || 0) > 0.5;
     if (night) {
       const n = 5 + Math.floor(Math.random() * 5);
+      this.sound('glow', { n: Math.min(6, n), pan: st.fauna.pan(p.x, y, p.z) });
       for (let i = 0; i < n; i++) {
         const a = rand(0, TAU), r = rand(0.05, 0.4);
         fx.emit(p.x + Math.sin(a) * r, y + rand(0.04, 0.12), p.z + Math.cos(a) * r, {
@@ -153,8 +212,8 @@ export class Taps {
       }
       return true;
     }
-    this.sound('grass');
     const n = 2 + Math.floor(Math.random() * 3);
+    this.sound('grass', { n: Math.min(3, n), pan: st.fauna.pan(p.x, y, p.z) });
     for (let i = 0; i < n; i++) {
       const a = rand(0, TAU), sp = rand(0.35, 0.7);
       fx.emit(p.x + rand(-0.08, 0.08), y + 0.03, p.z + rand(-0.08, 0.08), {

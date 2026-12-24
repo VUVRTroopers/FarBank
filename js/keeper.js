@@ -3,7 +3,9 @@
 //   • Knock (tap the cabin) and after a moment the door creaks open and out they come to see who it
 //     was: a look up and down the bank, a shrug, and back inside. Knock again soon after and they come
 //     out with their hands on their hips and look straight at you; a third time, the door opens a
-//     crack and shuts again. After that they let it knock until the joke has worn off.
+//     crack and shuts again. After that they let it knock until the joke has worn off, unless you
+//     knock the old "shave and a haircut": nobody can leave that hanging, and from behind the door
+//     come the two bits.
 //   • Now and then, unasked, they step out to sweep the step, to sit on it with a pipe, or to fetch a
 //     log for the stove; after dark they come out with a lantern to look at the stars. When the game
 //     gets tense (a side one move from crossing) they may come out to watch it, arms folded.
@@ -27,6 +29,15 @@ const pick = list => list[Math.floor(Math.random() * list.length)];
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const Y = new THREE.Vector3(0, 1, 0);
 const _lp = new THREE.Vector3();
+// How it is knocked: [when, how hard]. Politely; again; firmly; and then with a tune to it.
+const RAPS = [
+  [[0, 0.8], [0.19, 0.7], [0.38, 0.85]],
+  [[0, 0.85], [0.15, 0.8], [0.3, 0.85], [0.55, 1]],
+  [[0, 1], [0.14, 0.95], [0.28, 1], [0.42, 0.95], [0.56, 1.05]],
+];
+const Q = 0.235;                                                          // one beat
+const SHAVE = [[0, 1], [Q, 0.75], [Q * 1.5, 0.75], [Q * 2, 0.95], [Q * 3, 0.95]], BITS = [[0, 1], [Q, 1]];
+const SOFTLY = [[0, 0.6], [0.2, 0.6]];                                    // they are out already: only for show
 
 function keeperParts() {
   const L = LOOK, g = {};
@@ -201,11 +212,20 @@ export class Keeper {
   // Someone knocked: the cabin was tapped.
   knock() {
     if (!this.cabin || !this.hinge) return false;
-    this.sound('knock');
     const now = this.clock;
     if (now - this.lastKnock > 45) this.knocks = 0;
-    this.thud(this.knocks);
+    // one knock at a time: a hand still on the door is not another hand
+    if (this.jolts && now < this.jolts[this.jolts.length - 1][0] + 0.12) return true;
+    const waiting = !this.out && !this.queue.length, tune = waiting && this.knocks >= 3;
+    const raps = this.out ? SOFTLY : tune ? SHAVE : RAPS[waiting ? this.knocks : Math.floor(Math.random() * 2)];
+    const cab = this.cabin, pan = this.stage.fauna.pan(cab.x, cab.y ?? 0, cab.z);
+    this.sound('knock', { at: raps, pan });
+    this.thud(this.knocks, raps);
     this.lastKnock = now;
+    if (tune) {
+      const back = Q * 5;                                    // on the beat: two bits, from the other side of the door
+      this.soon(back, () => { this.sound('knock', { at: BITS, inside: true, pan }); if (!this.stage.reduced) this.jolts = BITS.map(([d]) => [this.clock + d, 0.4]); });
+    }
     if (this.stage.reduced) return true;
     if (this.out) {                                         // already out: they turn and look your way
       if (this.step && this.step.do !== 'walk') this.queue.unshift({ do: 'face', yaw: this.cameraYaw() }, { do: 'pose', pose: 'look', time: 1.4 }), this.step = null;
@@ -237,19 +257,19 @@ export class Keeper {
   // its footing; dust puffs off the step and sifts down from the lintel, bits of moss drop off the eaves
   // (more, the harder they knock), a puff of soot is shaken out of the chimney, and now and then a bird
   // that was sitting on the roof takes off. All before anyone has come to the door.
-  thud(firm) {
+  thud(firm, raps = RAPS[0]) {
     const cab = this.world.cabin, fx = this.stage.fx;
     if (this.stage.reduced || !cab) return;
-    this.jolts = [0, 0.17, 0.34].map(d => this.clock + d);
+    this.jolts = raps.map(([d, v]) => [this.clock + d, v]);
     cab.updateMatrixWorld(true);
     const at = (x, y, z) => cab.localToWorld(_lp.set(x, y, z)).clone();
     for (let i = 0; i < 7 + 3 * Math.min(firm, 2); i++) {
       const p = at(-0.35 + rand(-0.27, 0.27), 1.12, 1.04 + rand(0, 0.06));
       fx.emit(p.x, p.y, p.z, { vx: rand(-0.04, 0.04), vy: rand(-0.12, 0), vz: rand(-0.01, 0.06), color: pick([0xcdb894, 0xb9a27a, 0xe0d2b4]), size: 1, life: rand(1.2, 2), gravity: 0.35, drag: 1.2 });
     }
-    for (let r = 0; r < 3; r++) for (let i = 0; i < 3; i++) {
+    for (const [d] of raps) for (let i = 0; i < 3; i++) {
       const p = at(-0.35 + rand(-0.25, 0.25), 0.3, 1.3 + rand(0, 0.15));
-      this.soon(r * 0.17, () => fx.emit(p.x, p.y, p.z, { vx: rand(-0.12, 0.12), vy: rand(0.06, 0.16), vz: rand(0.04, 0.16), color: pick([0xd8c8a8, 0xc8b490]), size: 2, life: rand(0.8, 1.2), alpha: 0.55, drag: 1.6, shrink: -1.2 }));
+      this.soon(d, () => fx.emit(p.x, p.y, p.z, { vx: rand(-0.12, 0.12), vy: rand(0.06, 0.16), vz: rand(0.04, 0.16), color: pick([0xd8c8a8, 0xc8b490]), size: 2, life: rand(0.8, 1.2), alpha: 0.55, drag: 1.6, shrink: -1.2 }));
     }
     for (let r = 0; r < 2 + Math.min(firm, 2); r++) {
       const p = at(1.4 + rand(-0.08, 0.08), 2.72, -0.25);
@@ -310,6 +330,7 @@ export class Keeper {
     const q = this.stage.toScreen(this.x, this.y + 0.45, this.z);
     const r = Math.max(18, 0.4 / this.stage.view.s);
     if (Math.hypot(q.x - px, q.y - py) > r) return false;
+    if (!this.stage.reduced) this.stage.fauna.surprise({ x: this.x, y: this.y + 0.78, z: this.z }, 0.12);
     if (this.step && (this.step.do === 'walk' || this.step.pose === 'wave')) return true;
     this.queue.unshift({ do: 'face', yaw: this.cameraYaw() }, { do: 'pose', pose: 'wave', time: 1.8 });
     if (this.step && this.step.do === 'pose' && this.step.time - this.t > 0.6) this.queue.splice(2, 0, { ...this.step, time: this.step.time - this.t });
@@ -407,14 +428,14 @@ export class Keeper {
   // Each rap of a knock: the door shivers in its frame, and the cabin settles a hair on its footing.
   rattle() {
     let off = 0, sq = 0;
-    for (const jt of this.jolts) {
+    for (const [jt, v] of this.jolts) {
       const u = this.clock - jt;
       if (u < 0 || u > 0.6) continue;
       const e = Math.exp(-u * 18);
-      off += 0.11 * e * Math.cos(u * 48);
-      sq += 0.014 * e * Math.cos(u * 30);
+      off += 0.11 * v * e * Math.cos(u * 48);
+      sq += 0.014 * v * e * Math.cos(u * 30);
     }
-    const cab = this.world.cabin, done = this.clock - this.jolts[this.jolts.length - 1] > 0.6;
+    const cab = this.world.cabin, done = this.clock - this.jolts[this.jolts.length - 1][0] > 0.6;
     if (done) { off = sq = 0; this.jolts = null; }
     if (this.hinge) this.hinge.rotation.y = this.door + off;
     if (cab) cab.scale.set(1 + sq * 0.5, 1 - sq, 1 + sq * 0.5);

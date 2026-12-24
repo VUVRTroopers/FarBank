@@ -1,7 +1,8 @@
 // Every sound in FarBank is synthesised with Web Audio: knocks and thuds for the pieces, plucked
 // strings for the music, and for ambience a soft running stream, birds, crickets and a crackling fire.
-// The tunes themselves are in tunes.js.
+// The tunes themselves are in tunes.js, and the voices of the scenery and its creatures in gorge.js.
 
+import { GORGE } from './gorge.js';
 import { KEYS, RUNS, runNote, read, beats, pickTune, loadHeard, saveHeard, assemblyPace } from './tunes.js';
 
 const A4 = 440;
@@ -20,6 +21,8 @@ const PLAYED = {
 };
 const FEW = 72;    // how many strings are kept ready at once
 
+// Who is heard singing somewhere off in the trees.
+const FAR_BIRDS = ['sparrow', 'chickadee', 'goldfinch', 'wren'];
 // How loud the stream sits under the other sounds.
 const STREAM_LEVEL = 0.5;
 
@@ -456,51 +459,7 @@ export class Sound {
         this.tune('lose', t);
         break;
       // Visitors to the board, on the ambience channel (quiet, short, off with the ambience)
-      case 'chirp':     // a bird landing: a few soft notes
-        if (this.ambienceOn) this.bird(t);
-        break;
-      case 'caw':       // a crow landing: one soft, husky call
-        if (!this.ambienceOn) break;
-        this.hit(t, { freq: 900, q: 2.2, gain: 0.11, attack: 0.015, decay: 0.16, dest: this.amb });
-        this.tone(t, { freq: 520, to: 430, type: 'triangle', gain: 0.045, attack: 0.015, decay: 0.15, dest: this.amb });
-        break;
-      case 'chatter': { // a squirrel scolding: a quick run of dry little clicks
-        if (!this.ambienceOn) break;
-        const k = 6 + Math.floor(Math.random() * 4);
-        for (let i = 0; i < k; i++) this.hit(t + i * 0.055 + Math.random() * 0.01, { freq: 3200 + Math.random() * 900, q: 3, gain: 0.035, attack: 0.002, decay: 0.03, dest: this.amb });
-        break;
-      }
-      case 'drum': {    // a woodpecker on a stilt: a quick roll of soft knocks on wood, slowing at the end
-        if (!this.ambienceOn) break;
-        const k = 10 + Math.floor(Math.random() * 5);
-        for (let i = 0, d = 0; i < k; i++, d += 0.042 + i * 0.0016) this.hit(t + d, { freq: 1250 + Math.random() * 120, q: 4, gain: 0.05 * (1 - i / (k + 4)), attack: 0.001, decay: 0.028, dest: this.amb });
-        break;
-      }
-      case 'hoot':      // an owl in the dark: two low, soft notes
-        if (!this.ambienceOn) break;
-        this.tone(t, { freq: 392, to: 374, type: 'sine', gain: 0.032, attack: 0.05, decay: 0.3, dest: this.amb });
-        this.tone(t + 0.5, { freq: 370, to: 340, type: 'sine', gain: 0.03, attack: 0.06, decay: 0.48, dest: this.amb });
-        this.hit(t + 0.5, { type: 'lowpass', freq: 600, q: 0.7, gain: 0.012, attack: 0.05, decay: 0.3, dest: this.amb });
-        break;
-      case 'rattle': {  // a magpie: a short dry chatter
-        if (!this.ambienceOn) break;
-        for (let i = 0; i < 5; i++) this.hit(t + i * 0.075, { freq: 1700 + Math.random() * 300, q: 1.6, gain: 0.045, attack: 0.003, decay: 0.05, dest: this.amb });
-        break;
-      }
-      case 'cheep':     // chicks begging: a thin, high peep
-        if (this.ambienceOn) { const f = 3500 + Math.random() * 600; this.tone(t, { freq: f, to: f * 1.12, type: 'sine', gain: 0.016, attack: 0.004, decay: 0.05, dest: this.amb }); }
-        break;
-      case 'whistle':   // a marmot's alarm: one short falling whistle
-        if (this.ambienceOn) this.tone(t, { freq: 2100, to: 1750, type: 'sine', gain: 0.05, attack: 0.01, decay: 0.16, dest: this.amb });
-        break;
       // The scenery, when it is tapped or its creatures stir: soft, short and low, like the rest.
-      case 'knock':     // three knocks on the cabin door
-        for (let i = 0; i < 3; i++) {
-          const d = i * 0.17 + Math.random() * 0.02;
-          this.hit(t + d, { freq: 680 + Math.random() * 60, q: 3, gain: 0.2, attack: 0.001, decay: 0.05 });
-          this.tone(t + d, { freq: 160, to: 118, type: 'triangle', gain: 0.12, decay: 0.07 });
-        }
-        break;
       case 'door-close': // the door drawn to: a soft thud and the latch dropping
         this.tone(t, { freq: 118, to: 78, type: 'triangle', gain: 0.16, decay: 0.12 });
         this.hit(t, { type: 'lowpass', freq: 480, q: 0.7, gain: 0.14, decay: 0.1 });
@@ -523,75 +482,12 @@ export class Sound {
       case 'clap':       // the keeper clapping, over on the far bank
         this.hit(t, { freq: 1300 + Math.random() * 200, q: 0.9, gain: 0.05, attack: 0.001, decay: 0.03 });
         break;
-      case 'crackle': {  // the fire stirred: a soft whoomph and a scatter of crackles
-        this.hit(t, { type: 'lowpass', freq: 380, q: 0.7, gain: 0.12, attack: 0.04, decay: 0.3 });
-        const k = 8 + Math.floor(Math.random() * 5);
-        for (let i = 0; i < k; i++) this.hit(t + 0.03 + Math.random() * 0.6, { freq: 2200 + Math.random() * 1800, q: 2, gain: 0.03 + Math.random() * 0.03, attack: 0.001, decay: 0.012 });
-        break;
-      }
-      case 'plop':       // something small into the water: a little rising bubble
-        this.tone(t, { freq: 380 + Math.random() * 80, to: 820, type: 'sine', gain: 0.055, attack: 0.004, decay: 0.06 });
-        this.hit(t, { freq: 1100, q: 2, gain: 0.035, decay: 0.05 });
-        break;
-      case 'splash':     // a bigger splash: a wash of water and a few drops falling back
-        this.hit(t, { type: 'lowpass', freq: 1700, q: 0.7, gain: 0.1, attack: 0.006, decay: 0.24 });
-        this.hit(t, { freq: 3200, q: 1, gain: 0.035, attack: 0.01, decay: 0.14 });
-        for (const d of [0.12, 0.2, 0.27]) this.tone(t + d + Math.random() * 0.03, { freq: 700 + Math.random() * 300, to: 1300, type: 'sine', gain: 0.018, decay: 0.04 });
-        break;
-      case 'rustle': {   // leaves or reeds shaken
-        const k = 3 + Math.floor(Math.random() * 3);
-        for (let i = 0; i < k; i++) this.hit(t + i * 0.07 + Math.random() * 0.04, { freq: 2600 + Math.random() * 1400, q: 0.8, gain: 0.03, attack: 0.02, decay: 0.12 });
-        break;
-      }
-      case 'pebbles': {  // a few small stones rattling down a rock face
-        const k = 4 + Math.floor(Math.random() * 3);
-        for (let i = 0, d = 0; i < k; i++, d += 0.06 + Math.random() * 0.09) this.hit(t + d, { freq: 1500 + Math.random() * 1200, q: 3, gain: 0.05 * (1 - i / (k + 2)), attack: 0.001, decay: 0.025 });
-        break;
-      }
-      case 'grass':      // a footfall in long grass, and something hopping away
-        this.hit(t, { freq: 2000, q: 0.8, gain: 0.03, attack: 0.012, decay: 0.08 });
-        this.hit(t + 0.11, { freq: 2600, q: 0.9, gain: 0.018, attack: 0.008, decay: 0.05 });
-        break;
-      case 'quack': {    // a duck: one nasal, wooden "kwak"
-        if (!this.ambienceOn) break;
-        const o = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain();
-        o.type = 'sawtooth'; o.frequency.setValueAtTime(390 + Math.random() * 40, t); o.frequency.exponentialRampToValueAtTime(290, t + 0.13);
-        f.type = 'bandpass'; f.frequency.value = 1050; f.Q.value = 3;
-        g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.05, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0008, t + 0.14);
-        o.connect(f).connect(g).connect(this.amb);
-        o.start(t); o.stop(t + 0.16);
-        break;
-      }
-      case 'croak':      // a heron put out: one harsh, low call
-        if (!this.ambienceOn) break;
-        this.hit(t, { freq: 620, q: 1.6, gain: 0.07, attack: 0.012, decay: 0.2, dest: this.amb });
-        this.tone(t, { freq: 150, to: 118, type: 'sawtooth', gain: 0.014, attack: 0.012, decay: 0.2, dest: this.amb });
-        break;
-      case 'frog': {     // a frog among the reeds: a low "rrib-it"
-        if (!this.ambienceOn) break;
-        for (const [d, len] of [[0, 0.07], [0.1, 0.05]]) {
-          const o = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain();
-          o.type = 'sawtooth'; o.frequency.value = 170 + Math.random() * 20;
-          f.type = 'bandpass'; f.frequency.value = 520; f.Q.value = 4;
-          g.gain.setValueAtTime(0, t + d); g.gain.linearRampToValueAtTime(0.05, t + d + 0.01); g.gain.exponentialRampToValueAtTime(0.0008, t + d + len);
-          o.connect(f).connect(g).connect(this.amb);
-          o.start(t + d); o.stop(t + d + len + 0.02);
-        }
-        break;
-      }
-      case 'snort':      // a deer stamping: a short soft blow
-        if (this.ambienceOn) this.hit(t, { type: 'lowpass', freq: 900, q: 0.7, gain: 0.07, attack: 0.01, decay: 0.14, dest: this.amb });
-        break;
-      case 'thump':      // a rabbit's warning: a soft low thump on the ground
-        if (!this.ambienceOn) break;
-        this.tone(t, { freq: 92, to: 60, type: 'sine', gain: 0.07, decay: 0.08, dest: this.amb });
-        this.hit(t, { type: 'lowpass', freq: 300, q: 0.7, gain: 0.04, decay: 0.06, dest: this.amb });
-        break;
       case 'start':
         this.newKey();
         this.tune('start', t);
         break;
-      default: break;
+      default:
+        if (GORGE[name]) GORGE[name](this, t, opts);      // the water, the reeds, the creatures (gorge.js)
     }
   }
 
@@ -612,7 +508,7 @@ export class Sound {
   ambience(t0, span) {
     if (!this.ambienceOn || !this.enabled) return;
     const at = () => t0 + Math.random() * span, k = span / 2;
-    if (Math.random() < 0.35 * k * (1 - this.night)) this.bird(at());
+    if (Math.random() < 0.2 * k * (1 - this.night)) GORGE.song(this, at(), { sp: FAR_BIRDS[Math.floor(Math.random() * FAR_BIRDS.length)], far: true, pan: Math.random() * 1.6 - 0.8 });
     if (this.night > 0.3) for (let i = 0; i < 3 * k; i++) if (Math.random() < 0.25 + 0.35 * this.night) this.cricket(at(), this.night);
     for (let i = 0; i < 4 * k; i++) if (Math.random() < 0.45) this.hit(at(), { freq: 1400 + Math.random() * 1800, q: 1.5, gain: 0.025 + Math.random() * 0.025, decay: 0.012, dest: this.amb });
     this.waterEvents(t0, span);
@@ -696,19 +592,6 @@ export class Sound {
       g.gain.setValueAtTime(0, s); g.gain.linearRampToValueAtTime(gain, s + 0.006); g.gain.exponentialRampToValueAtTime(0.0002, s + 0.03);
       o.connect(g).connect(out);
       o.start(s); o.stop(s + 0.035);
-    }
-  }
-
-  bird(t) {
-    const c = this.ctx, base = 2200 + Math.random() * 1600, notes = 2 + Math.floor(Math.random() * 4);
-    for (let i = 0; i < notes; i++) {
-      const o = c.createOscillator(), g = c.createGain(), s = t + i * (0.09 + Math.random() * 0.05);
-      o.type = 'sine';
-      o.frequency.setValueAtTime(base * (1 + Math.random() * 0.2), s);
-      o.frequency.exponentialRampToValueAtTime(base * (0.7 + Math.random() * 0.6), s + 0.07);
-      g.gain.setValueAtTime(0, s); g.gain.linearRampToValueAtTime(0.03, s + 0.01); g.gain.exponentialRampToValueAtTime(0.0005, s + 0.08);
-      o.connect(g).connect(this.amb);
-      o.start(s); o.stop(s + 0.1);
     }
   }
 }

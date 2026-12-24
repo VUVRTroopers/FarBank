@@ -136,9 +136,11 @@ npm run stamp
 | how the computer plays and how long it thinks | `js/ai.js` (`LEVELS` at the top) |
 | what the Master has learned | `tools/judge/` (see [Teaching the Master](#teaching-the-master)) |
 | what the coach says about a move, and its tips | `js/reasons.js` |
-| the visiting birds and critters, or the moss and nests | `js/wildlife.js` |
+| the birds, or the squirrels and marmots, that visit the board | `js/birds.js`, `js/runners.js` |
+| how moss, lichen and creepers spread over the pieces | `js/growth.js` |
 | the creatures on the banks and the river | `js/fauna.js` |
 | the cabin's keeper, and what a tap on the scenery does | `js/keeper.js`, `js/taps.js` |
+| what the water, the reeds, the trees and the creatures sound like | `js/gorge.js` |
 | the shape of the Woodsman's decks, gangways and plank colours | `js/timber.js` |
 | what grows out of clusters: rims, platforms, lanterns | `js/structures.js`, `js/cranes.js` |
 | the gorge, the water and the light through the day | `js/world.js` |
@@ -167,10 +169,13 @@ npm run stamp
 - `js/board.js`, `js/structures.js`, `js/cranes.js`: the board, the pieces, and what grows out of them.
 - `js/timber.js`: the Woodsman's six-sided decks, gangways and clump floors, all cut from one board-wide plank grid.
 - `js/characters.js`: the two builders and the victory walk.
-- `js/wildlife.js`: birds, squirrels, marmots, moths and butterflies, and the weathering on older pieces.
+- `js/wildlife.js`: everything alive on the board: it keeps the visitors, the moths and butterflies, the nests and the growth.
+- `js/birds.js`, `js/runners.js`: the birds, and the squirrels and marmots, which find their own way over the pieces and home again.
+- `js/growth.js`: one map of damp and shade per game, from which moss, lichen, creepers and flowers spread over older pieces.
 - `js/fauna.js`: the creatures of the banks and the river, and the reed bed where the ducks nest.
 - `js/keeper.js`: the old keeper of the cabin, their door and their comings and goings.
-- `js/taps.js`: what a tap on the scenery does.
+- `js/taps.js`: what a tap on the scenery does; `js/pebble.js` is the stone that skips over the water and `js/bow.js` the rainbow.
+- `js/gorge.js`: the voices of the scenery and its creatures, made from the same few materials as the music.
 - `js/sightings.js`: a private tally of what the player has seen over all their games, which keeps the rare sights rare. It is never shown.
 - `js/fx.js`: particles (dust, spray, smoke, sparks).
 - `js/pixel.js`: the pixel-art pipeline (low-resolution render, outlines, colour grade, hard-edged upscale).

@@ -15,7 +15,8 @@
 
 import THREE from './three.js';
 import { part, merge, box, clamp, lerp } from './geo.js';
-import { WATER_Y } from './world.js';
+import { WATER_Y, UPPER_WATER_Y } from './world.js';
+import { Pebbles } from './pebble.js';
 import { sightings } from './sightings.js';
 import { Bow, BOW_SQUASH } from './bow.js';
 
@@ -331,7 +332,7 @@ class Animal {
   }
   // Head off out of sight by land: on along the habitat to somewhere off screen.
   leave(speedStep) {
-    const path = this.f.routeOut(this.x, this.z, this.need, this.fit);
+    const path = this.f.wayOff(this.x, this.z, this.need, this.fit);
     this.plan = path ? [{ ...speedStep, path }] : [{ do: 'fade' }];
   }
   poke() {}
@@ -413,7 +414,7 @@ class Deer extends Animal {
       // stand tall and look: at the camera (the player) unless told otherwise
       const turn = s.at === undefined ? this.lookToward(this.f.cameraYaw() - this.yaw) : s.at;
       want = { neck: 0.15, head: -0.05, turn, tail: 0 };
-      if (s.stamp && this.t > 0.4 && !s.stamped) { s.stamped = true; this.f.sound('snort'); }
+      if (s.stamp && this.t > 0.12 && !s.stamped) { s.stamped = true; this.f.sound('snort', { tap: true, pan: this.f.pan(this.x, this.y, this.z) }); }
       if (this.t > s.time) this.next();
     } else if (s.do === 'fade') {
       this.root.scale.setScalar(this.scale * Math.max(0.001, 1 - this.t / 0.6));
@@ -507,13 +508,15 @@ class Deer extends Animal {
     this.tail.rotation.x = P.tail - Math.sin((this.flickT / 0.25) * Math.PI) * 0.7;
   }
 
+  heed() { const s = this.step; if (s && s.do === 'graze') { s.up = true; s.cycle = rand(1.4, 2.4); s.shuffle = 0; const L = this.f.stage.board.layout, m = L.pos((this.f.n - 1) / 2, (this.f.n - 1) / 2); s.look = this.lookToward(Math.atan2(m.x - this.x, m.z - this.z) - this.yaw); } }
+  bits() { return [0x5c9c41, 0x6fae49, 0x8a7a4a]; }
   poke() {
-    if (this.mother) { this.mother.poke(); return; }
+    if (this.mother) { this.mother.start = 1; this.mother.poke(); return; }
     if (this.startled) return;
     this.startled = true;
     // head up, a stamp and a snort, then away in great bounds, white tail up
-    const out = this.f.routeOut(this.x, this.z, this.need, this.fit);
-    this.plan = [{ do: 'look', time: 0.7, stamp: true }, ...(out ? [{ do: 'bound', path: out }] : [{ do: 'fade' }])];
+    const out = this.f.wayOff(this.x, this.z, this.need, this.fit);
+    this.plan = [{ do: 'look', time: 0.55, stamp: true }, ...(out ? [{ do: 'bound', path: out }] : [{ do: 'fade' }])];
     this.next();
   }
 }
@@ -577,7 +580,7 @@ class Rabbit extends Animal {
       if (this.t > s.time) this.next();
     } else if (s.do === 'freeze') {
       want = { body: -0.15, head: -0.1, turn: 0 };
-      if (s.thump && !s.thumped && this.t > 0.15) { s.thumped = true; this.f.sound('thump'); }
+      if (s.thump && !s.thumped && this.t > 0.05) { s.thumped = true; this.f.sound('thump', { tap: true, pan: this.f.pan(this.x, this.y, this.z) }); }
       if (this.t > s.time) this.next();
     } else if (s.do === 'fade') {
       this.done = true; return;
@@ -596,6 +599,8 @@ class Rabbit extends Animal {
     this.sync();
   }
 
+  heed() { if (this.step && this.step.do === 'nibble') { this.plan.unshift({ do: 'sit', time: rand(1, 2) }); this.next(); } }
+  bits() { return [0x5c9c41, 0x6fae49, 0xb9a27a]; }
   poke() {
     if (this.startled) return;
     this.startled = true;
@@ -689,10 +694,13 @@ class Fox extends Animal {
     this.watchFor(dt);
   }
 
+  heed() { const s = this.step; if (s && (s.do === 'listen' || s.do === 'sit' || s.do === 'dig')) { this.plan.unshift({ do: 'stare', time: rand(0.8, 1.4) }); this.next(); } }
+  bits() { return [0xb8632e, 0xe8d8c0, 0x6fae49]; }
   poke() {
     if (this.startled) return;
     this.startled = true;
-    this.plan = [{ do: 'stare', time: 1.2 }, { do: 'leave', speed: 1.1 }];
+    this.f.sound('yip', { tap: true, pan: this.f.pan(this.x, this.y, this.z) });
+    this.plan = [{ do: 'stare', time: 0.9 }, { do: 'leave', speed: 1.25 }];
     this.next();
   }
 }
@@ -703,7 +711,7 @@ class Duck extends Animal {
     super(f, 'duck');
     const g = f.geo.duck[look];
     this.look = look;
-    this.size = 0.15; this.height = 0.1;
+    this.size = 0.15; this.height = 0.1; this.swims = true;
     this.tilt = this.pivot(this.root, [0, 0, 0.01]);
     this.mesh(g.body, this.tilt, null, false);
     this.head = this.pivot(this.tilt, [0, 0.03, 0.06], 'YXZ');
@@ -819,7 +827,8 @@ class Duck extends Animal {
     const now = this.f.clock;
     hen.pokes = (hen.lastPoke && now - hen.lastPoke < 10) ? (hen.pokes || 0) + 1 : 1;
     hen.lastPoke = now;
-    this.f.sound(this.kind === 'duckling' ? 'cheep' : 'quack');
+    this.f.sound(this.kind === 'duckling' ? 'cheep' : 'quack', { tap: true, n: hen.pokes >= 2 ? 5 : 2, pan: this.f.pan(this.x, this.y, this.z) });
+    this.f.pebbles.ring(this.x, WATER_Y, this.z, 0.5); this.f.pebbles.ring(this.x, WATER_Y, this.z, 0.32, { delay: 0.18 });
     if (hen.pokes >= 2 && !hen.brood) { hen.plan = [{ do: 'takeoff' }]; hen.next(); return; }
     // a quack, then paddle off a little way from the fuss
     const cam = this.f.cameraDir(), to = this.f.waterNear(hen.x, hen.z, 0.5, 1.4, { x: hen.x + cam.x, z: hen.z + cam.z });
@@ -845,7 +854,7 @@ class Frog extends Animal {
     this.root.rotation.x = -0.7 + u * 1.5;
     this.root.scale.setScalar(this.f.minScale(0.06, 2));
     this.sync();
-    if (u >= 1) { this.f.ripple(this.x, this.z, 0.55); this.f.splash(this.x, this.z, 3, 0.35); this.f.sound('plop'); this.done = true; }
+    if (u >= 1) { this.f.ripple(this.x, this.z, 0.9); this.f.splash(this.x, this.z, 3, 0.35); this.f.sound('plop'); this.done = true; }
   }
 }
 
@@ -869,6 +878,12 @@ class Dragonfly extends Animal {
     }
     return { x: R.x, y: WATER_Y + 0.3, z: R.z };
   }
+  // Tapped, it is somewhere else before you have seen it go, and somewhere else again; the second time it leaves.
+  poke() {
+    this.f.sound('whirr', { tap: true, pan: this.f.pan(this.x, this.y, this.z) });
+    if (this.jinks) this.stay = 0;
+    this.jinks = 3; this.dart = null; this.hover = 0;
+  }
   update(dt) {
     this.age += dt;
     const d = this.dart;
@@ -876,13 +891,13 @@ class Dragonfly extends Animal {
       this.t += dt;
       const u = ease(Math.min(1, this.t / d.T));
       this.x = lerp(d.from.x, d.to.x, u); this.y = lerp(d.from.y, d.to.y, u); this.z = lerp(d.from.z, d.to.z, u);
-      if (this.t >= d.T) { this.dart = null; this.hover = rand(0.5, 2.2); if (d.away) { this.done = true; return; } }
+      if (this.t >= d.T) { this.dart = null; this.hover = this.jinks > 1 ? (this.jinks--, 0.06) : rand(0.5, 2.2); if (d.away) { this.done = true; return; } }
     } else {
       this.hover -= dt;
       this.y += Math.sin(this.age * 9) * 0.0004;
       if (this.hover <= 0) {
         const away = this.age > this.stay, to = away ? this.f.skyExit(this.x, this.y, this.z, rand(0, TAU)) : this.spot();
-        this.dart = { from: { x: this.x, y: this.y, z: this.z }, to, T: away ? 1.6 : rand(0.22, 0.45), away };
+        this.dart = { from: { x: this.x, y: this.y, z: this.z }, to, T: away ? 1.6 : rand(0.22, 0.45) * (this.jinks > 1 ? 0.6 : 1), away };
         this.t = 0;
         this.yaw = this.goal = Math.atan2(to.x - this.x, to.z - this.z);   // they turn on the spot, then go
       }
@@ -998,7 +1013,7 @@ class Heron extends Animal {
   poke() {
     if (!this.step || this.step.do === 'fly' || this.startled) return;
     this.startled = true;
-    this.f.sound('croak');
+    this.f.sound('croak', { tap: true, pan: this.f.pan(this.x, this.y, this.z) }); this.f.sound('wings', { tap: true, big: true, delay: 0.25, pan: this.f.pan(this.x, this.y, this.z) });
     this.plan = [{ do: 'takeoff' }];
     this.next();
   }
@@ -1022,7 +1037,7 @@ class Fish extends Animal {
     this.x += this.v.x * dt; this.y += this.v.y * dt; this.z += this.v.z * dt;
     if (this.y < WATER_Y && this.v.y < 0) {
       this.f.splash(this.x, this.z, this.salmon ? 10 : 7, 0.8);
-      this.f.ripple(this.x, this.z, 0.6);
+      this.f.ripple(this.x, this.z, 1);
       this.f.sound(this.salmon ? 'splash' : 'plop');
       this.done = true;
       return;
@@ -1045,7 +1060,7 @@ class Flyer extends Animal {
     this.time = (way ? way.len : Math.hypot(to.x - from.x, to.z - from.z)) / (kind === 'owl' ? 1.6 : 2.4);
     this.size = kind === 'owl' ? 0.16 : 0.09;
     this.yaw = Math.atan2(to.x - from.x, to.z - from.z);
-    this.x = from.x; this.y = from.y; this.z = from.z;
+    this.x = from.x; this.y = from.y; this.z = from.z; this.beat = Math.random();
   }
   update(dt) {
     this.age += dt;
@@ -1056,8 +1071,12 @@ class Flyer extends Animal {
       this.y = w * w * a.y + 2 * w * u * b.y + u * u * c.y;
       this.z = w * w * a.z + 2 * w * u * b.z + u * u * c.z;
     }
-    const beat = this.kind === 'owl' ? Math.sin(this.age * 6) * 0.7 : Math.sin(this.age * 26) * 0.9;
-    for (const wg of this.wings) wg.rotation.z = beat;
+    // a small bird bounds: a burst of beats, wings shut, a dip; an owl beats slowly and glides
+    const q = (this.age * (this.kind === 'owl' ? 0.45 : 2.2) + this.beat) % 1, shut = this.kind !== 'owl' && q > 0.62 && this.age > 0.5;
+    const beat = this.kind === 'owl' ? (q > 0.55 ? 0.12 : Math.sin(this.age * 15) * 0.7) : shut ? -1.1 : Math.sin(this.age * 68) * 0.95;
+    this.wing = (this.wing || 0) + (beat - (this.wing || 0)) * Math.min(1, dt * 40);
+    for (const wg of this.wings) wg.rotation.z = this.wing;
+    if (this.kind !== 'owl') this.y += 0.05 * Math.min(1, this.age * 2) * (q < 0.62 ? (q / 0.62) * 2 - 1 : 1 - 2 * ((q - 0.62) / 0.38));
     this.root.scale.setScalar(this.f.minScale(this.size, 3));
     this.sync();
     if (u >= 1) this.done = true;
@@ -1081,6 +1100,7 @@ export class Fauna {
     this.shakes = [];
     this.bow = new Bow(stage);
     this.lastMist = 0;
+    this.pebbles = null;                                // made once the stage holds this (see build)
   }
 
   sound(name, opts) { const s = this.stage.board && this.stage.board.sound; if (s) s(name, opts); }
@@ -1089,9 +1109,10 @@ export class Fauna {
     this.clear();
     this.n = n; this.hab = null; this.clock = 0;
     this.next = { big: rand(16, 32), rabbit: rand(8, 18), duck: rand(22, 40), fish: rand(6, 14), dragonfly: rand(25, 50) };
-    if (this.reeds && this.reeds.mesh) this.root.remove(this.reeds.mesh);
+    if (this.reeds && this.reeds.mesh) { this.root.remove(this.reeds.mesh); for (const b of this.reeds.bends) b.p.children[0].geometry.dispose(); }
     this.reeds = null;                                  // placed afresh once the new board is in view (update)
     this.bow.hide();
+    if (this.pebbles) this.pebbles.clear(); else this.pebbles = new Pebbles(this.stage);
   }
 
   clear() {
@@ -1111,6 +1132,7 @@ export class Fauna {
     if (!this.reeds) this.placeReeds();
     this.updateShakes(dt);
     this.bow.update(dt);
+    this.pebbles.update(dt);
     // the spray thrown up as a game is won: in daylight, often enough, a bow stands in it
     const mist = this.world.mist || 0;
     if (mist > 0.7 && mist > this.lastMist + 0.3 && this.daypart() !== 'night' && Math.random() < 0.5) this.later(0.8, () => this.rainbow());
@@ -1125,10 +1147,57 @@ export class Fauna {
     if (this.next.fish <= 0) this.next.fish = this.fishEvent() ? rand(14, 38) : rand(5, 10);
     if (this.next.dragonfly <= 0) this.next.dragonfly = this.spawnDragonfly() ? rand(60, 130) : rand(20, 40);
     for (const a of [...this.list]) {
-      a.update(dt);
+      this.jump(a, dt);
       if (a.done) { a.dispose(); this.list.splice(this.list.indexOf(a), 1); }
     }
   }
+
+  // One creature's frame. Just tapped, it jumps out of its skin on top of whatever it is doing: a hop with
+  // a stretch, a squash as it lands, and then it is away.
+  jump(a, dt) {
+    const R = a.root;
+    if (!R || !(a.start > 0)) { a.update(dt); return; }
+    if (a.plain) R.scale.copy(a.plain);
+    a.update(dt);
+    if (a.done) return;
+    a.plain = (a.plain || new THREE.Vector3()).copy(R.scale);
+    a.start = Math.max(0, a.start - dt / 0.36);
+    const u = 1 - a.start, up = u < 0.55 ? Math.sin((u / 0.55) * Math.PI) : 0, k = u < 0.55 ? 0.22 * up : -0.2 * Math.sin(((u - 0.55) / 0.45) * Math.PI) * (1 - u) * 2;
+    R.position.y += up * a.height * (a.swims ? 0.12 : 0.28);
+    R.scale.set(a.plain.x * (1 - k * 0.45), a.plain.y * (1 + k), a.plain.z * (1 - k * 0.45));
+    if (!a.start) R.scale.copy(a.plain);
+  }
+
+  // Three short strokes over the head of something startled, as you would draw them, and a little of what
+  // it is standing in kicked up. `at` is its head, `size` how big it is; `bits` the colours thrown up.
+  surprise(at, size, bits = null) {
+    const fx = this.stage.fx, yaw = this.cameraYaw(), cx = Math.cos(yaw), cz = -Math.sin(yaw), b = this.stage.board, px = 1 / ((b && (b.artCloseness || b.closeness)) || 17);
+    const r0 = Math.max(size * 0.5, px * 3);
+    for (const a of [-0.75, 0, 0.75]) for (let k = 0; k < 3; k++) {
+      const r = r0 + (k + 1) * px * 1.05, dx = Math.sin(a), dy = Math.cos(a);
+      fx.emit(at.x + cx * dx * r, at.y + dy * r * 1.25, at.z + cz * dx * r, { vx: cx * dx * px * 9, vy: dy * px * 11, vz: cz * dx * px * 9, color: 0xfff3d0, size: 1, life: 0.3, drag: 3 });
+    }
+    if (bits) for (let i = 0; i < 7; i++) {
+      const a = rand(0, TAU), v = rand(0.2, 0.5);
+      fx.emit(at.x, at.y - size * 0.5, at.z, { vx: Math.sin(a) * v, vy: rand(0.4, 1), vz: Math.cos(a) * v, color: pick(bits), size: 1, life: rand(0.4, 0.7), gravity: 2.8 });
+    }
+  }
+
+  // Which side of the scene a point is on, for the ear: -0.7 (left) .. 0.7.
+  pan(x, y, z) { const st = this.stage; return st.view ? clamp((this.screen(x, y, z).x / st.cssW) * 2 - 1, -1, 1) * 0.7 : 0; }
+
+  // A piece has come down on the board: heads go up out of the grass, the nearest first.
+  heed(x, z) {
+    if (this.stage.reduced) return;
+    for (const a of this.list) {
+      if (!a.root || a.startled || a.mother || !a.heed) continue;
+      const d = Math.hypot(a.x - x, a.z - z);
+      if (d < 8 && Math.random() < 0.75 - d * 0.06) this.later(0.05 + d * 0.06, () => { if (!a.done && !a.startled) a.heed(); });
+    }
+  }
+
+  // The quickest way off by land, with as much room as it can have: a way there nearly always is.
+  wayOff(x, z, need, fit) { for (const [n, f] of [[need, fit], [need * 0.5, fit], [0.12, SMALL], [0.05, 0]]) { const p = this.routeOut(x, z, n, f); if (p) return p; } return null; }
 
   // ---- the lie of the land -------------------------------------------------------------------------
 
@@ -1730,27 +1799,51 @@ export class Fauna {
       const p = new THREE.Group(), a = (i / 5) * TAU + rand(-0.4, 0.4), d = i ? rand(0.09, 0.16) : 0;
       p.position.set(Math.sin(a) * d, 0, Math.cos(a) * d);
       p.rotation.y = rand(0, TAU);
-      const m = new THREE.Mesh(geo, this.mat);
+      const m = new THREE.Mesh(geo.clone(), this.mat);
       m.castShadow = true; m.receiveShadow = true;
       m.userData.tap = 'reeds';
       p.add(m); g.add(p);
       return p;
     });
     this.root.add(g);
-    this.reeds = { x: c.x, z: c.z, r: 0.24, mesh: g, clumps, shake: 0, phase: rand(0, 10) };
+    // each clump bends as one: how far, which way and how fast, and how tall it stands (its note, too)
+    const bends = clumps.map(p => { const a = p.children[0].geometry.attributes.position; let h = 0; for (let i = 0; i < a.count; i++) h = Math.max(h, a.getY(i)); p.updateMatrixWorld(true); return { p, h, rest: Float32Array.from(a.array), x: 0, z: 0, vx: 0, vz: 0, turn: g.rotation.y + p.rotation.y, hz: rand(0.85, 1.15) }; });
+    [...bends].sort((a, b) => b.h - a.h).forEach((b, i) => { b.note = i; });
+    this.reeds = { x: c.x, z: c.z, r: 0.24, mesh: g, clumps, bends, phase: rand(0, 10), gust: 0 };
     for (const kk of h.water) { const q = this.centreOf(kk); if (Math.hypot(q.x - c.x, q.z - c.z) < 0.32) h.room[kk] = 0; }
   }
 
-  // A slow sway in the breeze, each clump to its own time; a hard shiver when touched.
+  // The reeds stand in the breeze like reeds: each clump is a spring, bending more towards the top. A gust
+  // comes across the bed and leans them over one after another; a hand (or a stone, or a duck) parts them,
+  // and they swing back past upright and settle, each in its own time.
   swayReeds(dt) {
     const R = this.reeds;
     if (!R || !R.mesh) return;
-    R.shake = Math.max(0, R.shake - dt);
-    const t = this.clock + R.phase, k = R.shake / 0.9;
-    R.clumps.forEach((p, i) => {
-      const sh = k > 0 ? Math.sin(R.shake * 32 + i * 2) * 0.13 * k : 0;
-      p.rotation.x = Math.sin(t * 0.8 + i * 1.7) * 0.03 + sh;
-      p.rotation.z = Math.sin(t * 0.63 + i * 2.3) * 0.022 + sh * 0.6;
+    const t = this.clock + R.phase, gust = Math.max(0, Math.sin(t * 0.31) * Math.sin(t * 0.13 + 1)) ** 2;
+    for (const b of R.bends) {
+      const q = b.p.position, w = 0.035 + 0.11 * gust, lag = (q.x + q.z) * 5;
+      const wx = w * (0.55 + 0.45 * Math.sin(t * 1.3 * b.hz - lag)), wz = w * 0.5 * Math.sin(t * 0.9 * b.hz - lag * 0.7);
+      const K = 150 * b.hz, D = 4.2;
+      for (let left = Math.min(dt, 0.06); left > 0; left -= 0.016) {
+        const h = Math.min(left, 0.016);
+        b.vx += ((wx - b.x) * K - b.vx * D) * h; b.vz += ((wz - b.z) * K - b.vz * D) * h;
+        b.x += b.vx * h; b.z += b.vz * h;
+      }
+      const m = Math.hypot(b.x, b.z); if (m > 0.75) { b.x *= 0.75 / m; b.z *= 0.75 / m; }
+      if (Math.abs(b.x - (b.dx ?? 9)) + Math.abs(b.z - (b.dz ?? 9)) < 0.004) continue;       // it has not moved enough to see
+      b.dx = b.x; b.dz = b.z;
+      const c = Math.cos(b.turn), s = Math.sin(b.turn), lx = b.x * c - b.z * s, lz = b.x * s + b.z * c, a = b.p.children[0].geometry.attributes.position, o = b.rest;
+      for (let i = 0; i < a.count; i++) { const y = o[i * 3 + 1], u = Math.max(0, y / b.h), k = u ** 1.7 * b.h; a.setXYZ(i, o[i * 3] + lx * k, y - (lx * lx + lz * lz) * k * 0.42, o[i * 3 + 2] + lz * k); }
+      a.needsUpdate = true;
+    }
+  }
+
+  // Something pushes in among them at (x, z): they lean away from it, the nearest most and first.
+  nudgeReeds(x, z, power = 1) {
+    const R = this.reeds, q = new THREE.Vector3();
+    R.bends.map(b => { b.p.getWorldPosition(q); return { b, dx: q.x - x, dz: q.z - z, d: Math.hypot(q.x - x, q.z - z) }; }).sort((a, c) => a.d - c.d).forEach(({ b, dx, dz, d }, i) => {
+      const v = (power * 9.5) / (1 + d * 4), a = d < 0.03 ? rand(0, TAU) : Math.atan2(dx, dz) + rand(-0.25, 0.25);
+      this.later(i * 0.05, () => { b.vx += Math.sin(a) * v; b.vz += Math.cos(a) * v; });
     });
   }
 
@@ -1779,18 +1872,21 @@ export class Fauna {
     return true;
   }
 
-  // The reeds rustle and shiver and a little cattail fluff drifts off. By day a frog leaps out into the
+  // The reeds part and sound (they are pipes, after all) and a little cattail fluff drifts off. By day a frog leaps out into the
   // water, or now and then the mother duck leads her brood out; at night a frog croaks from in among them.
-  touchReeds() {
+  touchReeds(p = null) {
     const R = this.reeds;
     if (!R || !R.mesh) return;
-    R.shake = 0.9;
-    this.sound('rustle');
+    // each clump has its own note, the tallest the lowest: the one touched, then those either side of it
+    const q = new THREE.Vector3(), at = p || { x: R.x, z: R.z };
+    const order = R.bends.map(b => { b.p.getWorldPosition(q); return { note: b.note, d: Math.hypot(q.x - at.x, q.z - at.z) }; }).sort((a, b) => a.d - b.d).slice(0, 3).map(o => o.note);
+    this.sound('pipes', { tap: true, notes: order, pan: this.pan(R.x, WATER_Y, R.z) });
+    if (!this.stage.reduced) this.nudgeReeds(at.x, at.z);
     for (let k = 0; k < 4; k++) this.stage.fx.emit(R.x + rand(-0.1, 0.1), WATER_Y + rand(0.25, 0.33), R.z + rand(-0.1, 0.1), {
       vx: rand(-0.12, 0.12), vy: rand(0.03, 0.1), vz: rand(-0.12, 0.12), color: 0xf2ede0, size: 1, life: rand(2.5, 4), alpha: 0.85, drag: 0.5, gravity: 0.015,
     });
     if (this.stage.reduced) return;
-    if (this.daypart() === 'night') { this.later(rand(0.4, 0.9), () => { this.sound('frog'); this.ripple(R.x + rand(-0.12, 0.12), R.z + rand(-0.12, 0.12), 0.45); }); return; }
+    if (this.daypart() === 'night') { this.later(rand(0.4, 0.9), () => { this.sound('frog', { tap: true, pan: this.pan(R.x, WATER_Y, R.z) }); this.ripple(R.x + rand(-0.12, 0.12), R.z + rand(-0.12, 0.12), 0.6); }); return; }
     const r = Math.random();
     if (r < 0.3 && !this.has('duck') && this.clock - (this.lastBrood ?? -1e9) > 120) { this.lastBrood = this.clock; this.later(rand(0.9, 1.6), () => this.broodFromReeds()); }
     else if (r < 0.75 && this.count('frog') < 2) this.later(rand(0.15, 0.45), () => this.frog());
@@ -1869,36 +1965,63 @@ export class Fauna {
       if (d < r && d < bd) { bd = d; best = a; }
     }
     if (!best) return false;
+    if (this.stage.reduced) return true;
+    if (!(best.start > 0)) {
+      const c = best.centre(), k = best.root.scale.y || 1, h = best.head && best.head.isObject3D ? best.head.getWorldPosition(new THREE.Vector3()) : { x: c.x, y: best.y + best.height * k, z: c.z };
+      best.start = 1; best.plain = null;
+      this.surprise({ x: h.x, y: h.y + 0.03 * k, z: h.z }, Math.min(0.16, best.size * 0.5), best.bits ? best.bits() : best.swims ? [0xf4fbfc, 0xcfe8ee] : null);
+    }
     best.poke();
     return true;
   }
 
-  // Rings spreading on the water where it was touched; ducks nearby shy away, and sometimes a fish jumps.
+  // A pebble goes skipping off across the water from where it was touched (pebble.js).
   touchWater(p) {
-    this.ripple(p.x, p.z, 1);
-    this.splash(p.x, p.z, 4, 0.5);
-    this.sound('plop');
-    for (const a of this.list) if (a.kind === 'duck' && !a.mate && !a.brood && Math.hypot(a.x - p.x, a.z - p.z) < 1.6) { a.poke(); break; }
-    if (Math.random() < 0.3 && this.swimmable(p.x, p.z, 0.2)) this.later(rand(0.4, 1.2), () => { const q = this.waterNear(p.x, p.z, 0.3, 0.9); if (q) this.add(new Fish(this, q)); });
+    this.pebbles.throw({ x: p.x, y: p.y > 1 ? UPPER_WATER_Y : WATER_Y, z: p.z });
+    if (p.y < 1) this.stoneNear(p.x, p.z);
   }
 
-  // Spray and a fish leaping where the falls were touched, and in daylight a little rainbow in the mist.
+  // Is there open water at (x, z)? For a stone thrown over the pool below, or along the river above the falls.
+  openWater(y) {
+    this.habitat();
+    const w = this.world, h = this.hab, R = this.reeds;
+    if (y > 1) return (x, z) => { const g = w.heightAt(x, z); return g < UPPER_WATER_Y - 0.06 && g > 0.6; };
+    return (x, z) => { const k = this.cellAt(x, z); return k >= 0 && h.kind[k] === 2 && !(R && R.mesh && Math.hypot(x - R.x, z - R.z) < 0.24); };
+  }
+
+  // A pebble has come down at (x, z): a duck it nearly hit has something to say, the reeds nod, and where
+  // it goes under a fish may come up to see what it was.
+  stoneNear(x, z, last = false) {
+    if (this.stage.reduced) return;
+    for (const a of this.list) if (a.kind === 'duck' && !a.mate && !a.brood && a.poke && Math.hypot(a.x - x, a.z - z) < 0.6 && !(a.start > 0)) { a.start = 1; a.plain = null; a.poke(); break; }
+    const R = this.reeds;
+    if (R && R.mesh && Math.hypot(R.x - x, R.z - z) < 0.6) this.nudgeReeds(x, z, 0.35);
+    if (last && Math.random() < 0.3 && this.swimmable(x, z, 0.2)) this.later(rand(0.5, 1.3), () => this.add(new Fish(this, { x, z })));
+  }
+
+  // A hand put into the falls: the water is thrown off it in drops, and the falls are strung. Seven
+  // strings run up the scale, and as each one sounds its colour of the bow is drawn across the mist, red
+  // first and lowest. Touched again while the bow hangs there, they are strummed, and its bands tremble.
   touchFalls(p) {
-    const w = this.world;
-    w.mist = Math.max(w.mist || 0, 0.45);
-    this.sound('splash');
-    const f = w.fallPoints && w.fallPoints.upper;
-    const nearUpper = f && Math.hypot(p.x - f.x, p.z - f.z) < 3.5;
-    const base = nearUpper ? { x: f.x + DOWNSTREAM.x * 0.55, z: f.z + DOWNSTREAM.z * 0.55 } : { x: p.x, z: p.z };
-    for (let i = 0; i < 24; i++) {
-      const a = rand(0, TAU);
-      this.stage.fx.emit(base.x + Math.sin(a) * 0.4, WATER_Y + 0.05, base.z + Math.cos(a) * 0.4, {
-        vx: Math.sin(a) * 0.6, vy: rand(1.2, 2.2), vz: Math.cos(a) * 0.6, color: Math.random() < 0.5 ? 0xffffff : 0xd8f0f4,
-        size: Math.random() < 0.3 ? 2 : 1, life: rand(0.8, 1.4), gravity: 2.2, alpha: 0.9,
-      });
+    const w = this.world, fx = this.stage.fx, cam = this.cameraDir(), pan = this.pan(p.x, p.y, p.z), night = this.daypart() === 'night';
+    const f = w.fallPoints && w.fallPoints.upper, upper = f && Math.hypot(p.x - f.x, p.z - f.z) < 3.5;
+    this.sound('spill', { tap: true, pan });
+    // off the hand, out to either side and down
+    const cx = cam.z, cz = -cam.x;
+    for (let i = 0; i < 30; i++) {
+      const a = rand(-1.25, 1.25), v = rand(0.5, 1.5);
+      fx.emit(p.x + cam.x * 0.1 + cx * Math.sin(a) * 0.05, p.y + 0.03, p.z + cam.z * 0.1 + cz * Math.sin(a) * 0.05, {
+        vx: cx * Math.sin(a) * v + cam.x * rand(0.15, 0.6), vy: Math.cos(a) * v * 0.9, vz: cz * Math.sin(a) * v + cam.z * rand(0.15, 0.6), color: Math.random() < 0.55 ? 0xffffff : 0xd4eef4,
+        size: Math.random() < 0.25 ? 2 : 1, life: rand(0.7, 1.3), gravity: 3.2, alpha: 0.95, shrink: 0.4 });
     }
-    if (nearUpper) this.rainbow(p);
-    if (nearUpper && Math.random() < 0.4) this.later(0.5, () => this.add(new Fish(this, { x: base.x + DOWNSTREAM.x * 0.4, z: base.z + DOWNSTREAM.z * 0.4 }, { dir: Math.atan2(-DOWNSTREAM.x, -DOWNSTREAM.z), up: 3, along: 0.6, salmon: true })));
+    w.mist = Math.max(w.mist || 0, 0.4);
+    const again = this.bow.showing && upper, up = again ? (this.strums = (this.strums || 0) + 1) % 2 === 0 : true;
+    const shown = upper && this.rainbow(p);
+    const n = shown ? 7 : 5, gap = again ? 0.055 : this.bow.gap;
+    if (again) this.bow.strum(up);
+    for (let i = 0; i < n; i++) this.sound('harp', { k: (up ? i : n - 1 - i) + (again ? 1 : 0) - (night ? 3 : 0), night, soft: !shown, delay: 0.04 + i * gap, force: true, pan });
+    if (this.stage.reduced) return;
+    if (upper && Math.random() < 0.4) this.later(0.9, () => this.add(new Fish(this, { x: f.x + DOWNSTREAM.x * 0.95, z: f.z + DOWNSTREAM.z * 0.95 }, { dir: Math.atan2(-DOWNSTREAM.x, -DOWNSTREAM.z), up: 3, along: 0.6, salmon: true })));
   }
 
   // A rainbow in the spray at the foot of the upper falls (bow.js), a little in front of it (below where
@@ -1917,7 +2040,7 @@ export class Fauna {
         clear = this.world.clearOfBoardFrom(yaw, foot.x + rx * k, foot.y + h, foot.z + rz * k, 0, 0.05, 0.4);
       }
       if (!clear) continue;
-      if (!this.bow.show(foot, R)) return false;
+      if (!this.bow.show(foot, R, !!near)) return false;
       sightings.saw(this.bow.night ? 'moonbow' : 'rainbow');
       return true;
     }
@@ -1930,8 +2053,15 @@ export class Fauna {
     if (!t || this.shakes.some(s => s.mesh === mesh && s.i === i)) return;
     const [x, y, z, s] = t;
     this.shakes.push({ mesh, i, base: t, t: 0, dir: rand(0, TAU) });
-    this.sound('rustle');
-    const pine = list === this.world.flora.pines;
+    const pine = list === this.world.flora.pines, pan = this.pan(x, y, z);
+    this.sound('rustle', { tap: true, kind: pine ? 'pine' : 'leaf', pan });
+    // a cone comes down out of a pine: a knock on the ground, and a hop
+    if (pine && Math.random() < 0.6) {
+      const a = this.cameraYaw() + rand(-0.9, 0.9), cx = x + Math.sin(a) * 0.42 * s, cz = z + Math.cos(a) * 0.42 * s, gy = this.ground(cx, cz), top = y + 0.75 * s, T = Math.sqrt((2 * (top - gy)) / 4);
+      const cone = { color: 0x7a5432, size: 2, gravity: 4 };
+      this.stage.fx.emit(cx, top, cz, { ...cone, life: T });
+      this.later(T, () => { this.stage.fx.emit(cx, gy + 0.03, cz, { ...cone, vx: Math.sin(a) * 0.4, vy: 0.85, vz: Math.cos(a) * 0.4, life: 0.42 }); this.sound('cone', { tap: true, pan }); });
+    }
     const crown = y + (pine ? 1.1 : 0.9) * s;
     for (let k = 0; k < 10; k++) this.stage.fx.emit(x + rand(-0.4, 0.4) * s, crown + rand(-0.3, 0.4) * s, z + rand(-0.4, 0.4) * s, {
       vx: rand(-0.2, 0.2), vy: rand(-0.1, 0.2), vz: rand(-0.2, 0.2), color: pine ? pick([0x2f5a2e, 0x3d6b35, 0x6b4a2a]) : pick([0x5c8f3a, 0x77a347, 0xb89a3e]),
@@ -1947,7 +2077,7 @@ export class Fauna {
         this.add(new Flyer(this, kind, from, to, this.flightOut(from.x, from.y, from.z, { clear: 0.2, climbs: [0.3, 0.6, 1.0], skip: 1.0 })));
         if (kind === 'owl') sightings.saw('owl-flushed');
       });
-      if (!night) this.sound('chirp');
+      if (!night) this.sound('alarm', { tap: true, delay: 0.12, pan });
     }
   }
 
@@ -1960,7 +2090,7 @@ export class Fauna {
       this.add(new Flyer(this, kind, p, this.skyExit(p.x, p.y, p.z, rand(0, TAU)), this.flightOut(p.x, p.y, p.z, { clear: 0.2, climbs: [0.3, 0.6, 1.0], skip: 0.9 })));
       if (kind === 'owl') sightings.saw('owl-flushed');
     });
-    if (!night) this.later(delay, () => this.sound('chirp'));
+    if (!night) this.later(delay, () => this.sound('alarm', { tap: true, pan: this.pan(from.x, from.y, from.z) }));
   }
 
   // A bush rustles, and sometimes a rabbit bolts out of it.
@@ -1968,7 +2098,7 @@ export class Fauna {
     const bushes = this.world.flora.bushes, b = bushes[i];
     if (!b) return;
     if (!this.shakes.some(s => s.mesh === this.world.bushes && s.i === i)) this.shakes.push({ mesh: this.world.bushes, i, base: b, t: 0, dir: rand(0, TAU), small: true });
-    this.sound('rustle');
+    this.sound('rustle', { tap: true, kind: 'bush', pan: this.pan(b[0], b[1], b[2]) });
     for (let k = 0; k < 5; k++) this.stage.fx.emit(b[0] + rand(-0.15, 0.15), b[1] + 0.2 * b[3], b[2] + rand(-0.15, 0.15), {
       vx: rand(-0.3, 0.3), vy: rand(0.2, 0.6), vz: rand(-0.3, 0.3), color: pick([0x5c8f3a, 0x77a347]), size: 1, life: 1.2, gravity: 1, drag: 0.6,
     });
@@ -2011,11 +2141,8 @@ export class Fauna {
   }
 
   ripple(x, z, size = 1) {
-    const n = Math.round(10 * size);
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * TAU;
-      this.stage.fx.emit(x + Math.sin(a) * 0.05, WATER_Y + 0.01, z + Math.cos(a) * 0.05, { vx: Math.sin(a) * 0.35 * size, vy: 0, vz: Math.cos(a) * 0.35 * size, color: 0xe6f4f6, size: 1, life: 0.9, alpha: 0.6, drag: 1.2 });
-    }
+    this.pebbles.ring(x, WATER_Y, z, 0.62 * size, { strength: 0.6 });
+    if (size > 0.7) this.pebbles.ring(x, WATER_Y, z, 0.38 * size, { delay: 0.18, strength: 0.45 });
   }
 
   // Two flecks either side of a swimmer's tail, parting as they fade: a small V spreading behind it. One

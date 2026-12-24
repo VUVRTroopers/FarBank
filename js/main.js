@@ -874,7 +874,7 @@ function clearPending() {
   if (stage) stage.board.setHover(-1, WOOD, false);
 }
 
-let lastPointer = { x: -1, y: -1, type: 'mouse' };
+let lastPointer = { x: -1, y: -1, type: 'mouse' }, hoverAgain = 0;
 function hoverAt(x, y) {
   lastPointer = { x, y, type: 'mouse' };
   refreshHover();
@@ -890,9 +890,12 @@ function refreshHover() {
     return;
   }
   const cell = stage.cellAt(lastPointer.x, lastPointer.y);
-  const ok = cell >= 0 && app.game.isLegal(cell);
+  let ok = cell >= 0 && app.game.isLegal(cell);
+  // the hand is on a bird, not on the cell behind it: nothing to build until one of them moves
+  const bird = ok && stage.critterAt(lastPointer.x, lastPointer.y, true);
+  if (bird) { ok = false; clearTimeout(hoverAgain); hoverAgain = setTimeout(refreshHover, 250); }
   stage.board.setHover(ok ? cell : -1, app.game.toMove, ok);
-  canvas.classList.toggle('can-build', ok);
+  canvas.classList.toggle('can-build', ok || bird);
 }
 
 function showCursor() {
@@ -1012,6 +1015,9 @@ function bindBoardInput() {
     if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 14) return;
     if (app.celebrating) { if (app.skipCelebration) app.skipCelebration(); return; }
     const cell = stage.cellAt(e.clientX, e.clientY);
+    // a creature on the board, unless a move is meant: where one could be built, only a tap right on top of it
+    const canBuild = cell >= 0 && humanCanAct() && app.game.isLegal(cell);
+    if (!(canBuild && app.pending === cell) && stage.pokeCritter(e.clientX, e.clientY, canBuild)) { clearPending(); return; }
     if (cell < 0 && stage.poke(e.clientX, e.clientY)) { clearPending(); return; }   // the scenery answered
     if (!humanCanAct()) {
       if (app.game && app.phase === 'play' && app.thinking && cell >= 0) toast(`The ${NAME[app.game.toMove]} is thinking…`, 1600);

@@ -8,6 +8,8 @@
 // The hour sets its look. With the sun low in the morning or the afternoon it is at its brightest; at
 // noon, with the sun high, it is fainter; at golden hour it is warm and a little dim; at dusk only the
 // faintest rose. After dark there is none, except now and then a moonbow: pale, nearly white, faint.
+// Called up by a hand in the falls it is drawn a band at a time, red first, from one foot over to the
+// other, as the strings of the falls sound (fauna.js); touched again, its bands tremble like the strings.
 // It draws on its own layer, which the outline pass leaves out, writes no depth, and takes no taps.
 
 import THREE from './three.js';
@@ -33,6 +35,9 @@ uniform float strength;    // how bright the hour makes it
 uniform float pale;        // 0 = full colour .. 1 = near white (a moonbow)
 uniform vec3 tint;         // the light it is made of
 uniform float time;
+uniform float drawn;       // seconds since the drawing began
+uniform float gap;         // between one band starting and the next
+uniform float shiver;      // seconds since it was last strummed
 
 // Colour across a bow, from its inner edge (t = 0, violet) to its outer (t = 1, red), soft and a little pastel.
 vec3 spectrum(float t) {
@@ -52,8 +57,10 @@ float noise(vec2 p) {
 
 void main() {
   vec2 p = vec2(vP.x, vP.y * squash);          // as the camera sees it
-  float r = length(p) / R;
+  float r = length(p) / R, over = 1.0 - atan(p.y, p.x) / 3.14159265;     // over: 0 at the left foot .. 1 at the right
   if (p.y < 0.0 || r > 1.55) discard;
+  // strummed: standing waves along it, still at the feet, every band a little out of step with the next
+  r += 0.045 * exp(-shiver * 2.6) * sin(over * 15.708) * sin(shiver * 34.0 - r * 22.0);
   const float W = 0.085;                        // half the main bow's width, as a share of R
   // the main bow, and the second one beyond it, wider, fainter, colours reversed
   float t1 = clamp((r - (1.0 - W)) / (2.0 * W), 0.0, 1.0);
@@ -61,6 +68,10 @@ void main() {
   float r2 = 1.33, W2 = 0.11;
   float t2 = clamp(1.0 - (r - (r2 - W2)) / (2.0 * W2), 0.0, 1.0);
   float b2 = exp(-pow((r - r2) / (W2 * 0.8), 2.0)) * 0.26;
+  // each band runs over from the left, its leading edge the brightest
+  float go1 = (drawn - (1.0 - t1) * 6.0 * gap) / 0.6 - over, go2 = (drawn - 7.0 * gap) / 1.2 - over;
+  b1 *= smoothstep(0.0, 0.06, go1) * (1.0 + 1.1 * exp(-max(go1, 0.0) * 9.0));
+  b2 *= smoothstep(0.0, 0.3, go2);
   // inside the bow the sky is a little brighter
   float glow = (1.0 - smoothstep(0.55, 1.0 - W * 0.6, r)) * smoothstep(0.15, 0.6, r) * 0.07;
   vec3 col = spectrum(t1) * b1 + spectrum(t2) * b2 + vec3(0.85, 0.9, 1.0) * glow;
@@ -82,7 +93,7 @@ export class Bow {
       vertexShader: VERT, fragmentShader: FRAG,
       uniforms: {
         R: { value: 1 }, squash: { value: SQUASH }, life: { value: 0 }, strength: { value: 0.7 }, pale: { value: 0 },
-        tint: { value: new THREE.Color(1, 1, 1) }, time: { value: 0 },
+        tint: { value: new THREE.Color(1, 1, 1) }, time: { value: 0 }, drawn: { value: 99 }, gap: { value: 0.1 }, shiver: { value: 99 },
       },
       transparent: true, depthWrite: false, depthTest: true, fog: false,
       // a screen blend: it lightens what is behind it, never past white, so it stays soft over foam
@@ -95,23 +106,38 @@ export class Bow {
     this.mesh.visible = false;
     this.mesh.renderOrder = 5;
     stage.scene.add(this.mesh);
-    this.t = 0; this.T = 0; this.hold = 0; this.at = null; this.night = false;
+    this.t = 0; this.T = 0; this.hold = 0; this.at = null; this.night = false; this.byHand = false;
+    this.gap = 0.1;                            // the time from one string to the next
   }
 
   get showing() { return this.mesh.visible; }
 
   // Hang a bow of radius about `r` over the water at `at` ({x, y, z}: the middle of its foot). True if
-  // one shows (by night, only now and then, as a moonbow).
-  show(at, r = 1.25) {
+  // one shows (by night, only now and then, as a moonbow). `byHand`: drawn a band at a time.
+  show(at, r = 1.25, byHand = false) {
     const w = this.stage.world;
     const night = (w.nightness || 0) > 0.9;
     if (night && Math.random() > 0.3) return false;
     if (this.showing && this.t < this.T - 2) { this.hold = Math.max(this.hold, this.t + 4); return true; }   // tapped again: it lingers
-    this.at = at; this.R = r; this.night = night;
+    this.at = at; this.R = r; this.night = night; this.byHand = byHand && !this.stage.reduced;
     this.t = 0; this.hold = 5.5; this.T = this.hold + 2.6;
     this.mesh.visible = true;
+    this.mat.uniforms.shiver.value = 99;
     this.place();
     return true;
+  }
+
+  strum() { this.mat.uniforms.shiver.value = 0; }
+
+  // Drops thrown off the ends of the bands as they are drawn over.
+  spray(dt) {
+    const u = this.mat.uniforms, fx = this.stage.fx, yaw = this.mesh.rotation.y, cx = Math.cos(yaw), cz = -Math.sin(yaw);
+    for (let i = 0; i < 7; i++) {
+      const over = (u.drawn.value - i * this.gap) / 0.6;
+      if (over < 0.12 || over > 0.88 || Math.random() > dt * 26) continue;
+      const a = Math.PI * (1 - over), r = this.R * (1 + 0.085 * (1 - (2 * (i + 0.5)) / 7)), x = Math.cos(a) * r, y = Math.sin(a) * r / SQUASH, v = 0.5;
+      fx.emit(this.at.x + cx * x, this.at.y + y, this.at.z + cz * x, { vx: cx * Math.sin(a) * v, vy: -Math.cos(a) * v * 0.6 + 0.2, vz: cz * Math.sin(a) * v, color: this.night ? 0xe6ecf5 : DROPS[i], size: 1, life: 0.55, gravity: 1.6, alpha: 0.9 });
+    }
   }
 
   // Stand the sheet upright at the foot point, turned to the camera: its own coordinates run across and
@@ -133,7 +159,9 @@ export class Bow {
     this.t += dt;
     const u = this.mat.uniforms, t = this.t;
     if (t >= this.T) { this.mesh.visible = false; return; }
-    const fadeIn = clamp(t / 1.4, 0, 1), fadeOut = clamp((this.hold + 2.6 - t) / 2.6, 0, 1);
+    u.drawn.value = this.byHand ? t : 99; u.gap.value = this.gap; u.shiver.value += dt;
+    if (this.byHand && t < 1.6) this.spray(dt);
+    const fadeIn = clamp(t / (this.byHand ? 0.15 : 1.4), 0, 1), fadeOut = clamp((this.hold + 2.6 - t) / 2.6, 0, 1);
     this.T = this.hold + 2.6;
     u.life.value = fadeIn * fadeIn * (3 - 2 * fadeIn) * fadeOut * fadeOut * (3 - 2 * fadeOut);
     u.time.value += dt;
@@ -158,3 +186,4 @@ export class Bow {
 export const BOW_SQUASH = SQUASH;
 
 const WHITE = new THREE.Color(1, 1, 1);
+const DROPS = [0xffb0a4, 0xffcf9a, 0xfff0a8, 0xc2f0b4, 0xa8ecee, 0xb0c8ff, 0xd8bcff];

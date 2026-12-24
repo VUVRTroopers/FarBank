@@ -30,6 +30,7 @@ export class Stage {
     this.cast = new Cast(this.scene, this.world, this.fx);
     this.cast.sound = (name, opts) => { const b = this.board; if (b && b.sound) b.sound(name, opts); };
     this.fauna = new Fauna(this);                  // creatures of the banks and the river
+    this.board.fauna = this.fauna;                 // (the board's visitors find their way over the land with it)
     this.keeper = new Keeper(this);                // the old keeper of the cabin on the far bank
     this.taps = new Taps(this);                    // what a tap on the scenery does
     this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 170);
@@ -380,6 +381,9 @@ export class Stage {
 
   // A tap that missed the cells: the scenery may answer it (taps.js). True if something did.
   poke(px, py) { return this.taps.poke(px, py); }
+  // A tap on a creature that is on the board. `close`: only if it is right on it (a move could be meant).
+  critterAt(px, py, close) { return !!this.taps.critter(px, py, close); }
+  pokeCritter(px, py, close) { return this.taps.pokeCritter(px, py, close); }
 
   // Screen position (CSS px) of a world point.
   toScreen(x, y, z) {
