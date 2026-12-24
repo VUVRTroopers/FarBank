@@ -332,8 +332,54 @@ function openMenu() {
   cont.textContent = inGame ? 'Back to the game' : app.saved ? 'Continue game' : 'Continue online game';
   $('menu-saved').hidden = !(inGame && lookingOn() && app.saved);      // a game of their own, put aside to look at this one
   clearPending();
-  if (!$('menu').open) $('menu').showModal();
+  if (!$('menu').open) letMenuDown();
 }
+
+// The menu comes down on ropes and is hauled up again, and the sign and toolbar make way for it. It is
+// closed from the moment it starts to leave, so the game never waits for it: the rest is only for show.
+let menuGone = 0;
+const HAUL = 420;                                       // ms, as in the style sheet's haul-up
+const menuLeaving = () => $('menu').classList.contains('leaving');
+function setHaul() {                                    // how far up it must go to be out of sight
+  const menu = $('menu');
+  for (const el of [menu, $('menu-hang')]) el.style.setProperty('--haul', `${menu.offsetTop + menu.offsetHeight + 16}px`);
+}
+function menuLeft() {
+  clearTimeout(menuGone);
+  $('menu').classList.remove('leaving');
+  $('menu').inert = false;
+  $('menu-hang').classList.remove('up');
+}
+function letMenuDown() {
+  const menu = $('menu'), hang = $('menu-hang');
+  const first = !app.menuSeen;
+  app.menuSeen = true;
+  menuLeft();
+  menu.showModal();
+  menu.scrollTop = 0;
+  setHaul();
+  for (const el of [menu, hang]) el.classList.toggle('first', first);
+  hang.classList.add('down');
+  $('hud').classList.add('aside');
+  if (!reducedMotion()) sound.play('let-down');
+}
+function closeMenu() {
+  const menu = $('menu'), hang = $('menu-hang');
+  if (!menu.open) return;
+  const show = !reducedMotion();
+  if (show) {
+    setHaul();
+    menu.inert = true;
+    menu.classList.add('leaving');
+    hang.classList.add('up');
+    menuGone = setTimeout(menuLeft, HAUL);
+    sound.play('haul-up');
+  }
+  menu.close();
+  hang.classList.remove('down');
+  setTimeout(() => { if (!app.starting) hudBack(); }, show ? 160 : 0);   // a new game brings them back itself, once it is ready
+}
+function hudBack() { if (!$('menu').open) $('hud').classList.remove('aside'); }
 
 // Anything that takes this player away from an online game they are playing asks first: it costs the game.
 const inOnlineGame = () => onlineGame() && app.phase === 'play' && online.phase === 'playing' && !!app.game && !app.game.over;
@@ -343,7 +389,7 @@ function leaveFirst(go) {
 }
 
 function bindMenu() {
-  const menu = $('menu');
+  const menu = $('menu'), behindMenu = () => app.phase === 'play' || app.phase === 'over' || !!online.m;   // is there a game to go back to?
   initControls($('setup-form'), { reduced: reducedMotion, sound: k => sound.play('peg', { k }) });
   $('setup-form').addEventListener('change', () => { setupFormState(); app.setup = readSetupForm(); save(); });
   $('setup-form').addEventListener('submit', e => {
@@ -352,7 +398,7 @@ function bindMenu() {
     app.setup = readSetupForm();
     const net = app.setup.mode === 'online';
     if (net && !online.usable) return;
-    const start = () => { menu.close(); if (net) hostOnline(app.setup); else newGame(app.setup); };
+    const start = () => { closeMenu(); if (net) hostOnline(app.setup); else newGame(app.setup); };
     if (inOnlineGame()) leaveFirst(() => { leaveOnline(true); start(); });
     else if (app.phase === 'play' && app.game && app.game.moves.length > 0 && !watching() && !onlineGame() && !lookingOn()) {   // a watched game is no one's to lose
       ask({ title: 'Start a new game?', text: 'The game in progress will be abandoned.', ok: 'New game', danger: false }, start);
@@ -368,7 +414,7 @@ function bindMenu() {
     sound.unlock(); sound.play('click');
     leaveFirst(() => {
       leaveOnline(true);
-      menu.close();
+      closeMenu();
       if (table) watchTable(table);
       else { online.join(entry); showWaiting(); }
     });
@@ -396,15 +442,26 @@ function bindMenu() {
   nameBox.addEventListener('blur', () => setTimeout(() => { if (scrollX || scrollY) scrollTo(0, 0); }, 120));
   $('menu-continue').addEventListener('click', () => {
     sound.unlock();
-    menu.close();
-    if (app.phase === 'play' || app.phase === 'over' || online.m) return;
+    closeMenu();
+    if (behindMenu()) return;
     if (app.saved && resume(app.saved)) return;
     if (online.offered && online.adopt(online.offered)) { online.offered = null; resumeOnline(); return; }
     openMenu();
   });
-  $('menu-saved').addEventListener('click', () => { sound.unlock(); menu.close(); if (!resume(app.saved)) openMenu(); });
-  menu.addEventListener('cancel', e => { if (!(app.phase === 'play' || app.phase === 'over' || online.m)) e.preventDefault(); });
-  menu.addEventListener('close', () => { refreshHover(); updateTools(); });
+  $('menu-saved').addEventListener('click', () => { sound.unlock(); closeMenu(); if (!resume(app.saved)) openMenu(); });
+  menu.addEventListener('cancel', e => {
+    if (e.target !== menu) return;
+    e.preventDefault();
+    if (behindMenu()) closeMenu();
+  });
+  menu.addEventListener('close', () => {
+    if (!menu.open && $('menu-hang').classList.contains('down')) {   // closed by the browser itself, as Chrome does when Escape is pressed twice
+      if (!behindMenu()) { openMenu(); return; }
+      $('menu-hang').classList.remove('down');
+      hudBack();
+    }
+    refreshHover(); updateTools();
+  });
   $('menu-rules').addEventListener('click', () => $('rules').showModal());
   $('menu-settings').addEventListener('click', () => { syncSettingsForm(); $('settings').showModal(); });
   $('menu-tip').addEventListener('click', () => sound.play('click'));   // a plain link: the browser opens it outside the game
@@ -505,7 +562,7 @@ function fadeTo(v, dur) {
 async function newGame(setup, opts = {}) {
   const startTok = ++app.startTok;
   app.starting = true;
-  try { await setUpGame(setup, opts); } finally { if (app.startTok === startTok) app.starting = false; }
+  try { await setUpGame(setup, opts); } finally { if (app.startTok === startTok) { app.starting = false; hudBack(); } }
   if (setup.mode === 'online' && app.startTok === startTok && onlineGame()) {
     syncFromOnline();
     if (online.opp && online.opp.m) takeClock(online.opp.m.tm);
@@ -536,16 +593,18 @@ async function setUpGame(setup, opts) {
   app.used = { ...setup, human: side };
   app.aided = new Set(); app.newMark = null;
   app.saved = saved;
-  const old = app.game;
+  $('hud').classList.add('aside');                 // the sign and toolbar stay away until there is a turn to show
   showHud();
   await fadeRebuild(setup.n);
+  if (menuLeaving()) await sleep(240);             // let the menu clear the board before anything happens on it
+  if (app.startTok !== startTok) return;
   const g = app.game = opts.game || new HexGame({ n: setup.n, swap: setup.swap });
   const board = stage.board;
   board.clearVictory();
   // Clear the old pieces off the board with a quick flourish, timed on the board's own clock and spread
   // over half a second at most, so it has finished by the reset below. The reset stops anything of it
   // still to come, so no removal meant for the old game can land on a piece of the new one.
-  if (board.cells.some(c => c !== EMPTY) && (old || opts.assemble) && !opts.resumed) {
+  if (board.cells.some(c => c !== EMPTY) && !opts.resumed) {
     const left = [];
     for (let i = 0; i < board.cells.length; i++) if (board.cells[i] !== EMPTY) left.push(i);
     if (left.length) {
@@ -566,9 +625,10 @@ async function setUpGame(setup, opts) {
     board.setLastMove(-1);
     updateLight();
     const span = clamp(pieces.length * 0.05, 0.4, 1.8);
+    setSign('', null, { swing: false });
+    hudBack();
     sound.play('assemble', { pieces, span });
     board.assemble(pieces, span);
-    setSign('', null, { swing: false });
     while (app.game === g && app.startTok === startTok && board.tweens.busy) {
       setSign(countMoves(board.cells.reduce((k, c) => k + (c !== EMPTY), g.moves.length - pieces.length)), null, { swing: false });
       await sleep(40);
@@ -578,6 +638,7 @@ async function setUpGame(setup, opts) {
   board.setLastMove(g.lastCell);
   app.clock = opts.clock !== undefined ? opts.clock : setup.clock > 0 && setup.mode !== 'watch' ? { [WOOD]: setup.clock * 60000, [STONE]: setup.clock * 60000 } : null;
   app.net.clockAt = Date.now(); app.net.clockSaved = 0; app.net.claimTold = false;   // the mover reports its clock at once
+  hudBack();
   if (setup.mode === 'record') { showRecord(g); return; }
   app.phase = 'play';
   app.started = Date.now();
@@ -1712,7 +1773,7 @@ function startOnline(resumed = false) {
     clock = { [WOOD]: s.clock * 60000, [STONE]: s.clock * 60000 };
     if (tm && tm[2] === plies) { clock[WOOD] = tm[0]; clock[STONE] = tm[1]; }
   }
-  if ($('menu').open && !resumed) $('menu').close();
+  if (!resumed) closeMenu();
   return newGame({ ...DEFAULT_SETUP, mode: 'online', n: s.n, swap: s.swap, clock: s.clock, side: KIND[online.seat] }, { game, clock, resumed });
 }
 
@@ -2125,7 +2186,8 @@ async function shareRecord(b) {
 function openRecord(rec) {
   leaveFirst(() => {
     leaveOnline(true);
-    for (const d of document.querySelectorAll('dialog[open]')) d.close();
+    for (const d of document.querySelectorAll('dialog[open]')) if (d !== $('menu')) d.close();
+    closeMenu();
     newGame({ ...DEFAULT_SETUP, mode: 'record', n: rec.game.n, swap: rec.game.swapRule, clock: 0, names: rec.names }, { game: rec.game, clock: null, assemble: true });
   });
 }
@@ -2806,7 +2868,7 @@ function measureAndLayout(smooth = false, ifChanged = false) {
     if (result) {
       let top = r(hud.querySelector('.bar')).bottom;
       for (const c of [$('card-1'), $('card-2')]) {
-        const cr = r(c);
+        const cr = restingBox(c);
         if (cr.left < W * 0.62 && cr.right > W * 0.38) top = Math.max(top, cr.bottom);
       }
       ins.top = top + 10;

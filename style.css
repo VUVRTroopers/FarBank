@@ -151,6 +151,15 @@ button, input, select { font: inherit; color: inherit; }
 /* when the result card is up the sign is hauled up out of the way and the card takes the toolbar's place */
 .hud.ended .sign-wrap { transform: translateY(-170%); opacity: 0; }
 .hud.ended .tools { display: none; }
+/* while the menu is down the sign, the toolbar and the cards at the foot of the screen make way for it;
+   they come back as a game begins, or as the menu goes */
+.hud.aside .sign-wrap { transform: translateY(-170%); opacity: 0; }
+.tools, .result, .coach-note { transition: transform 0.42s cubic-bezier(.3, 0, .3, 1); }
+.hud.aside :is(.tools, .result, .coach-note) { transform: translate(-50%, calc(100% + 40px)); }
+.hud #card-1 { animation: card-left 0.5s 0.12s cubic-bezier(.2, 1.1, .4, 1) backwards; }     /* as the HUD first appears */
+.hud #card-2 { animation: card-right 0.5s 0.12s cubic-bezier(.2, 1.1, .4, 1) backwards; }
+@keyframes card-left { from { transform: translateX(calc(-100% - 40px)); } }
+@keyframes card-right { from { transform: translateX(calc(100% + 40px)); } }
 .sign {
   position: relative; margin-top: 14px;
   display: flex; align-items: center; gap: 10px;
@@ -428,10 +437,35 @@ dialog.sheet {
 }
 dialog.sheet::backdrop { background: rgba(14, 8, 3, 0.55); }
 dialog.sheet form { padding: 11px 15px 11px; }
-dialog.menu::backdrop { background: linear-gradient(rgba(14, 8, 3, 0.25), rgba(14, 8, 3, 0.55)); }
+dialog.menu::backdrop { background: none; }   /* .menu-hang dims the page instead: it can fade out again after the dialog has closed */
 dialog.menu { width: min(600px, calc(100vw - 36px - 2 * max(var(--safe-left), var(--safe-right)))); }
 /* it hangs from the same height whatever it holds, so its tabs stay put as they are tapped */
-dialog.menu { margin-top: max(18px + var(--safe-top), 50vh - 330px); }
+dialog.menu, .menu-hang { --menu-top: max(26px + var(--safe-top), 50% - 380px); }
+dialog.menu { position: fixed; top: var(--menu-top); bottom: auto; margin-top: 0; margin-bottom: 0; max-height: calc(100% - var(--menu-top) - 14px - var(--safe-bottom)); }
+/* A board on two ropes, like the turn sign: let down from above until the ropes catch it, and hauled up
+   out of sight again. It closes at once, for the game's sake, and is only seen to leave (.leaving).
+   --haul is the way up, set as it comes and goes (main.js). */
+.menu-hang { position: fixed; inset: 0; z-index: 35; overflow: hidden; pointer-events: none; visibility: hidden; opacity: 0; background: linear-gradient(rgba(14, 8, 3, 0.25), rgba(14, 8, 3, 0.55)); transition: opacity 0.36s, visibility 0s 0.36s; }
+.menu-hang.down { visibility: visible; opacity: 1; transition: opacity 0.36s; }
+.menu-hang i { position: absolute; left: 0; right: 0; bottom: calc(100% - var(--menu-top) + 8px); width: min(420px, 64vw); height: 100%; margin: 0 auto; --rope: repeating-linear-gradient(#d9c08a 0 4px, #9a7f4e 4px 8px); background: var(--rope) 0 0 / 5px 100% no-repeat, var(--rope) 100% 0 / 5px 100% no-repeat; }
+dialog.menu[open], .menu-hang.down i { animation: let-down 0.62s backwards; }
+dialog.menu.leaving, .menu-hang.up i { animation: haul-up 0.42s forwards; }
+dialog.menu.leaving { display: block; z-index: 36; pointer-events: none; }
+dialog.menu.first[open], .menu-hang.first.down i { animation-delay: 0.3s; }   /* the first time, once the curtain is off the gorge */
+/* The hair of transparency is for Chrome: under a moving solid panel that can scroll, it takes too much of the
+   page for hidden and leaves it undrawn. */
+@keyframes let-down {
+  0% { opacity: 0.999; transform: translateY(calc(-1 * var(--haul, 100vh))); animation-timing-function: cubic-bezier(.4, .1, .75, .85); }
+  56% { transform: none; animation-timing-function: cubic-bezier(.2, .7, .4, 1); }
+  70% { transform: translateY(11px); animation-timing-function: ease-in-out; }
+  86% { transform: translateY(-4px); animation-timing-function: ease-in-out; }
+  100% { opacity: 0.999; transform: none; }
+}
+@keyframes haul-up {
+  0% { opacity: 0.999; transform: none; animation-timing-function: ease-out; }
+  24% { transform: translateY(9px); animation-timing-function: cubic-bezier(.5, 0, .85, .6); }
+  100% { opacity: 0.999; transform: translateY(calc(-1 * var(--haul, 100vh))); }
+}
 dialog.small-sheet { width: min(404px, calc(100vw - 36px - 2 * max(var(--safe-left), var(--safe-right)))); }
 dialog h2 { margin: 0; font-size: 28px; line-height: 1.05; }
 dialog h3 { margin: 18px 0 4px; font-size: 19px; }

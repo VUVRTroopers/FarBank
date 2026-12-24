@@ -407,6 +407,16 @@ export class Sound {
         this.tone(t, { freq: 430 * 1.122 ** (opts.k || 0), to: 330 * 1.122 ** (opts.k || 0), type: 'triangle', gain: 0.1, decay: 0.05 });
         this.hit(t, { freq: 1700, q: 2.5, gain: 0.05, decay: 0.02 });
         break;
+      case 'let-down':  // the menu let down on its ropes: they run out, then catch it with a soft knock
+        this.hit(t, { freq: 620, q: 0.7, gain: 0.05, attack: 0.22, decay: 0.1 });
+        this.tone(t + 0.34, { freq: 150, to: 84, gain: 0.085, decay: 0.15 });
+        this.hit(t + 0.34, { freq: 480, q: 1.2, gain: 0.06, decay: 0.07 });
+        this.hit(t + 0.43, { freq: 760, q: 5, gain: 0.05, attack: 0.03, decay: 0.09 });
+        break;
+      case 'haul-up':   // and hauled up again: a few soft clicks of the pulley, quickening
+        [0, 0.09, 0.165, 0.23, 0.285].forEach((at, k) => this.hit(t + 0.04 + at, { freq: 1150 + k * 110, q: 4, gain: 0.085, decay: 0.025 }));
+        this.hit(t + 0.05, { freq: 560, q: 0.7, gain: 0.07, attack: 0.2, decay: 0.14 });
+        break;
       case 'click':
         this.tone(t, { freq: 620, to: 420, type: 'triangle', gain: 0.12, decay: 0.05 });
         this.hit(t, { freq: 2400, q: 3, gain: 0.06, decay: 0.02 });
