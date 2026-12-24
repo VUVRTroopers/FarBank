@@ -156,6 +156,7 @@ npm run stamp
 - `js/hex.js`: the rules (moves, swap rule, win detection).
 - `js/ai.js`, `js/ai-worker.js`, `js/brain.js`: the computer player (MCTS with RAVE) and its worker.
 - `js/judge.js`, `js/judge-weights.js`: the neural network that guides the Master and the coach, and what it has learned. It runs in WebAssembly, or in plain JavaScript where that isn't allowed.
+- `js/finish.js`: proves a win once its links can't be stopped, so the computer takes the shortest way home.
 - `js/coach.js`: the coach's own search, in a second worker, so studying your position never slows the computer's reply.
 - `js/reasons.js`: puts moves into words: bridges, cuts and their answers, edge links, blocks.
 - `js/analysis.js`: reads the board after each move (neighbour masks, groups, chains, threats) for the scenery. Nothing in it affects the rules.

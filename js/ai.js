@@ -16,15 +16,17 @@
 // runs in a Web Worker (see ai-worker.js), or on the main thread in time slices as a fallback.
 
 import { geometry, DIRS, WOOD, STONE, EMPTY } from './hex.js';
+import { createFinisher } from './finish.js';
 
 export const LEVELS = {
   // iterations: hard cap; ms: time cap; temp > 0 samples among good moves instead of taking the best.
+  // closes: takes the shortest way home once its win can be proved (see finish.js).
   // judge: from this size of board up, the search asks the network, and these caps hold instead. Master
   // has none but the clock: a cap in iterations would starve the big boards, which need the most thought.
   apprentice: { iterations: 1400, ms: 600, temp: 0.85, label: 'Apprentice' },
-  journeyman: { iterations: 26000, ms: 1600, temp: 0, label: 'Journeyman' },
-  master: { iterations: 160000, ms: 4200, temp: 0, judge: { from: 10, ms: n => 6000 - 700 * Math.max(0, 13 - n) }, label: 'Master' },
-  hint: { iterations: 40000, ms: 1300, temp: 0, judge: { from: 0, ms: 1300, iterations: 10000 }, label: 'Hint' },
+  journeyman: { iterations: 26000, ms: 1600, temp: 0, closes: true, label: 'Journeyman' },
+  master: { iterations: 160000, ms: 4200, temp: 0, closes: true, judge: { from: 10, ms: n => 6000 - 700 * Math.max(0, 13 - n) }, label: 'Master' },
+  hint: { iterations: 40000, ms: 1300, temp: 0, closes: true, judge: { from: 0, ms: 1300, iterations: 10000 }, label: 'Hint' },
   // The coach: studying the player's position while they think, and a shorter look at the position a
   // move leaves behind.
   coach: { iterations: 260000, ms: 9000, temp: 0, judge: { from: 0, ms: 9000, iterations: 60000 }, label: 'Coach' },
@@ -53,7 +55,7 @@ const OFF = 3;                 // beyond a corner of the board
 
 export function createSearcher(n) {
   const g = geometry(n);
-  const S = n * n, col = g.col, row = g.row;
+  const S = n * n, col = g.col, row = g.row, finisher = createFinisher(n);
 
   // The board is searched with a border round it, so a stone's neighbours are always there to look at:
   // the Woodsman's banks left and right, the Mason's above and below.
@@ -374,6 +376,10 @@ export function createSearcher(n) {
     // When the opponent threatens to win in several places we are lost in theory; still make them find it.
     const threats = winningCells(cells, 3 - toMove);
     if (!study && threats.length === 1) return finish({ move: threats[0], reason: 'block' });
+    // A win that can be proved is played out by the shortest way, with nothing left to think about.
+    const home = study || L.closes ? finisher.finish(cells, toMove) : null;
+    if (!study && home) return finish({ move: home.move, reason: 'finish', winrate: 1 });
+    const beaten = study && !home && finisher.gaps(cells, 3 - toMove) >= 0;
 
     judge = L.judge && n >= L.judge.from ? given : null;
     expandAt = !judge ? EXPAND_AT : judge.slow ? JUDGE_AT_SLOW : JUDGE_AT;
@@ -383,7 +389,7 @@ export function createSearcher(n) {
     newNode(toMove);
     const end = study ? () => job.summary() : () => pick(L, job.iterations, threats);
     if (study) {
-      job.summary = () => summary(job.iterations, threats);
+      job.summary = () => settle(summary(job.iterations, threats), home, beaten);
       job.stop = () => { if (!job.done) finish(job.summary()); return job; };
     }
     const t0 = now(), step = judge ? 4 : 64;
@@ -449,6 +455,19 @@ export function createSearcher(n) {
     // Facing two, the game is lost whatever is played
     const value = threats.length > 1 ? Math.min(top ? top.w : 0, 0.02) : top ? top.w : 0.5;
     return { study: true, value, best: top ? top.move : -1, moves: moves.slice(0, 48), iterations: iterations * (judge ? WORTH : 1), visits: nodeVisits[0] * k, threats: threats.slice(0, 4) };
+  }
+
+  // What can be proved outweighs what the search guesses: with a win in hand (home) the shortest way there
+  // is best and every move that keeps it is as good as won; against an unstoppable chain (beaten) none is.
+  function settle(sum, home, beaten) {
+    const SURE = 0.99;
+    if (beaten) { sum.value = Math.min(sum.value, 1 - SURE); for (const m of sum.moves) m.w = Math.min(m.w, 1 - SURE); }
+    if (!home) return sum;
+    for (const m of sum.moves) if (home.sure.includes(m.move)) m.w = Math.max(m.w, SURE);
+    const first = { move: home.move, n: Math.max(1, sum.moves.length ? sum.moves[0].n : 0), w: SURE };
+    sum.moves = [first, ...sum.moves.filter(m => m.move !== home.move)];
+    sum.best = home.move; sum.value = SURE;
+    return sum;
   }
 
   // Convenience: run a whole search synchronously (used in the worker and in tests).
