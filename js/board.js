@@ -122,11 +122,11 @@ export class Board3D {
     this.artCloseness = 0;                // the same in the renderer's own art pixels (finer than closeness in Sharp)
     this.tiles = tileAtlas();             // 64 different stones for the columns' tops
     this.mat = {
-      piece: new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }),
-      top: tileMaterial(this.tiles.texture, this.detail.top),
+      piece: world.lit(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })),
+      top: world.lit(tileMaterial(this.tiles.texture, this.detail.top)),
       side: detailMaterial(new THREE.MeshLambertMaterial({ map: basaltSideTexture(5) }), this.detail.side, 'side'),
       masonry: detailMaterial(new THREE.MeshLambertMaterial({ map: masonryTexture(9) }), this.detail.masonry, 'masonry'),
-      redLog: new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }),
+      redLog: world.lit(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })),
       glass: new THREE.MeshBasicMaterial({ color: 0xffd27a }),
       ring: { [WOOD]: new THREE.MeshBasicMaterial({ color: 0xff8a52, transparent: true, opacity: 0.95, depthWrite: false }), [STONE]: new THREE.MeshBasicMaterial({ color: 0x8cc4ff, transparent: true, opacity: 0.95, depthWrite: false }) },
       ghost: { [WOOD]: ghostMaterial(0xffb07a), [STONE]: ghostMaterial(0xa8d4ff) },

@@ -220,8 +220,8 @@ export class Wildlife {
   constructor(board) {
     this.board = board;
     this.geo = critterGeometries();
-    this.mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-    this.growMat = new THREE.MeshLambertMaterial({ flatShading: true });
+    this.mat = board.world.lit(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+    this.growMat = board.world.lit(new THREE.MeshLambertMaterial({ flatShading: true }));
     this.root = new THREE.Group();
     this.birds = []; this.runners = []; this.flutters = []; this.moths = []; this.nests = [];
     this.now = -1;                 // moves played in the position shown (-1: not known, nothing grows)

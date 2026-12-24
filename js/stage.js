@@ -134,6 +134,9 @@ export class Stage {
       } else this.setYaw(pick.yaw);
       this.zoom = { z: 1, ox: 0, oy: 0 }; this.zoomGoal = null;
     }
+    // Small tiles on a small screen, often in daylight, are the hardest to make out after dark: a phone gets
+    // all of the evening's extra light, either way up, and a big screen a third of it.
+    this.world.clarity = 0.35 + 0.65 * clamp((800 - Math.min(W, H)) / 380, 0, 1);
     const s = pick.s * 1.02;
     // The art-pixel size follows the board's natural fit, so easing or zooming the view never changes it.
     const s0 = smooth && this.base ? this.base.s0 : s;
@@ -416,7 +419,7 @@ export class Stage {
     this.keeper.update(dt);
     this.fx.update(dt);
     const g = this.world.tod.grade;
-    this.pr.post.uniforms.grade.value.set(g[0], g[1], g[2]);
+    this.pr.post.uniforms.grade.value.set(g[0], this.world.contrast, g[2]);
     // camera shake, in whole art pixels
     const sh = Math.max(this.board.shake || 0, this.shake);
     this.board.shake = (this.board.shake || 0) * Math.exp(-dt * 14);

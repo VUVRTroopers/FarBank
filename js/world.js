@@ -25,30 +25,35 @@ export const CAMERA_ELEVATION = 55 * Math.PI / 180;
 
 export const PORTRAIT_YAW = Math.PI / 2;   // camera turn used on tall screens (the board's long axis runs up the screen)
 
+// Two things keep the board readable as the light goes, both given here at their full strength, which is
+// for a phone; a big screen gets part of it (see World.clarity):
+//   fill: a soft light on the board and its pieces alone, so they keep the contrast they have by day
+//         while the gorge around them still goes dark;
+//   soft: how much of the picture's contrast is let go, so the darkest parts aren't crushed to black.
 export const TIMES = {
   morning: {
     label: 'Morning', sun: [13, 9, 6], sunColor: 0xffe0c0, sunI: 2.5, sky: 0xa8cde6, ground: 0x5d6a3c, hemiI: 1.45,
-    fog: 0xbfd3d8, lamp: 0.35, window: 0.25, water: 0xb8e0e8, stars: 0, flies: 0, grade: [1.1, 1.04, 0.01],
+    fog: 0xbfd3d8, lamp: 0.35, window: 0.25, water: 0xb8e0e8, stars: 0, flies: 0, grade: [1.1, 1.04, 0.01], fill: [0, 0, 0], soft: 0,
   },
   day: {
     label: 'Midday', sun: [-9, 16, 6], sunColor: 0xfff3df, sunI: 2.9, sky: 0xb0d8f2, ground: 0x6b7b40, hemiI: 1.5,
-    fog: 0xc6d9de, lamp: 0.25, window: 0.15, water: 0xc8ecf0, stars: 0, flies: 0, grade: [1.12, 1.05, 0.015],
+    fog: 0xc6d9de, lamp: 0.25, window: 0.15, water: 0xc8ecf0, stars: 0, flies: 0, grade: [1.12, 1.05, 0.015], fill: [0, 0, 0], soft: 0,
   },
   afternoon: {
     label: 'Afternoon', sun: [-12, 12, 5], sunColor: 0xffe6c4, sunI: 2.8, sky: 0xaed2ea, ground: 0x6b7440, hemiI: 1.45,
-    fog: 0xcdd6d2, lamp: 0.3, window: 0.25, water: 0xd0e8e6, stars: 0, flies: 0, grade: [1.13, 1.05, 0.022],
+    fog: 0xcdd6d2, lamp: 0.3, window: 0.25, water: 0xd0e8e6, stars: 0, flies: 0, grade: [1.13, 1.05, 0.022], fill: [0, 0, 0], soft: 0,
   },
   golden: {
     label: 'Golden hour', sun: [-14, 7.5, 3], sunColor: 0xffb26a, sunI: 2.7, sky: 0xe9b88e, ground: 0x6a503a, hemiI: 1.25,
-    fog: 0xe2b78e, lamp: 0.8, window: 0.7, water: 0xffd9a8, stars: 0, flies: 0.3, grade: [1.14, 1.06, 0.035],
+    fog: 0xe2b78e, lamp: 0.8, window: 0.7, water: 0xffd9a8, stars: 0, flies: 0.3, grade: [1.14, 1.06, 0.035], fill: [0.04, 0.038, 0.036], soft: 0.01,
   },
   dusk: {
     label: 'Dusk', sun: [-15, 4.2, 1.5], sunColor: 0xff8f68, sunI: 1.9, sky: 0x9c7fa8, ground: 0x45384a, hemiI: 1.12,
-    fog: 0xa88a9c, lamp: 1.5, window: 1.25, water: 0xe0b0c0, stars: 0.3, flies: 0.8, grade: [1.1, 1.07, 0.03],
+    fog: 0xa88a9c, lamp: 1.5, window: 1.25, water: 0xe0b0c0, stars: 0.3, flies: 0.8, grade: [1.1, 1.07, 0.03], fill: [0.205, 0.155, 0.205], soft: 0.04,
   },
   night: {
     label: 'Night', sun: [-6, 12, -5], sunColor: 0xa9bdff, sunI: 1.05, sky: 0x44568c, ground: 0x262a3e, hemiI: 1.0,
-    fog: 0x222a48, lamp: 2.2, window: 1.6, water: 0x8aa4e0, stars: 1, flies: 1, grade: [1.05, 1.08, -0.015],
+    fog: 0x222a48, lamp: 2.2, window: 1.6, water: 0x8aa4e0, stars: 1, flies: 1, grade: [1.05, 1.08, -0.015], fill: [0.13, 0.165, 0.25], soft: 0.045,
   },
 };
 
@@ -59,12 +64,12 @@ export function timeAt(progress) {
   const i = Math.min(DAY.length - 2, Math.floor(x)), t = x - i;
   return mixTimes(TIMES[DAY[i]], TIMES[DAY[i + 1]], t);
 }
+const LEVELS = ['sunI', 'hemiI', 'lamp', 'window', 'stars', 'flies', 'soft'], TRIPLES = ['sun', 'grade', 'fill'];
 export function mixTimes(a, b, t) {
   const out = { label: t < 0.5 ? a.label : b.label };
   for (const key of ['sunColor', 'sky', 'ground', 'fog', 'water']) out[key] = _c1.setHex(a[key]).lerp(_c2.setHex(b[key]), t).getHex();
-  for (const key of ['sunI', 'hemiI', 'lamp', 'window', 'stars', 'flies']) out[key] = lerp(a[key], b[key], t);
-  out.sun = a.sun.map((v, i) => lerp(v, b.sun[i], t));
-  out.grade = a.grade.map((v, i) => lerp(v, b.grade[i], t));
+  for (const key of LEVELS) out[key] = lerp(a[key], b[key], t);
+  for (const key of TRIPLES) out[key] = a[key].map((v, i) => lerp(v, b[key][i], t));
   return out;
 }
 
@@ -85,6 +90,8 @@ export class World {
     this.mist = 0;            // extra spray at the falls (1 just after a burst, easing back to 0)
     this.tod = { ...TIMES.day };
     this.todTarget = TIMES.day;
+    this.clarity = 0.35;       // how much of the evening's extra light to give, 0 to 1: more on small screens (stage.js)
+    this.boardFill = { value: new THREE.Color(0) };
     this.yaw = 0;              // camera turn; the sun turns with it so the light stays the same on screen
 
     this.hemi = new THREE.HemisphereLight(0xb0d8f2, 0x6b7b40, 1.5);
@@ -823,7 +830,7 @@ export class World {
   // Blend towards any preset (e.g. one from timeAt()).
   setTimePreset(preset, instant = false) {
     this.todTarget = preset;
-    if (instant) this.tod = { ...preset, sun: [...preset.sun], grade: [...preset.grade] };
+    if (instant) { this.tod = { ...preset }; for (const key of TRIPLES) this.tod[key] = [...preset[key]]; }
   }
 
   get nightness() { return clamp((this.tod.lamp - 0.4) / 1.6, 0, 1); }
@@ -833,9 +840,9 @@ export class World {
     const k = Math.min(1, dt * 1.6);
     const mixC = (a, b) => _c1.setHex(a).lerp(_c2.setHex(b), k).getHex();
     for (const key of ['sunColor', 'sky', 'ground', 'fog', 'water']) cur[key] = mixC(cur[key], T[key]);
-    for (const key of ['sunI', 'hemiI', 'lamp', 'window', 'stars', 'flies']) cur[key] = lerp(cur[key], T[key], k);
-    cur.sun = cur.sun.map((v, i) => lerp(v, T.sun[i], k));
-    cur.grade = cur.grade.map((v, i) => lerp(v, T.grade[i], k));
+    for (const key of LEVELS) cur[key] = lerp(cur[key], T[key], k);
+    for (const key of TRIPLES) cur[key] = cur[key].map((v, i) => lerp(v, T[key][i], k));
+    this.boardFill.value.setRGB(...cur.fill).multiplyScalar(this.clarity);
 
     this.sun.color.setHex(cur.sunColor);
     this.sun.intensity = cur.sunI;
@@ -854,6 +861,24 @@ export class World {
     this.mat.window.color.setRGB(1.0 * Math.min(1, 0.45 + w * 0.5), 0.7 * Math.min(1, 0.4 + w * 0.5), 0.3 * Math.min(1, 0.3 + w * 0.5));
     // the room inside, seen through an open door: dark by day, warm with lamplight after dusk
     this.mat.doorway.color.copy(DOORWAY_DARK).lerp(DOORWAY_LIT, clamp((w - 0.5) / 1.1, 0, 1));
+  }
+
+  // The picture's contrast, less what the evening lets go.
+  get contrast() { return this.tod.grade[1] - this.tod.soft * this.clarity; }
+
+  // Give a material the board's soft evening light: even, but a little stronger from above, so shapes
+  // keep their form.
+  lit(material) {
+    const before = material.onBeforeCompile, key = material.customProgramCacheKey();
+    material.onBeforeCompile = (sh, r) => {
+      before.call(material, sh, r);
+      sh.uniforms.boardFill = this.boardFill;
+      sh.fragmentShader = 'uniform vec3 boardFill;\n' + sh.fragmentShader.replace('#include <opaque_fragment>',
+        `outgoingLight += diffuseColor.rgb * boardFill * (0.6 + 0.4 * max(0.0, dot(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz)));
+        #include <opaque_fragment>`);
+    };
+    material.customProgramCacheKey = () => 'lit-' + key;
+    return material;
   }
 
   // ---- Animation --------------------------------------------------------------------------------

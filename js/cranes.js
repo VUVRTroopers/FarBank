@@ -204,8 +204,8 @@ export class Cranes {
     this.board = board;
     this.geo = craneGeometries(board.K);
     this.mat = {
-      [WOOD]: new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }),
-      [STONE]: new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }),
+      [WOOD]: board.world.lit(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })),
+      [STONE]: board.world.lit(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })),
     };
     this.pool = { [WOOD]: [], [STONE]: [] };
   }
