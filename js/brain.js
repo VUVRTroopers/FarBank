@@ -1,7 +1,8 @@
 // The CPU's thinking, kept off the main thread. A module worker runs the search; if workers are not
 // available, the same search runs on the main thread in short slices between frames.
 
-import { createSearcher } from './ai.js';
+import { createSearcher, asksJudge } from './ai.js';
+import { loadJudge } from './judge.js';
 
 export class Brain {
   constructor() {
@@ -57,13 +58,15 @@ export class Brain {
     });
   }
 
-  runLocal(job) {
+  async runLocal(job) {
     job.local = true;
     const { n, cells, toMove, level, swapAllowed, swapRule } = job.request;
+    const judge = asksJudge(level, n) ? await loadJudge() : null;
+    if (job.cancelled) return;
     let searcher = this.local.get(n);
     if (!searcher) { searcher = createSearcher(n); this.local.set(n, searcher); }
     let search;
-    try { search = searcher.start({ cells: Int8Array.from(cells), toMove, level, swapAllowed, swapRule }); }
+    try { search = searcher.start({ cells: Int8Array.from(cells), toMove, level, swapAllowed, swapRule, judge }); }
     catch (err) { this.current = null; job.reject(err); return; }
     const step = () => {
       if (job.cancelled) return;

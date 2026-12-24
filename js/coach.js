@@ -8,7 +8,8 @@
 // (n) and the chance it leaves (w), best first. Studies fill in as they run (progress), can be cut short
 // and are remembered for a while, so going back to a position (a take-back) finds its study ready.
 
-import { createSearcher } from './ai.js';
+import { createSearcher, asksJudge } from './ai.js';
+import { loadJudge } from './judge.js';
 
 const KEEP = 48;              // studies remembered
 const ENOUGH = 24000;         // iterations a study needs before a move is judged by it
@@ -132,14 +133,15 @@ export class Coach {
   cancel() { if (this.current) this.drop(this.current); }
 
   // Without a worker the study runs here, a few milliseconds at a time.
-  runLocal(s) {
-    const { n, cells, toMove, level } = s.request;
+  async runLocal(s) {
+    const { n, cells, toMove, level } = s.request, ctl = s.local = { stop: false, cancel: false };
+    const judge = asksJudge(level, n) ? await loadJudge() : null;
+    if (ctl.cancel || s.done) return;
     let searcher = this.local.get(n);
     if (!searcher) { searcher = createSearcher(n); this.local.set(n, searcher); }
     let job;
-    try { job = searcher.start({ cells: Int8Array.from(cells), toMove, level, study: true }); }
+    try { job = searcher.start({ cells: Int8Array.from(cells), toMove, level, study: true, judge }); }
     catch (err) { this.finish(s, null, { error: String(err) }); return; }
-    const ctl = s.local = { stop: false, cancel: false };
     let told = 0;
     const step = () => {
       if (ctl.cancel || s.done) return;

@@ -55,14 +55,14 @@ That's the whole rulebook. The depth is in shapes like the one Hex players call 
 
 ## What's in it
 
-- **Opponents:** the computer at three skills (Apprentice, Journeyman, Master), a friend on the same screen, or someone online. The computer is a Monte Carlo tree search that thinks in a Web Worker, so the scene never stalls.
+- **Opponents:** the computer at three skills (Apprentice, Journeyman, Master), a friend on the same screen, or someone online. The computer is a Monte Carlo tree search that thinks in a Web Worker, so the scene never stalls. On the big boards the Master also has a feel for the position: a small neural network that learned Hex by playing itself, nothing else.
 - **Watch mode:** set two computers on each other, pause, and step back through the moves to study them.
 - **A coach, for getting better:** turn it on in the menu for games against the computer.
   - **Win bar:** a bar under the turn sign shows each side's chances as you play.
   - **Slip notes:** a move that throws yours away gets a short note saying what it missed ("The Mason had cut into your bridge between c4 and e3: it needed answering at d3"). Take it back to try again, or have the better move marked.
   - **Spots:** lights up the strong moves, brightest for the best.
   - **Where it turned:** after the game, your three biggest swings, each a tap away in the review.
-  - **Hints:** they come from the same full-strength search, with or without the coach, and say why ("it bridges to your deck on d6", "it blocks the Mason from a distance").
+  - **Hints:** they come from the Master's full strength, network included, with or without the coach, and say why ("it bridges to your deck on d6", "it blocks the Mason from a distance").
 - **Crests:** beat the computer with no coach, no hints and no take-backs, and you earn a small pixel crest. Its form is the toughest computer you've beaten: a wooden token for the Apprentice, silver over crossed tools for the Journeyman, gold in a pine wreath for the Master. The gem in the middle grows with the biggest board you beat them on. Hover it for your best win on each board. It sits on your card and travels with you online, so your opponent can see it. It's kept in your browser, purely for show.
 - **A board that keeps up with the game:**
   - the Woodsman's six-sided decks join with plank gangways and the Mason's towers with stone walls, and tight clusters fuse into platforms and ramparts;
@@ -134,6 +134,7 @@ npm run stamp
 | To change… | Look in |
 | --- | --- |
 | how the computer plays and how long it thinks | `js/ai.js` (`LEVELS` at the top) |
+| what the Master has learned | `tools/judge/` (see [Teaching the Master](#teaching-the-master)) |
 | what the coach says about a move, and its tips | `js/reasons.js` |
 | the visiting birds and critters, or the moss and nests | `js/wildlife.js` |
 | the creatures on the banks and the river | `js/fauna.js` |
@@ -154,6 +155,7 @@ npm run stamp
 - `js/main.js`: game flow, menus, input and saving.
 - `js/hex.js`: the rules (moves, swap rule, win detection).
 - `js/ai.js`, `js/ai-worker.js`, `js/brain.js`: the computer player (MCTS with RAVE) and its worker.
+- `js/judge.js`, `js/judge-weights.js`: the neural network that guides the Master and the coach, and what it has learned. It runs in WebAssembly, or in plain JavaScript where that isn't allowed.
 - `js/coach.js`: the coach's own search, in a second worker, so studying your position never slows the computer's reply.
 - `js/reasons.js`: puts moves into words: bridges, cuts and their answers, edge links, blocks.
 - `js/analysis.js`: reads the board after each move (neighbour masks, groups, chains, threats) for the scenery. Nothing in it affects the rules.
@@ -180,9 +182,25 @@ npm run stamp
 - `manifest.webmanifest`: what makes it installable: the name, icons, colours and full-screen display. Its `id`, `/FarBank/`, is how browsers tell the installed app apart from any other app on the same site. If you host your copy under another folder, or alongside another installable app, give it an `id` of its own, such as `/YourFolder/`. A relative one like `./` means the site's root, so two apps with it are taken for one.
 - `sw.js`: the service worker that keeps an offline copy. Its list of files is written by `npm run stamp`.
 - `tests/`: the Node tests.
+- `tools/judge/`: how the network is taught: self-play, training, and the build that packs it for the page.
 - `tools/stamp.mjs`: stamps `index.html` and `sw.js` with a version code, so browsers never mix old and new files (`npm run stamp`).
 
 </details>
+
+### Teaching the Master
+
+Random playouts are enough to read a 7×7 board, but on 13×13 they mostly see noise, and thinking longer barely helps. So on the big boards the Master asks a network of about 72,000 weights (119 KB) two questions about each position: where would a strong player look, and who stands better? It learned the answers only from games against itself, about 6,900 of them in two rounds, the second played by the pupil of the first.
+
+To raise the next pupil on the current Master's games, you need Node.js, Python with PyTorch, and clang:
+
+```bash
+node tools/judge/selfplay.mjs 1200 games.bin
+python tools/judge/train.py pupil 600 games.bin
+node tools/judge/build.mjs pupil.net
+npm run stamp
+```
+
+That plays for 20 minutes and trains for 10. Run several copies of `selfplay.mjs` at once, one per core, each writing its own file, and give them all to `train.py`: it wants a few thousand games.
 
 ## Online play
 
