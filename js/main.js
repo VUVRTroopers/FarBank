@@ -2533,7 +2533,7 @@ function heroRoute(path, w) {
   } else {
     const c = L.pos(n - 1, n - 1), [fx, fz] = out.far, [dx, dz] = out.down;
     way.push(ground(c.x + fx * (HEX_R + 0.7), c.z + fz * (HEX_R + 0.7)));
-    const e = L.pos(n - 1, n - 0.4);
+    const e = L.pos(n - 1, n - 0.75);              // past the corner pier
     way.push({ p: [e.x + dx * off, edgeY, e.z + dz * off] });
   }
   way.push({ p: span[0] });

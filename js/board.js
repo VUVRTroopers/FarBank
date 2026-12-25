@@ -244,6 +244,9 @@ export class Board3D {
     this.outward = outward;
     this.edgeMeshes = {};
     const R = HEX_R;
+    // At its two sharp corners (left and right) the borders run on past the cells to end inside a pier; at
+    // the two wide ones they already reach it (see buildPiers).
+    const sharp = { near: [-SQ3 / 2, -0.5], far: [SQ3 / 2, 0.5], up: [-SQ3 / 2, 0.5], down: [SQ3 / 2, -0.5] };
     // Woodsman's banks: a plank landing, a step below the cells, runs from under the edge cells out to the
     // bank and fills the notches between them; a kerb of red-stained squared timbers holds the bank back
     // along its outer side, strapped with iron and cleated to the landing. The timber twin of the Mason's
@@ -251,7 +254,8 @@ export class Board3D {
     for (const side of ['near', 'far']) {
       const c = side === 'near' ? 0 : n - 1;
       const mid = L.pos((n - 1) / 2, c);
-      const K = KERB, len = n + 0.12, r = rng(c * 7 + n * 3 + 1);
+      const K = KERB, more = 0.54, len = n + 0.12 + more, r = rng(c * 7 + n * 3 + 1);
+      const past = x => -x + more / 2 - (n - 1) / 2;       // how far beyond the sharp corner's cell a spot along it lies
       const parts = [];
       // landing: planks laid outward from under the cells to under the kerb, in a darker, weathered stain
       // than the Woodsman's decks, each a hair higher or lower so the outlines pick out every board
@@ -259,7 +263,7 @@ export class Board3D {
       for (let x = -len / 2; x < len / 2 - 1e-6; x += pw) {
         const k = Math.floor(r() * 4), grey = r() < 0.18;
         const col = grey ? 0x6b5444 : LANDING[k];
-        const dy = (r() - 0.5) * 0.008, inner = K.landIn - r() * 0.03;
+        const dy = (r() - 0.5) * 0.008, inner = Math.max(K.landIn - r() * 0.03, past(x) / SQ3);   // mitred where it meets the paving
         parts.push(part(box(pw - 0.012, K.plankH, K.kerbIn - inner), { color: col, at: [x + pw / 2, K.landTop - K.plankH / 2 + dy, (inner + K.kerbIn) / 2] }));
       }
       // a dark bed under the boards (no glimpse of the gorge through the gaps), dropping away as a timber
@@ -301,13 +305,17 @@ export class Board3D {
         const x = -len / 2 + s * sl + (s === 0 ? 0.07 : s === segs ? -0.07 : 0);
         parts.push(part(box(0.045, K.top + K.capH - mid1 + 0.012, kd + 0.062), { color: 0x3b3a3e, at: [x, (K.top + K.capH + mid1) / 2, kz] }));
       }
+      // an iron shoe where it runs into the pier at either end
+      for (const x of [more / 2 - (n - 1) / 2 - PIER.meets.sharp + 0.035, more / 2 + (n - 1) / 2 + PIER.meets.wide - 0.035]) {
+        parts.push(part(box(0.09, K.top + K.capH - K.base + 0.02, kd + 0.085), { color: 0x34343a, at: [x, (K.top + K.capH + K.base) / 2 + 0.01, kz] }));
+      }
       for (let s = 0; s < segs; s++) {
         for (const f of [0.3, 0.7]) {
           parts.push(part(box(0.07, K.top - K.landTop + 0.01, 0.045), { color: 0x4a2a16, at: [-len / 2 + (s + f) * sl, (K.top + K.landTop) / 2, K.kerbIn - 0.022] }));
         }
       }
       const m = add(merge(parts), this.mat.piece);
-      m.position.set(mid.x, 0, mid.z);
+      m.position.set(mid.x + sharp[side][0] * more / 2, 0, mid.z + sharp[side][1] * more / 2);
       // local x runs along the edge, v = (√3/2, 1/2); local +z points out of the board
       m.rotation.y = -Math.atan2(0.5, SQ3 / 2) + (side === 'far' ? Math.PI : 0);
       this.edgeMeshes[side] = [m];
@@ -318,9 +326,10 @@ export class Board3D {
     this.merlons = {};
     for (const side of ['up', 'down']) {
       const r = side === 'up' ? 0 : n - 1;
-      const mid = L.pos(r, (n - 1) / 2);
+      const more = 0.41, mid = L.pos(r, (n - 1) / 2);
+      mid.x += sharp[side][0] * more / 2; mid.z += sharp[side][1] * more / 2;
       const sgn = side === 'down' ? 1 : -1;            // local +z is the 'down' side's outward
-      const len = n + 0.3;
+      const len = n + 0.3 + more;
       const inner = R * 0.48, wallIn = R, outer = R + PARAPET.depth;   // distances out from the edge cells' centres
       // the wall and its ledge, down below the water (uv in world units: the courses run on unbroken)
       const ledge = worldBox(len, PARAPET.ledge + 7, outer - inner, [0, (PARAPET.ledge - 7) / 2, sgn * (inner + outer) / 2]);
@@ -329,10 +338,12 @@ export class Board3D {
       const meshes = [ledge, wall].map(g => { const m = add(g, this.mat.masonry); m.position.set(mid.x, 0, mid.z); m.rotation.y = rotY; return m; });
       const cz = sgn * (wallIn + outer) / 2;
       const caps = [part(box(len + 0.08, 0.06, PARAPET.depth + 0.06), { color: 0x9fb0c8, at: [0, PARAPET.top + 0.03, cz] })];
-      const merlons = Math.round(len / 0.75);
+      // merlons between the piers, evenly
+      const m0 = (n - 1) / 2 + PIER.meets.wide - 0.24, m1 = (n - 1) / 2 + PIER.meets.sharp - 0.24, shift = sgn * more / 2;
+      const merlons = Math.round((m0 + m1) / 0.75) + 1;
       const stands = this.merlons[side] = [];            // the tops of them, where a bird can stand
       for (let k = 0; k < merlons; k++) {
-        const x = lerp(-len / 2 + 0.25, len / 2 - 0.25, k / (merlons - 1));
+        const x = sgn * lerp(-m0, m1, k / (merlons - 1)) - shift;
         caps.push(part(box(0.26, 0.11, PARAPET.depth), { color: k % 2 ? 0x8a9bb5 : 0x95a6bf, at: [x, PARAPET.top + 0.115, cz] }));
         stands.push([mid.x + x * Math.cos(rotY) + cz * Math.sin(rotY), PARAPET.top + 0.17, mid.z - x * Math.sin(rotY) + cz * Math.cos(rotY)]);
       }
@@ -347,15 +358,23 @@ export class Board3D {
     };
   }
 
-  buildMarkers() {
+  // The four corners, where timber meets stone: a six-sided pier of the Mason's masonry, rising from the
+  // river, that both borders run into. A coping crowns it, and on that a block of the Woodsman's red
+  // timber, the foot of the lantern post.
+  buildPiers() {
     const L = this.layout, n = this.n, w = this.world;
-    const corners = [
-      { p: L.pos(0, 0), o: [-1, 0] }, { p: L.pos(0, n - 1), o: [0, -1] },
-      { p: L.pos(n - 1, n - 1), o: [1, 0] }, { p: L.pos(n - 1, 0), o: [0, 1] },
-    ];
     this.lanterns = [];
-    for (const { p, o } of corners) {
-      const x = p.x + o[0] * 0.95, z = p.z + o[1] * 0.78;
+    for (const [p, o] of [[L.pos(0, 0), [-1, 0]], [L.pos(0, n - 1), [0, -1]], [L.pos(n - 1, n - 1), [1, 0]], [L.pos(n - 1, 0), [0, 1]]]) {
+      const x = p.x + o[0] * PIER.sharp, z = p.z + o[1] * PIER.wide, circ = a => a * 2 / SQ3;
+      const shaft = new THREE.Mesh(hexShaft(circ(PIER.a), PIER.top, 7), this.mat.masonry);
+      const crown = new THREE.Mesh(merge([
+        part(cyl(circ(PIER.a + 0.045), circ(PIER.a + 0.045), 0.065, 6), { color: 0x9fb0c8, at: [0, PIER.top + 0.0325, 0], rot: [0, Math.PI / 6, 0] }),
+        part(cyl(circ(0.185), circ(0.2), 0.07, 6), { color: 0x5a1a15, at: [0, PIER.top + 0.1, 0], rot: [0, Math.PI / 6, 0] }),
+        // five boards across the block, cut to its six sides
+        ...[-2, -1, 0, 1, 2].map(k => part(box(2 * (circ(0.185) - (Math.abs(k) * 0.074 + 0.01) / SQ3), 0.022, 0.064), { color: [0x8c2a22, 0x9a3026, 0x84261f][(k + 5) % 3], at: [0, PIER.top + 0.144, k * 0.074] })),
+        part(cyl(circ(0.207), circ(0.207), 0.024, 6), { color: 0x34343a, at: [0, PIER.top + 0.088, 0], rot: [0, Math.PI / 6, 0] }),
+      ]), this.mat.piece);
+      for (const m of [shaft, crown]) { m.position.set(x, 0, z); m.castShadow = m.receiveShadow = true; this.root.add(m); }
       const post = new THREE.Mesh(w.geo.lanternPost, w.mat.prop);
       post.position.set(x, 0.0, z);
       post.rotation.y = o[0] > 0 ? Math.PI : o[1] > 0 ? Math.PI / 2 : o[1] < 0 ? -Math.PI / 2 : 0;
@@ -369,6 +388,11 @@ export class Board3D {
       w.addLamp(light, 2.2, 0.12, 'lantern');
       this.lanterns.push({ post, light, glass });
     }
+  }
+
+  buildMarkers() {
+    const L = this.layout, n = this.n, w = this.world;
+    this.buildPiers();
     // Banners along the far edges only (the near edges stay low so nothing hides a cell).
     this.banners = [];
     const banner = (x, z, team, rotY, side) => {
@@ -383,7 +407,10 @@ export class Board3D {
       w.cloths.push({ mesh: cloth, base: Float32Array.from(cloth.geometry.attributes.position.array), phase: Math.random() * 6 });
     };
     const R = HEX_R;
-    for (const f of [0.18, 0.5, 0.82]) {
+    // They stand between two cells: a winner always finishes level with one, and wants room to jump.
+    const apart = Math.round((n - 1) * 0.32);
+    for (const k of [-1, 0, 1]) {
+      const f = (Math.floor((n - 1) / 2) + k * apart + 0.5) / (n - 1);
       const pf = L.pos((n - 1) * f, n - 1), [fx, fz] = this.outward.far;
       banner(pf.x + fx * (R + 0.48), pf.z + fz * (R + 0.48), 'red', Math.PI * 0.85, 'far');
       const pu = L.pos(0, (n - 1) * f), [ux, uz] = this.outward.up;     // planted in the parapet
@@ -1051,6 +1078,11 @@ const _o = new THREE.Object3D(), _col = new THREE.Color(), _col2 = new THREE.Col
 const LOCK = -0.035;                    // how far a piece of the winning path settles when it locks in
 // The Mason's end walls: the ledge's height, the parapet's top (below its coping) and its thickness.
 const PARAPET = { ledge: -0.05, top: 0.26, depth: 0.28 };
+// The corner piers: from the middle of a face to the pier's own middle, the top of its shaft, and how far out
+// from the corner cell's middle it stands at a sharp corner and at a wide one. `meets` is where its face cuts
+// across a border, along that border from the same cell.
+const PIER = { a: 0.33, top: 0.37, sharp: 1.3, wide: 0.845 };
+PIER.meets = { sharp: PIER.sharp * SQ3 / 2 - PIER.a, wide: PIER.wide / 2 - PIER.a };
 const LANDING = [0x7b3f2a, 0x6f3824, 0x84452d, 0x733a26];
 const CAP = [0xb8382b, 0xa93226, 0xc2412f, 0xb03528];
 
@@ -1066,6 +1098,21 @@ function worldBox(w, h, d, [cx, cy, cz] = [0, 0, 0]) {
     else if (Math.abs(nrm.getY(i)) > 0.5) uv.setXY(i, x, z);
     else uv.setXY(i, x, y);
   }
+  return g;
+}
+
+// The six sides of a pier of radius R, from `deep` below the ground up to `top`, laid out like worldBox.
+function hexShaft(R, top, deep) {
+  const pos = [], uv = [], at = k => [Math.cos(k * Math.PI / 3) * R, Math.sin(k * Math.PI / 3) * R];
+  for (let k = 0; k < 6; k++) {
+    const [ax, az] = at(k), [bx, bz] = at(k + 1), u = k * R, v = u + R;
+    pos.push(ax, -deep, az, ax, top, az, bx, top, bz, ax, -deep, az, bx, top, bz, bx, -deep, bz);
+    uv.push(u, -deep, u, top, v, top, u, -deep, v, top, v, -deep);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.computeVertexNormals();
   return g;
 }
 

@@ -163,11 +163,10 @@ export class Keeper {
     this.hinge = this.world.cabinDoor || null;
     if (this.hinge) this.hinge.rotation.y = 0;
     if (!this.cabin) return;
-    const near = this.world.spots && this.world.spots.cabin;
     const spot = (lx, lz) => { const v = new THREE.Vector3(lx, 0, lz).applyAxisAngle(Y, this.cabin.rot); return { x: this.cabin.x + v.x, z: this.cabin.z + v.z }; };
     this.spots = {
       in: spot(-0.35, 0.5), door: spot(-0.35, 1.08), step: spot(-0.35, 1.3), perch: spot(-0.35, 1.38), front: spot(-0.3, 1.75),
-      pile: near ? { x: near.x - 2.1, z: near.z + 0.9 } : null,
+      pile: this.world.firewood ? { ...this.world.firewood } : null,
     };
     // the step and the doorway are on the cabin's footing; elsewhere they stand on the ground
     this.stepY = this.cabin.y + 0.29;

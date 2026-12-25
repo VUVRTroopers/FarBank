@@ -666,7 +666,7 @@ export class World {
     const L = this.layout, n = this.n;
     const at = (r, c, extra = {}) => { const p = L.pos(r, c); return { x: p.x, z: p.z, ...extra }; };
     return {
-      camp: at(n * 0.72, -2.6, { r: 2.2 }),          // Woodsman's camp, near bank
+      camp: at(n * 0.72, -2.6, { r: 3.1 }),          // Woodsman's camp, near bank
       cabin: at(n * 0.22, n + 2.4, { r: 2.4 }),      // far bank
       quarry: at(n + 1.6, n + 0.9, { r: 1.9 }),      // Mason's quarry, far bank by the lower falls
     };
@@ -719,8 +719,11 @@ export class World {
       const lamp = new THREE.PointLight(0xffa84a, 0, 5, 2);
       lamp.position.set(x + 0.9, y + 0.9, z + 1.2);
       this.addLamp(lamp, 3, 0.08, 'window');
-      add(P.logPileGeometry(5), ...near(S.cabin, -2.1, 0.9), 0.9, 0.8);
-      this.covers.push({ kind: 'pile', x: S.cabin.x - 2.1, z: S.cabin.z + 0.9, s: 0.8 });
+      // firewood stacked beside the cabin's end wall, its cut ends to the board and well clear of the kerb
+      const [px, pz] = near(S.cabin, -2.2, -0.82);
+      add(P.logPileGeometry(5), px, pz, Math.PI / 3 + 0.04, 0.8);
+      this.covers.push({ kind: 'pile', x: px, z: pz, s: 0.8 });
+      this.firewood = { x: px, z: pz };       // where the keeper goes to look it over (keeper.js)
       add(P.fenceGeometry(2.2, 3), ...near(S.cabin, 1.6, 1.6), -0.5);
       add(P.stumpGeometry(), ...near(S.cabin, 1.9, 0.2), 1.2, 0.9);
     }
@@ -729,11 +732,14 @@ export class World {
     {
       const s = S.camp;
       this.campfire = this.addFire(s.x + 0.4, s.z + 0.35, height, 1.0);
-      add(P.logPileGeometry(3), s.x - 0.9, s.z - 0.6, 0.4);
-      this.covers.push({ kind: 'pile', x: s.x - 0.9, z: s.z - 0.6, s: 1 });
-      add(P.sawhorseGeometry(), s.x - 1.0, s.z + 0.8, -0.3);
+      // the tent and the wood stand back from the kerb, off the way the Woodsman walks along it
+      const spot = (along, out) => [s.x + along * SQ3 / 2 - out / 2, s.z + along / 2 + out * SQ3 / 2];
+      const [px, pz] = spot(-1.12, 0.3);
+      add(P.logPileGeometry(3), px, pz, Math.PI / 3 + 0.08);
+      this.covers.push({ kind: 'pile', x: px, z: pz, s: 1 });
+      add(P.sawhorseGeometry(), s.x - 0.32, s.z + 0.15, Math.PI / 3 - 0.06);
       add(P.stumpGeometry(), s.x + 1.2, s.z - 0.6, 0.6);
-      add(P.tentGeometry(), s.x - 0.2, s.z - 1.5, 0.25, 1.1);
+      add(P.tentGeometry(), ...spot(-2.42, 0.55), 0.25, 1.1);
       this.campSpot = { x: s.x + 0.95, z: s.z + 0.55 };
     }
 
