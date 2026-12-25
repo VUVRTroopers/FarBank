@@ -438,9 +438,17 @@ export class Sound {
       case 'hint':
         [7, 12, 16].forEach((s, i) => this.pluck(t + i * 0.06, s, { gain: 0.16, bright: 0.8 }));
         break;
-      case 'tick':
-        this.tone(t, { freq: 1800, type: 'square', gain: 0.03, decay: 0.02 });
+      case 'time': {   // your clock running low, in your own material: a knock, two lower ones, then tick, tock
+        const wood = opts.on !== 'stone', s = opts.s || 0;
+        if (opts.kind === 'minute') this.tapAt(t, wood, 1, 2);
+        else if (opts.kind === 'half') { this.tapAt(t, wood, 0.86, 2.2); this.tapAt(t + 0.17, wood, 0.8, 2.2); }
+        else if (opts.kind === 'second') this.tapAt(t, wood, s % 2 ? 1.32 : 1.62, s <= 3 ? 2.3 : 1.5);
+        else {   // out of time: something heavy set down
+          this.tone(t, { freq: 96, to: 48, gain: 0.42, decay: 0.3 });
+          this.hit(t, { type: 'lowpass', freq: 380, q: 0.7, gain: 0.3, decay: 0.16 });
+        }
         break;
+      }
       case 'chime': {   // one step of the run up the winning chain; lower and softer when it isn't yours
         const n = runNote(this.run, opts.k || 0, opts.len || 1) + HOME;
         this.pluck(t, n - (opts.low ? 12 : 0), { gain: opts.low ? 0.22 : 0.28, bright: opts.low ? 0.4 : 0.65, pan: (opts.pan || 0) * 0.6, key: this.key });

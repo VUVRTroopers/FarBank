@@ -19,6 +19,7 @@ import { Coach } from './coach.js';
 import { explain, critique, TIPS } from './reasons.js';
 import { sightings } from './sightings.js';
 import { safely, stumbled, stumbles } from './safely.js';
+import { Hurry, urgency } from './hurry.js';
 
 const $ = id => document.getElementById(id);
 const STORE_KEY = 'farbank.v1';
@@ -639,6 +640,7 @@ async function setUpGame(setup, opts) {
   board.setLastMove(g.lastCell);
   app.clock = opts.clock !== undefined ? opts.clock : setup.clock > 0 && setup.mode !== 'watch' ? { [WOOD]: setup.clock * 60000, [STONE]: setup.clock * 60000 } : null;
   app.net.clockAt = Date.now(); app.net.clockSaved = 0; app.net.claimTold = false;   // the mover reports its clock at once
+  calmClocks();
   hudBack();
   if (setup.mode === 'record') { showRecord(g); return; }
   app.phase = 'play';
@@ -690,6 +692,7 @@ function resume(saved) {
   stage.board.setLastMove(g.lastCell);
   stage.cast.wood.goHome(); stage.cast.stone.goHome();
   const c = saved.clock;
+  calmClocks();
   app.clock = c && Number.isFinite(c[WOOD]) && Number.isFinite(c[STONE]) ? { [WOOD]: c[WOOD], [STONE]: c[STONE] } : null;
   app.phase = 'play';
   app.started = Date.now() - (Number(saved.elapsed) || 0);
@@ -1867,8 +1870,7 @@ function tickNetClock() {
     return;
   }
   if (mine && now - app.net.clockSaved > 5000) { app.net.clockSaved = now; online.clocks(c, g.moves.length); }
-  const sec = Math.ceil(c[p] / 1000);
-  if (mine && sec <= 10 && sec !== lastTickSecond) { lastTickSecond = sec; sound.play('tick'); }
+  if (mine) warnClock(p);
   renderClocks();
 }
 
@@ -1876,6 +1878,7 @@ function timeUp(p) {
   const g = app.game;
   renderClocks(true);
   if (!g || g.over || app.phase !== 'play') return;
+  clockOut(p);
   app.token++;
   g.timeout(p);
   app.phase = 'over';
@@ -2438,7 +2441,7 @@ function celebrate(w, path, youLost) {
     loser.goHome(); loser.sulk();
     stage.applaud();                      // the keeper comes out onto the step to clap
     let rung = false;                     // one closing tune a game, even if the walk is skipped once it has begun
-    const finale = () => { if (!rung) sound.play(youLost ? 'lose' : 'fanfare', { winner: w }); rung = true; };
+    const finale = () => { if (!rung) sound.play(youLost ? 'lose' : 'fanfare', { winner: w, delay: g.reason === 'time' && app.seats[other(w)] === 'human' ? 0.55 : 0 }); rung = true; };
     if (!path) { board.victoryBegin(w); hero.goHome(); hero.cheer(); finale(); setTimeout(resolve, 1200); return; }
     const route = heroRoute(path, w), cells = route.path, len = cells.length;
     stage.resetZoom();                    // the whole run, bank to bank, in view
@@ -2800,18 +2803,49 @@ function renderClocks(force = false) {
     const el = $('card-' + p).querySelector('.clock');
     el.hidden = !c;
   }
-  if (!c) return;
+  if (!c) { calmClocks(); return; }
   const text = fmtClock(c[WOOD]) + '|' + fmtClock(c[STONE]);
   if (text === shownClock && !force) return;
   shownClock = text;
   for (const p of [WOOD, STONE]) {
     const el = $('card-' + p).querySelector('.clock');
     el.textContent = fmtClock(c[p]);
-    el.classList.toggle('low', c[p] < 30000);
+    const u = String(urgency(c[p]));
+    if (el.dataset.hurry !== u) el.dataset.hurry = u;
   }
 }
 
-let lastTickSecond = -1;
+const hurry = new Hurry(), STIRS = ['minute', 'half', 'second', 'out'];
+
+// A little movement on a player's clock: 'minute', 'half', 'second' or 'out'.
+function stirClock(p, how) {
+  const el = $('card-' + p).querySelector('.clock');
+  el.classList.remove(...STIRS); void el.offsetWidth; el.classList.add(how);
+}
+
+// Another game: nothing told yet, and no old shake left on a clock to play again when it next appears.
+function calmClocks() {
+  hurry.reset();
+  for (const p of [WOOD, STONE]) $('card-' + p).querySelector('.clock').classList.remove(...STIRS);
+}
+
+// The clock of someone playing here is running: tell them as it runs low. Only theirs moves or sounds, so a
+// sound always means your own time; the other clock just changes colour.
+function warnClock(p) {
+  const w = hurry.tell(p, app.clock[p]);
+  if (!w) return;
+  stirClock(p, w.kind);
+  sound.play('time', { kind: w.kind, s: w.s, on: KIND[p], force: true });
+  if (w.kind !== 'second' || w.s === 10) announce(w.kind === 'minute' ? 'One minute left.' : `${w.s} seconds left.`);
+}
+
+// Someone here has run out of time.
+function clockOut(p) {
+  if (app.seats[p] !== 'human') return;
+  stirClock(p, 'out');
+  sound.play('time', { kind: 'out', on: KIND[p], force: true });
+}
+
 function tickClock(dt) {
   if (onlineGame()) { tickNetClock(); return; }
   if (spectating()) { tickLookClock(); return; }
@@ -2822,14 +2856,14 @@ function tickClock(dt) {
   if (c[p] <= 0) {
     c[p] = 0;
     renderClocks(true);
+    clockOut(p);
     app.token++; brain.cancel(); app.thinking = false;
     g.timeout(p);
     app.phase = 'over';
     endGame();
     return;
   }
-  const sec = Math.ceil(c[p] / 1000);
-  if (sec <= 10 && sec !== lastTickSecond && app.seats[p] === 'human') { lastTickSecond = sec; sound.play('tick'); }
+  if (app.seats[p] === 'human') warnClock(p);
   renderClocks();
 }
 

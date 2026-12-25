@@ -176,6 +176,7 @@ npm run stamp
 - `js/keeper.js`: the old keeper of the cabin, their door and their comings and goings.
 - `js/taps.js`: what a tap on the scenery does; `js/pebble.js` is the stone that skips over the water and `js/bow.js` the rainbow.
 - `js/gorge.js`: the voices of the scenery and its creatures, made from the same few materials as the music.
+- `js/hurry.js`: when a clock running low is worth a warning: a minute, thirty seconds, then each of the last ten.
 - `js/safely.js`: the guard round everything that is only for show, so a slip in a bird, a flower or a sound can never hold up a move or stop the picture. What it caught is listed in `__farbank.stumbles` in the console.
 - `js/sightings.js`: a private tally of what the player has seen over all their games, which keeps the rare sights rare. It is never shown.
 - `js/fx.js`: particles (dust, spray, smoke, sparks).
