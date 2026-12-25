@@ -3,6 +3,7 @@
 // The tunes themselves are in tunes.js, and the voices of the scenery and its creatures in gorge.js.
 
 import { GORGE } from './gorge.js';
+import { safely } from './safely.js';
 import { KEYS, RUNS, runNote, read, beats, pickTune, loadHeard, saveHeard, assemblyPace } from './tunes.js';
 
 const A4 = 440;
@@ -306,7 +307,10 @@ export class Sound {
     }
   }
 
-  play(name, opts = {}) {
+  // Play a sound. Never worth stopping the game for: one that can't be made is simply not heard.
+  play(name, opts = {}) { safely(`The sound '${name}'`, () => this.voice(name, opts)); }
+
+  voice(name, opts) {
     if (!this.ctx || !this.enabled) return;
     const c = this.ctx, t = c.currentTime + (opts.delay || 0);
     // Don't stack identical sounds in the same instant.

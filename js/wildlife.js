@@ -18,11 +18,10 @@ import { WOOD, STONE, DIRS } from './hex.js';
 import { Birds } from './birds.js';
 import { Runners } from './runners.js';
 import { sightings } from './sightings.js';
-import { Damp, plan, seeded } from './growth.js';
+import { Damp, plan, seeded, FLOWER } from './growth.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = list => list[Math.floor(Math.random() * list.length)];
-const pickW = list => { let t = 0; for (const s of list) t += s.w; let r = Math.random() * t; for (const s of list) { r -= s.w; if (r <= 0) return s; } return list[list.length - 1]; };
 const smooth = t => t * t * (3 - 2 * t);
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const bez = (out, a, b, c, t) => { const u = 1 - t; return out.set(u * u * a.x + 2 * u * t * b.x + t * t * c.x, u * u * a.y + 2 * u * t * b.y + t * t * c.y, u * u * a.z + 2 * u * t * b.z + t * t * c.z); };
@@ -224,6 +223,9 @@ export class Wildlife {
     for (let i = 0; i < this.growth.length; i++) this.clearGrowth(i);
     this.growSnap = true;            // the next ages arrive grown, not growing
   }
+
+  // Something went wrong part-way through a step: everyone off, and the growth set out afresh.
+  tidy() { this.dropVisitors(); this.resync(); }
 
   dropVisitors() {
     for (const v of this.flutters) this.root.remove(v.group);

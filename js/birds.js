@@ -268,7 +268,7 @@ export class Birds {
       const dx = Math.sin(a), dz = Math.cos(a);
       const pts = [P.clone(), { x: P.x + dx * 0.5, y: P.y + 0.6, z: P.z + dz * 0.5 }, { x: P.x + dx * 2.6, y: P.y + 1.7, z: P.z + dz * 2.6 }, end];
       const w = this.snags(pts) + k * 0.01;
-      if (w < bw) { bw = w; best = pts; if (w < 0.05) break; }
+      if (!best || w < bw) { bw = w; best = pts; if (w < 0.05) break; }
     }
     return best;
   }
@@ -281,7 +281,7 @@ export class Birds {
       const up = Math.max(a.y, b.y) + h * Math.min(1, 0.4 + d * 0.4);
       const pts = [a.clone(), { x: a.x + dx * 0.25 - (dz / d) * side, y: up, z: a.z + dz * 0.25 + (dx / d) * side }, { x: a.x + dx * 0.75 - (dz / d) * side, y: up, z: a.z + dz * 0.75 + (dx / d) * side }, { x: b.x, y: b.y, z: b.z }];
       const w = this.snags(pts);
-      if (w < bw) { bw = w; best = pts; }
+      if (!best || w < bw) { bw = w; best = pts; }
       if (w < 0.03) break;
     }
     return best;
@@ -413,7 +413,7 @@ export class Birds {
 
   // Up, and down again on another piece: true if there was one to go to.
   flit(bd, { startled = false, from = null, near = 0.35, far = 3.2 } = {}) {
-    if (bd.t < 0 || bd.state === 'out') return false;
+    if (bd.t < 0 || bd.state === 'out' || bd.sp.cling) return false;  // (a woodpecker has nowhere else to cling)
     const P = bd.group.position, list = [];
     for (const s of this.perches(bd)) {
       if (s === bd.spot || (bd.sp.high ? !(s.high || s.kind === 'roof') : s.kind === 'pole') || s.kind === 'nest' || (startled && bd.spot && s.cell >= 0 && s.cell === bd.spot.cell)) continue;

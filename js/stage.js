@@ -10,6 +10,7 @@ import { Cast } from './characters.js';
 import { Fauna } from './fauna.js';
 import { Keeper } from './keeper.js';
 import { Taps } from './taps.js';
+import { safely, ForShow } from './safely.js';
 
 const DIST = 60;                                   // camera distance from the board centre
 // Art pixels per cell. Sharp (0) draws at the screen's own resolution, or half of it on the densest screens.
@@ -33,6 +34,12 @@ export class Stage {
     this.board.fauna = this.fauna;                 // (the board's visitors find their way over the land with it)
     this.keeper = new Keeper(this);                // the old keeper of the cabin on the far bank
     this.taps = new Taps(this);                    // what a tap on the scenery does
+    // these are only for show: one that trips is put back in order, and the picture never stops for it
+    this.forShow = {
+      cast: new ForShow('The builders', () => this.cast.place()),
+      fauna: new ForShow('The creatures of the gorge', () => this.fauna.clear()),
+      keeper: new ForShow('The keeper', () => this.keeper.place()),
+    };
     this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 170);
     this.camera.layers.enable(1);
     this.world.setCameraDistance(DIST);
@@ -67,8 +74,9 @@ export class Stage {
     this.board.build(n);
     this.setYaw(this.yaw);                         // also places the camera, which layout() only moves on a turn
     this.cast.place();
-    this.fauna.build(n);
-    this.keeper.place();
+    for (const s of Object.values(this.forShow)) s.fresh();
+    safely('The creatures of the gorge', () => this.fauna.build(n));
+    safely('The keeper', () => this.keeper.place());
     this.base = null;                              // a new board is framed afresh: no swing, no easing
     this.layout();
   }
@@ -380,10 +388,14 @@ export class Stage {
   }
 
   // A tap that missed the cells: the scenery may answer it (taps.js). True if something did.
-  poke(px, py) { return this.taps.poke(px, py); }
+  poke(px, py) { return safely('A tap on the scenery', () => this.taps.poke(px, py), false); }
   // A tap on a creature that is on the board. `close`: only if it is right on it (a move could be meant).
-  critterAt(px, py, close) { return !!this.taps.critter(px, py, close); }
-  pokeCritter(px, py, close) { return this.taps.pokeCritter(px, py, close); }
+  critterAt(px, py, close) { return !!safely('Looking for a creature', () => this.taps.critter(px, py, close), null); }
+  pokeCritter(px, py, close) { return safely('A tap on a creature', () => this.taps.pokeCritter(px, py, close), false); }
+
+  // What the keeper of the cabin makes of the game: a side is one move from home, or has won.
+  tension(on) { safely('The keeper', () => this.keeper.tension(on)); }
+  applaud() { safely('The keeper', () => this.keeper.celebrate()); }
 
   // Screen position (CSS px) of a world point.
   toScreen(x, y, z) {
@@ -418,9 +430,9 @@ export class Stage {
     this.world.update(dt, this.camera);
     this.board.reduced = this.reduced;
     this.board.update(dt, time);
-    this.cast.update(dt, this.reduced, this.yaw);
-    this.fauna.update(dt);
-    this.keeper.update(dt);
+    this.forShow.cast.step(() => this.cast.update(dt, this.reduced, this.yaw));
+    this.forShow.fauna.step(() => this.fauna.update(dt));
+    this.forShow.keeper.step(() => this.keeper.update(dt));
     this.fx.update(dt);
     const g = this.world.tod.grade;
     this.pr.post.uniforms.grade.value.set(g[0], this.world.contrast, g[2]);

@@ -87,7 +87,7 @@ const GRASS = [0x4f7a34, 0x6b933e, 0x86aa4a], STRAW = [0xa08a4e, 0xb9a25e, 0x8f7
 const STEM = 0x4d3a22;
 const FUNGUS = [0xc9a46a, 0xd8b98a, 0xb98f58], FOXFIRE = [0xd5e2c0, 0xc4d4aa];
 const LEEK = [0x86a86a, 0x96b67a, 0x6f8f56], SPROUT = [0x3f6b33, 0x4a7a3a, 0x55873f];
-const FLOWER = { stem: 0x5e8a34, white: 0xf6f2e8, eye: 0xf2c94c, yellow: 0xf0d24a, seed: 0xf4f1ea };
+export const FLOWER = { stem: 0x5e8a34, white: 0xf6f2e8, eye: 0xf2c94c, yellow: 0xf0d24a, seed: 0xf4f1ea };
 // toadstools are pale on the Woodsman's red boards and brown against the Mason's grey stone
 const CAP = { 1: 0xffffff, 2: 0xc4946a };
 

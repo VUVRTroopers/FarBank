@@ -18,6 +18,7 @@ import { toSgf, toLink, fromLink, readRecord, fileName } from './record.js';
 import { Coach } from './coach.js';
 import { explain, critique, TIPS } from './reasons.js';
 import { sightings } from './sightings.js';
+import { safely, stumbled, stumbles } from './safely.js';
 
 const $ = id => document.getElementById(id);
 const STORE_KEY = 'farbank.v1';
@@ -192,7 +193,7 @@ function updateLight(instant = false) {
   stage.world.setFireBoost(stage.world.campfire, fire(info && info.sides[WOOD]), instant);
   stage.world.setFireBoost(stage.world.brazier, fire(info && info.sides[STONE]), instant);
   // and the keeper may come out to watch when a side is one move from crossing
-  if (g && app.review < 0 && app.phase === 'play' && !instant) stage.keeper.tension(!!info && (info.sides[WOOD].level >= LAMPS.THREAT || info.sides[STONE].level >= LAMPS.THREAT));
+  if (g && app.review < 0 && app.phase === 'play' && !instant) stage.tension(!!info && (info.sides[WOOD].level >= LAMPS.THREAT || info.sides[STONE].level >= LAMPS.THREAT));
 }
 
 function syncSettingsForm() {
@@ -737,8 +738,8 @@ function nextTurn() {
   const p = g.toMove;
   turnSign();
   updateCards(); updateTools();
-  castWatch();
-  coachTurn();
+  safely('The builders', castWatch);
+  safely('The coach', coachTurn);
   if (app.seats[p] === 'cpu') { think(); return; }
   if (app.seats[p] === 'remote') { refreshHover(); return; }
   if ((vsCpu() || onlineGame()) && g.moves.length) sound.play('turn', { delay: 0.35 });
@@ -783,6 +784,15 @@ async function think() {
   playMove(cell);
 }
 
+// Show a move. The game itself has already moved on, so if the drawing trips, the board is set out afresh
+// from the position and play goes on: a slip in the picture must never leave a player waiting.
+function drawMove(fn) {
+  try { fn(stage.board); } catch (err) {
+    stumbled('Showing a move', err);
+    safely('Setting out the board', () => { stage.board.sync(app.game.cells); stage.board.setLastMove(app.game.lastCell); });
+  }
+}
+
 function playMove(cell) {
   const g = app.game, p = g.toMove, ply = g.moves.length, lastQ = g.lastCell;
   // the coach judges the player's builds (not an opening made under the swap rule)
@@ -791,13 +801,14 @@ function playMove(cell) {
   if (!m) return false;
   clearPending();
   if (app.seats[p] === 'human') { hideNote(); setHeat(false); }
-  if (before) judgeMove(g, before, cell, ply, lastQ);
-  const board = stage.board;
-  board.setHint(-1);
-  board.place(cell, p, { fast: reducedMotion() });
-  board.setLastMove(cell);
-  if (app.cursor === cell) board.setHover(-1, p, false);
-  if (app.seats[p] !== 'human') stage.ensureVisible(...board.cellPos(cell), 70);   // zoomed in elsewhere: look over
+  if (before) safely('The coach', () => judgeMove(g, before, cell, ply, lastQ));
+  drawMove(board => {
+    board.setHint(-1);
+    board.place(cell, p, { fast: reducedMotion() });
+    board.setLastMove(cell);
+    if (app.cursor === cell) board.setHover(-1, p, false);
+    if (app.seats[p] !== 'human') stage.ensureVisible(...board.cellPos(cell), 70);   // zoomed in elsewhere: look over
+  });
   if (onlineGame() && app.seats[p] === 'human') online.moved(g, app.clock);
   maybeTellZoom();
   announce(`${NAME[p]} builds on ${cellName(g.n, cell)}.`);
@@ -812,9 +823,11 @@ function doSwap() {
   clearPending();
   hideNote();
   setHeat(false);
-  stage.board.setHint(-1);
-  stage.board.swap(m.from, m.to);
-  stage.board.setLastMove(m.to);
+  drawMove(board => {
+    board.setHint(-1);
+    board.swap(m.from, m.to);
+    board.setLastMove(m.to);
+  });
   const msg = `The Mason claims the opening: the deck on ${cellName(g.n, m.from)} becomes a tower on ${cellName(g.n, m.to)}.`;
   if (onlineGame() && app.seats[STONE] === 'human') online.moved(g, app.clock);
   toast(watching() || spectating() ? `${nameThere(STONE) || 'The Mason'} claims the opening.` : app.seats[STONE] === 'cpu' ? 'The Mason claims your opening! Build again.' : app.seats[STONE] === 'remote' ? `${oppName()} claims your opening! Build again.` : 'You claim the opening.', 3400);
@@ -823,10 +836,10 @@ function doSwap() {
 }
 
 function afterMove() {
-  updateLight();
+  save();
+  safely('The passing day', updateLight);
   updateLedger();
   updateTools();
-  save();
   if (app.game.over) {
     app.phase = 'over';
     updateCards(); updateTools();
@@ -2423,7 +2436,7 @@ function celebrate(w, path, youLost) {
     const board = stage.board, cast = stage.cast, g = app.game;
     const hero = cast.get(KIND[w]), loser = cast.get(KIND[other(w)]);
     loser.goHome(); loser.sulk();
-    stage.keeper.celebrate();             // the keeper comes out onto the step to clap
+    stage.applaud();                      // the keeper comes out onto the step to clap
     let rung = false;                     // one closing tune a game, even if the walk is skipped once it has begun
     const finale = () => { if (!rung) sound.play(youLost ? 'lose' : 'fanfare', { winner: w }); rung = true; };
     if (!path) { board.victoryBegin(w); hero.goHome(); hero.cheer(); finale(); setTimeout(resolve, 1200); return; }
@@ -2973,7 +2986,7 @@ async function boot(data) {
   matchMedia('(prefers-reduced-motion: reduce)').addEventListener?.('change', applySettings);
   window.claude?.hot?.snapshot?.(() => snapshot());
   registerOffline();
-  window.__farbank = { app, stage, sound, brain, online, coach };   // a handle for debugging from the console
+  window.__farbank = { app, stage, sound, brain, online, coach, stumbles };   // a handle for debugging from the console
 
   // first frame, then lift the curtain
   requestAnimationFrame(frame);
@@ -2994,6 +3007,7 @@ async function boot(data) {
 
 let last = performance.now();
 function frame(now) {
+  requestAnimationFrame(frame);        // asked for first, so that nothing below can stop the picture for good
   // Animation steps are capped so a stall never makes things jump, but the clocks run on real time.
   const real = Math.max(0, (now - last) / 1000), dt = Math.min(0.05, real);
   last = now;
@@ -3006,7 +3020,7 @@ function frame(now) {
   }
   tickClock(Math.min(1, real));
   if (onlineGame()) netFrame();
-  updateAges();
+  safely('The growth on the pieces', updateAges);
   stage.frame(dt, now / 1000);
   // the view moved under a still mouse (zooming, sliding): the cell beneath it has changed
   const v = stage.view;
@@ -3017,7 +3031,6 @@ function frame(now) {
   }
   nightTimer -= dt;
   if (nightTimer <= 0) { nightTimer = 2; sound.setNight(stage.world.nightness); }
-  requestAnimationFrame(frame);
 }
 let nightTimer = 0;
 let lastView = { x: 0, y: 0, s: 0 };

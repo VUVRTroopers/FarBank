@@ -11,6 +11,7 @@ import * as P from './props.js';
 import { analyse } from './analysis.js';
 import { Structures } from './structures.js';
 import { Wildlife } from './wildlife.js';
+import { safely, stumbled, ForShow } from './safely.js';
 import * as Tm from './timber.js';
 import { assemblyPace } from './tunes.js';
 
@@ -93,10 +94,12 @@ class Tweens {
       if (tw.dead) continue;
       if (this.now < tw.t0) { keep.push(tw); continue; }
       const t = tw.dur > 0 ? clamp((this.now - tw.t0) / tw.dur, 0, 1) : 1;
-      tw.fn(t, !tw.started);
-      tw.started = true;
-      if (tw.dead) continue;              // its own step cancelled it
-      if (t >= 1) { tw.dead = true; if (tw.done) tw.done(); } else keep.push(tw);
+      try {
+        tw.fn(t, !tw.started);
+        tw.started = true;
+        if (tw.dead) continue;            // its own step cancelled it
+        if (t >= 1) { tw.dead = true; if (tw.done) tw.done(); } else keep.push(tw);
+      } catch (err) { tw.dead = true; stumbled('A step of an animation', err); }   // one that trips is dropped: the rest go on
     }
     // cleared from a callback: keep what was added since, drop the rest
     this.list = this.list === list ? keep : this.list.concat(keep.filter(tw => !tw.dead));
@@ -153,6 +156,7 @@ export class Board3D {
       roofBase: (TOWER0.cap + 0.06) * K, roofR: 0.33 * K, roofH: 0.13 * K,   // the six-sided cone of a roof
     };
     this.wild = new Wildlife(this);
+    this.wildLife = new ForShow('The life on the board', () => this.wild.tidy());
   }
 
   // ---- building ---------------------------------------------------------------------------------
@@ -229,7 +233,8 @@ export class Board3D {
     this.buildMarkers();
     this.buildLabels();
     this.st.build(n);
-    this.wild.build(n);
+    this.wildLife.fresh();
+    this.showOff('build', n);
   }
 
   buildEdges() {
@@ -581,7 +586,7 @@ export class Board3D {
     this.slotLink.clear();
     this.refreshLinks(true);
     this.setHover(-1, WOOD, false);
-    this.wild.resync();
+    this.showOff('resync');
   }
 
   // A cell's content is changing: stop whatever was animating it, and hand back an owner for what comes next.
@@ -640,13 +645,16 @@ export class Board3D {
     if (p.mesh.instanceColor) p.mesh.instanceColor.needsUpdate = true;
   }
 
+  // Tell the life on the board something. It is only for show, so nothing that goes wrong in it can stop a move.
+  showOff(what, ...args) { safely(`The life on the board (${what})`, () => this.wild[what](...args)); }
+
   // Animated placement. Returns the time (s) until it has settled.
   // `quiet`: one of many pieces going up at once (assemble), so no sounds or sparkle of its own.
   place(i, player, { fast = false, quiet = false } = {}) {
     const tok = this.renew(i);
     this.clearPiece(i);
     this.cells[i] = player;
-    this.wild.disturb(i);
+    this.showOff('disturb', i);
     if (this.hover === i) this.setHover(i, player, false);
     const parts = this.makePiece(i, player, 0);
     const T = { add: (delay, dur, fn, done) => this.tweens.add(delay, dur, fn, done, tok) };
@@ -707,7 +715,7 @@ export class Board3D {
     const tok = this.renew(i);
     const st = this.pieceState[i];
     this.cells[i] = EMPTY;
-    this.wild.vacate(i);
+    this.showOff('vacate', i);
     this.refreshLinks(false);
     if (!st) return 0;
     const speed = fast ? 0.6 : 1;
@@ -730,7 +738,7 @@ export class Board3D {
     const tok = this.renew(from);
     const st = this.pieceState[from];
     this.cells[from] = EMPTY;
-    this.wild.vacate(from);
+    this.showOff('vacate', from);
     this.refreshLinks(false);
     if (st) {
       const [x, , z] = this.cellPos(from);
@@ -877,7 +885,7 @@ export class Board3D {
   // winning chain (call it as the winner reaches each), edgeGlow() celebrates a goal edge.
   victoryBegin(winner, path = null) {
     this.winner = winner;
-    this.wild.scatter();
+    this.showOff('scatter');
     if (path) this.st.victoryBegin(path, winner);
     this.tweens.add(0, 0.8, t => {
       this.dim = 1 - 0.28 * t;
@@ -1003,7 +1011,7 @@ export class Board3D {
     }
     const lampScale = 0.45 + 0.55 * clamp(this.world.tod.lamp / 1.5, 0, 1.5);
     this.st.update(dt, time, lampScale);
-    this.wild.update(dt, time);
+    this.wildLife.step(() => this.wild.update(dt, time));
     // hover ring + ghost follow the lifted column
     if (this.hoverRing.visible && this.hover >= 0) {
       const [x, y, z] = this.cellPos(this.hover);
