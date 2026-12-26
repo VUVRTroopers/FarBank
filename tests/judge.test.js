@@ -58,13 +58,13 @@ test('all ten levels play legal moves on every board, with the judge or without 
   }
 });
 
-test('from the third level up, a win in one is never overlooked; the first may miss yours', () => {
+test('only the first level may overlook that you are about to win, and none its own win', () => {
   const n = 7, s = createSearcher(n), line = new Int8Array(n * n);
   for (let c = 0; c < n - 1; c++) line[at(n, 3, c)] = WOOD;
   line[at(n, 4, 0)] = line[at(n, 2, 2)] = line[at(n, 2, n - 1)] = STONE;
   const plays = (toMove, level) => s.choose({ cells: line, toMove, level, judge }).move, gap = at(n, 3, n - 1);
   for (let level = 1; level <= 10; level++) assert.equal(plays(WOOD, level), gap, `level ${level} takes its win`);
-  for (let level = 3; level <= 10; level++) for (let k = 0; k < 5; k++) assert.equal(plays(STONE, level), gap, `level ${level} blocks yours`);
+  for (let level = 2; level <= 10; level++) for (let k = 0; k < 5; k++) assert.equal(plays(STONE, level), gap, `level ${level} blocks yours`);
 });
 
 for (const [name, j] of [['the judge', judge], ['its twin', twin]]) {

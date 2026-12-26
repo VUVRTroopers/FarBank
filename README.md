@@ -150,6 +150,7 @@ npm run stamp
 | the tunes that open, swap, win and lose a game | `js/tunes.js` |
 | the rules, board sizes and swap rule | `js/hex.js` |
 | the menu's rails, seats and pictures | `js/controls.js` |
+| the ten levels' names | `js/levels.js` |
 | what earns a crest, and how it is drawn | `js/marks.js`, `js/sprites.js` (`markArt`) |
 
 <details>

@@ -2782,7 +2782,7 @@ function updateCards() {
     const net = onlineGame(), remote = net && seat === 'remote', away = remote && online.phase === 'playing' && online.away;
     const there = lookingOn() ? nameThere(p) : '', gone = spectating() && !!online.look && !!online.look.now && online.look.now.away[p] && app.phase === 'play';
     card.querySelector('.name').textContent = (vsCpu() || net) && seat === 'human' ? 'You' : remote ? oppName() : there || NAME[p];
-    card.querySelector('.role').textContent = spectating() ? `${NAME[p]}${gone ? ' · away' : ''}` : there ? `${NAME[p]} · ${p === WOOD ? 'bank to bank' : 'falls to falls'}` : cpuSeat ? `Computer · ${levelName(levelOf(p))}` : remote ? (online.phase !== 'playing' ? `${NAME[p]} · waiting for a player` : away ? `${NAME[p]} · away` : `${NAME[p]} · online`) : vsCpu() || net ? `${NAME[p]} · ${GOAL[p].toLowerCase()}` : GOAL[p];
+    card.querySelector('.role').textContent = spectating() ? `${NAME[p]}${gone ? ' · away' : ''}` : there ? `${NAME[p]} · ${p === WOOD ? 'bank to bank' : 'falls to falls'}` : cpuSeat ? `Computer · ${levelName(levelOf(p)).replace(' ', '\u00a0')}` : remote ? (online.phase !== 'playing' ? `${NAME[p]} · waiting for a player` : away ? `${NAME[p]} · away` : `${NAME[p]} · online`) : vsCpu() || net ? `${NAME[p]} · ${GOAL[p].toLowerCase()}` : GOAL[p];
     card.setAttribute('aria-label', `${NAME[p]}${there ? `, ${there}${gone ? ', away' : ''}` : cpuSeat ? `, computer, ${levelName(levelOf(p))}` : remote ? `, ${oppName()}, online${away ? ', away' : ''}` : vsCpu() || net ? ', you' : ''}`);
     card.classList.toggle('away', away || gone);
     const toMove = !!g && app.phase === 'play' && g.toMove === p;

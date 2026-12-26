@@ -9,8 +9,9 @@ export const tradeOf = level => (level >= TOP ? 4 : Math.ceil(level / 3));      
 export const stepOf = level => (level >= TOP ? 0 : (level - 1) % 3 + 1);                 // 1 to 3, or 0 for the Master
 export const levelName = level => TRADES[tradeOf(level)] + STEPS[stepOf(level)];
 
-// From when there were four levels, one for each trade: where each of those stands among the ten.
-export const FROM_FOUR = [0, 2, 5, 8, TOP];
+// From when there were four levels, one for each trade: where each of those stands among the ten (as
+// their matches against these came out, on the big boards).
+export const FROM_FOUR = [0, 3, 5, 8, TOP];
 const OLD = { apprentice: 1, journeyman: 2, foreman: 3, master: 4 };
 
 // A level from anywhere (the menu, a saved game of either age), as a number from 1 to 10.

@@ -18,22 +18,23 @@ import { geometry, DIRS, WOOD, STONE, EMPTY } from './hex.js';
 import { createFinisher } from './finish.js';
 
 // The computer's ten levels (named in levels.js). They all play from the same network, and each looks at
-// so many positions (`looks`) before it moves. From level 6 up it plays the best it found; below that it
-// is less and less careful, choosing among the moves that caught its eye, and the looser it is (`loose`)
-// the less it minds which. The first two may even overlook that you're about to win (`misses`). Each was
-// set by matches on every board, to beat the one before it about two times in three (see
-// tools/judge/ladder.mjs), so where one figure wouldn't do for all four boards there is one for each,
-// from 7×7 to 13×13. The Master has no limit but the clock.
+// so many positions (`looks`) before it moves. The higher ones play the best move they found; the lower
+// ones are careless, choosing among all the moves that caught their eye, and the looser one is (`loose`)
+// the less it minds which. The first may even overlook that you're about to win (`misses`). They were set
+// by matches, some 12,000 games, so that each is the same step up from the one before: it wins about two
+// games in three on 7×7 and three in four on 13×13, where there is more to know. Where one figure
+// wouldn't do for all four boards there is one for each, smallest first. The Master has no limit but the
+// clock. To see how they stand to each other now, run tools/judge/ladder.mjs.
 const LADDER = [
-  { looks: 60, loose: [2.5, 2.5, 2.5, 2.5], misses: 0.4 },
-  { looks: 60, loose: [1.7, 1.7, 1.7, 1.7], misses: 0.15 },
-  { looks: 60, loose: [1.2, 1.2, 1.2, 1.2] },
-  { looks: 100, loose: [0.8, 0.8, 0.8, 0.8] },
-  { looks: 130, loose: [0.5, 0.5, 0.5, 0.5] },
-  { looks: 130 },
-  { looks: 400 },
-  { looks: 1200 },
-  { looks: 3600 },
+  { looks: 60, loose: 2.5, misses: 0.4 },
+  { looks: 60, loose: 1.6 },
+  { looks: 62, loose: 1.15 },
+  { looks: 85, loose: 0.9 },
+  { looks: 112, loose: [0.55, 0.65, 0.66, 0.69] },
+  { looks: [390, 154, 130, 130], loose: [0, 0, 0.2, 0.2] },
+  { looks: [800, 620, 430, 515] },
+  { looks: [1900, 2250, 1400, 2000] },
+  { looks: [5500, 9200, 6900, 8250] },
 ];
 const forBoard = (v, n) => (Array.isArray(v) ? v[Math.min(3, Math.max(0, Math.round((n - 7) / 2)))] : v);
 
