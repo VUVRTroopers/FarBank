@@ -1,14 +1,13 @@
 // The menu's controls. Underneath they are plain radio buttons, so the arrow keys, screen readers and
 // the form itself treat them as such; here they get their looks and their feel:
-//  - rails: a row of pegs to slide along (or tap), beside a picture that changes with them. Skill shows
-//    the crest there is to win, Board a small board that grows, Clock a dial that fills.
+//  - rails: a row of pegs to slide along (or tap), beside a picture that changes with them. Skill, a
+//    climb of ten, shows the crest there is to win, Board a small board that grows, Clock a dial that fills.
 //  - seats: the two players' cards, to sit down at one, with a die between them for either.
 
-import { drawPortrait, icon, markArt, pegArt, paintArt } from './sprites.js';
+import { drawPortrait, icon, markArt, pegArt, studArt, paintArt } from './sprites.js';
+import { levelName } from './levels.js';
 
-const LEVELS = ['apprentice', 'journeyman', 'foreman', 'master'];
 const SIZES = [7, 9, 11, 13];
-const NAMES = { apprentice: 'Apprentice', journeyman: 'Journeyman', foreman: 'Foreman', master: 'Master' };
 const rails = [];
 let calm = () => false, tick = () => {}, sizeNow = 2;
 
@@ -85,9 +84,9 @@ function drawDial(canvas, min) {
 
 const KINDS = {
   skill: {
-    value: v => NAMES[v],
-    pic: (rail, v) => paintArt(rail.pic, markArt({ level: LEVELS.indexOf(v) + 1, size: sizeNow }), 2),
-    peg: (canvas, v, on) => paintArt(canvas, markArt({ level: LEVELS.indexOf(v) + 1, size: sizeNow }, true), on ? 3 : 2),
+    value: v => levelName(Number(v)),
+    pic: (rail, v) => paintArt(rail.pic, markArt({ level: Number(v), size: sizeNow }), 2),
+    peg: (canvas, v, on) => paintArt(canvas, on ? markArt({ level: Number(v), size: sizeNow }, true) : studArt(Number(v)), on ? 2.5 : 1.5),
   },
   size: {
     value: v => `${v}×${v}`,
@@ -104,6 +103,7 @@ const KINDS = {
 function makeRail(field) {
   const kind = KINDS[field.dataset.rail], opts = field.querySelector('.opts'), inputs = [...field.querySelectorAll('input')];
   const rail = { field, kind, inputs, opts, pic: field.querySelector('.rail-pic'), value: field.querySelector('.rail-value'), key: '' };
+  opts.style.setProperty('--n', inputs.length);
   for (const el of inputs) el.nextElementSibling.innerHTML = '<canvas></canvas>';
   // Slide along it. A press alone is left to the radio button under it, and a drag up or down to the
   // page, so scrolling past on a phone changes nothing.

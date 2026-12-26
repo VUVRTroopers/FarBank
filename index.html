@@ -27,7 +27,7 @@
 <meta property="og:image:alt" content="FarBank: a hex board spanning a river gorge at golden hour, red timber decks and blue stone towers racing across it, with a log cabin, pines and a campfire on the banks.">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preload" href="fonts/pixelify-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=30c30a8992">
+<link rel="stylesheet" href="style.css?v=c1be79f832">
 </head>
 <body>
 <div id="safe-probe" class="safe-probe" aria-hidden="true"></div>
@@ -199,10 +199,16 @@
         <span class="rail-face" aria-hidden="true"><canvas class="rail-pic"></canvas></span>
         <span class="rail-says" aria-hidden="true"><span class="rail-name" data-who="wood">Woodsman</span><b class="rail-value"></b></span>
         <div class="opts">
-          <label title="Apprentice"><input type="radio" name="levelw" value="apprentice" aria-label="Apprentice"><span></span></label>
-          <label title="Journeyman"><input type="radio" name="levelw" value="journeyman" aria-label="Journeyman"><span></span></label>
-          <label title="Foreman"><input type="radio" name="levelw" value="foreman" aria-label="Foreman"><span></span></label>
-          <label title="Master"><input type="radio" name="levelw" value="master" checked aria-label="Master"><span></span></label>
+          <label title="Apprentice I"><input type="radio" name="levelw" value="1" aria-label="Apprentice I"><span></span></label>
+          <label title="Apprentice II"><input type="radio" name="levelw" value="2" aria-label="Apprentice II"><span></span></label>
+          <label title="Apprentice III"><input type="radio" name="levelw" value="3" aria-label="Apprentice III"><span></span></label>
+          <label title="Journeyman I"><input type="radio" name="levelw" value="4" aria-label="Journeyman I"><span></span></label>
+          <label title="Journeyman II"><input type="radio" name="levelw" value="5" aria-label="Journeyman II"><span></span></label>
+          <label title="Journeyman III"><input type="radio" name="levelw" value="6" aria-label="Journeyman III"><span></span></label>
+          <label title="Foreman I"><input type="radio" name="levelw" value="7" aria-label="Foreman I"><span></span></label>
+          <label title="Foreman II"><input type="radio" name="levelw" value="8" aria-label="Foreman II"><span></span></label>
+          <label title="Foreman III"><input type="radio" name="levelw" value="9" aria-label="Foreman III"><span></span></label>
+          <label title="Master"><input type="radio" name="levelw" value="10" checked aria-label="Master"><span></span></label>
         </div>
       </div>
     </fieldset>
@@ -212,10 +218,16 @@
         <span class="rail-face" aria-hidden="true"><canvas class="rail-pic"></canvas></span>
         <span class="rail-says" aria-hidden="true"><span class="rail-name" id="f-level-name">Computer</span><b class="rail-value"></b></span>
         <div class="opts">
-          <label title="Apprentice"><input type="radio" name="level" value="apprentice" aria-label="Apprentice"><span></span></label>
-          <label title="Journeyman"><input type="radio" name="level" value="journeyman" checked aria-label="Journeyman"><span></span></label>
-          <label title="Foreman"><input type="radio" name="level" value="foreman" aria-label="Foreman"><span></span></label>
-          <label title="Master"><input type="radio" name="level" value="master" aria-label="Master"><span></span></label>
+          <label title="Apprentice I"><input type="radio" name="level" value="1" aria-label="Apprentice I"><span></span></label>
+          <label title="Apprentice II"><input type="radio" name="level" value="2" aria-label="Apprentice II"><span></span></label>
+          <label title="Apprentice III"><input type="radio" name="level" value="3" aria-label="Apprentice III"><span></span></label>
+          <label title="Journeyman I"><input type="radio" name="level" value="4" checked aria-label="Journeyman I"><span></span></label>
+          <label title="Journeyman II"><input type="radio" name="level" value="5" aria-label="Journeyman II"><span></span></label>
+          <label title="Journeyman III"><input type="radio" name="level" value="6" aria-label="Journeyman III"><span></span></label>
+          <label title="Foreman I"><input type="radio" name="level" value="7" aria-label="Foreman I"><span></span></label>
+          <label title="Foreman II"><input type="radio" name="level" value="8" aria-label="Foreman II"><span></span></label>
+          <label title="Foreman III"><input type="radio" name="level" value="9" aria-label="Foreman III"><span></span></label>
+          <label title="Master"><input type="radio" name="level" value="10" aria-label="Master"><span></span></label>
         </div>
       </div>
     </fieldset>
@@ -390,57 +402,58 @@
 <script type="importmap">
 {
   "imports": {
-    "./js/ai-worker.js": "./js/ai-worker.js?v=30c30a8992",
-    "./js/ai.js": "./js/ai.js?v=30c30a8992",
-    "./js/analysis.js": "./js/analysis.js?v=30c30a8992",
-    "./js/audio.js": "./js/audio.js?v=30c30a8992",
-    "./js/birds.js": "./js/birds.js?v=30c30a8992",
-    "./js/board.js": "./js/board.js?v=30c30a8992",
-    "./js/bow.js": "./js/bow.js?v=30c30a8992",
-    "./js/brain.js": "./js/brain.js?v=30c30a8992",
-    "./js/characters.js": "./js/characters.js?v=30c30a8992",
-    "./js/coach.js": "./js/coach.js?v=30c30a8992",
-    "./js/controls.js": "./js/controls.js?v=30c30a8992",
-    "./js/cranes.js": "./js/cranes.js?v=30c30a8992",
-    "./js/fauna.js": "./js/fauna.js?v=30c30a8992",
-    "./js/finish.js": "./js/finish.js?v=30c30a8992",
-    "./js/firebase-config.js": "./js/firebase-config.js?v=30c30a8992",
-    "./js/firebase-room.js": "./js/firebase-room.js?v=30c30a8992",
-    "./js/fx.js": "./js/fx.js?v=30c30a8992",
-    "./js/geo.js": "./js/geo.js?v=30c30a8992",
-    "./js/gorge.js": "./js/gorge.js?v=30c30a8992",
-    "./js/growth.js": "./js/growth.js?v=30c30a8992",
-    "./js/hex.js": "./js/hex.js?v=30c30a8992",
-    "./js/hurry.js": "./js/hurry.js?v=30c30a8992",
-    "./js/judge-weights.js": "./js/judge-weights.js?v=30c30a8992",
-    "./js/judge.js": "./js/judge.js?v=30c30a8992",
-    "./js/keeper.js": "./js/keeper.js?v=30c30a8992",
-    "./js/main.js": "./js/main.js?v=30c30a8992",
-    "./js/marks.js": "./js/marks.js?v=30c30a8992",
-    "./js/netplay.js": "./js/netplay.js?v=30c30a8992",
-    "./js/online.js": "./js/online.js?v=30c30a8992",
-    "./js/pebble.js": "./js/pebble.js?v=30c30a8992",
-    "./js/pixel.js": "./js/pixel.js?v=30c30a8992",
-    "./js/props.js": "./js/props.js?v=30c30a8992",
-    "./js/reasons.js": "./js/reasons.js?v=30c30a8992",
-    "./js/record.js": "./js/record.js?v=30c30a8992",
-    "./js/runners.js": "./js/runners.js?v=30c30a8992",
-    "./js/safely.js": "./js/safely.js?v=30c30a8992",
-    "./js/sightings.js": "./js/sightings.js?v=30c30a8992",
-    "./js/sprites.js": "./js/sprites.js?v=30c30a8992",
-    "./js/stage.js": "./js/stage.js?v=30c30a8992",
-    "./js/structures.js": "./js/structures.js?v=30c30a8992",
-    "./js/taps.js": "./js/taps.js?v=30c30a8992",
-    "./js/textures.js": "./js/textures.js?v=30c30a8992",
-    "./js/three.js": "./js/three.js?v=30c30a8992",
-    "./js/timber.js": "./js/timber.js?v=30c30a8992",
-    "./js/tunes.js": "./js/tunes.js?v=30c30a8992",
-    "./js/wildlife.js": "./js/wildlife.js?v=30c30a8992",
-    "./js/world.js": "./js/world.js?v=30c30a8992"
+    "./js/ai-worker.js": "./js/ai-worker.js?v=c1be79f832",
+    "./js/ai.js": "./js/ai.js?v=c1be79f832",
+    "./js/analysis.js": "./js/analysis.js?v=c1be79f832",
+    "./js/audio.js": "./js/audio.js?v=c1be79f832",
+    "./js/birds.js": "./js/birds.js?v=c1be79f832",
+    "./js/board.js": "./js/board.js?v=c1be79f832",
+    "./js/bow.js": "./js/bow.js?v=c1be79f832",
+    "./js/brain.js": "./js/brain.js?v=c1be79f832",
+    "./js/characters.js": "./js/characters.js?v=c1be79f832",
+    "./js/coach.js": "./js/coach.js?v=c1be79f832",
+    "./js/controls.js": "./js/controls.js?v=c1be79f832",
+    "./js/cranes.js": "./js/cranes.js?v=c1be79f832",
+    "./js/fauna.js": "./js/fauna.js?v=c1be79f832",
+    "./js/finish.js": "./js/finish.js?v=c1be79f832",
+    "./js/firebase-config.js": "./js/firebase-config.js?v=c1be79f832",
+    "./js/firebase-room.js": "./js/firebase-room.js?v=c1be79f832",
+    "./js/fx.js": "./js/fx.js?v=c1be79f832",
+    "./js/geo.js": "./js/geo.js?v=c1be79f832",
+    "./js/gorge.js": "./js/gorge.js?v=c1be79f832",
+    "./js/growth.js": "./js/growth.js?v=c1be79f832",
+    "./js/hex.js": "./js/hex.js?v=c1be79f832",
+    "./js/hurry.js": "./js/hurry.js?v=c1be79f832",
+    "./js/judge-weights.js": "./js/judge-weights.js?v=c1be79f832",
+    "./js/judge.js": "./js/judge.js?v=c1be79f832",
+    "./js/keeper.js": "./js/keeper.js?v=c1be79f832",
+    "./js/levels.js": "./js/levels.js?v=c1be79f832",
+    "./js/main.js": "./js/main.js?v=c1be79f832",
+    "./js/marks.js": "./js/marks.js?v=c1be79f832",
+    "./js/netplay.js": "./js/netplay.js?v=c1be79f832",
+    "./js/online.js": "./js/online.js?v=c1be79f832",
+    "./js/pebble.js": "./js/pebble.js?v=c1be79f832",
+    "./js/pixel.js": "./js/pixel.js?v=c1be79f832",
+    "./js/props.js": "./js/props.js?v=c1be79f832",
+    "./js/reasons.js": "./js/reasons.js?v=c1be79f832",
+    "./js/record.js": "./js/record.js?v=c1be79f832",
+    "./js/runners.js": "./js/runners.js?v=c1be79f832",
+    "./js/safely.js": "./js/safely.js?v=c1be79f832",
+    "./js/sightings.js": "./js/sightings.js?v=c1be79f832",
+    "./js/sprites.js": "./js/sprites.js?v=c1be79f832",
+    "./js/stage.js": "./js/stage.js?v=c1be79f832",
+    "./js/structures.js": "./js/structures.js?v=c1be79f832",
+    "./js/taps.js": "./js/taps.js?v=c1be79f832",
+    "./js/textures.js": "./js/textures.js?v=c1be79f832",
+    "./js/three.js": "./js/three.js?v=c1be79f832",
+    "./js/timber.js": "./js/timber.js?v=c1be79f832",
+    "./js/tunes.js": "./js/tunes.js?v=c1be79f832",
+    "./js/wildlife.js": "./js/wildlife.js?v=c1be79f832",
+    "./js/world.js": "./js/world.js?v=c1be79f832"
   }
 }
 </script>
-<script type="module" src="js/main.js?v=30c30a8992"></script>
+<script type="module" src="js/main.js?v=c1be79f832"></script>
 <!-- stamp: end -->
 </body>
 </html>

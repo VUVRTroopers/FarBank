@@ -42,11 +42,29 @@ test('the judge can tell who stands better, from either side', () => {
   assert.ok(judge.run(n, flipped, hunches) < 0.35, 'the same seen from the other side: losing');
 });
 
-test('Master asks the judge on the big boards only; the coach on all of them', () => {
-  for (const n of [7, 9]) assert.equal(asksJudge('foreman', n), false);
-  for (const n of [11, 13]) assert.equal(asksJudge('foreman', n), true);
-  for (const n of [7, 9, 11, 13]) { assert.equal(asksJudge('coach', n), true); assert.equal(asksJudge('master', n), true); assert.equal(asksJudge('journeyman', n), false); assert.equal(asksJudge('apprentice', n), false); }
+test('every level asks the judge, and so does the coach', () => {
+  for (const n of [7, 9, 11, 13]) for (const level of [1, 5, 10, 'hint', 'coach']) assert.equal(asksJudge(level, n), true);
   assert.equal(asksJudge('nobody', 13), false);
+});
+
+test('all ten levels play legal moves on every board, with the judge or without it', () => {
+  for (const n of [7, 9, 11, 13]) {
+    const s = createSearcher(n), cells = scatter(n, 8, 3 + n);
+    for (let level = 1; level <= 9; level++) for (const j of [judge, null]) {
+      const job = s.start({ cells, toMove: WOOD, level, judge: j }), t0 = performance.now();
+      while (!job.done && performance.now() - t0 < 60) job.run(20);
+      if (job.done) assert.equal(cells[job.result.move], EMPTY, `level ${level} on ${n}`);
+    }
+  }
+});
+
+test('from the third level up, a win in one is never overlooked; the first may miss yours', () => {
+  const n = 7, s = createSearcher(n), line = new Int8Array(n * n);
+  for (let c = 0; c < n - 1; c++) line[at(n, 3, c)] = WOOD;
+  line[at(n, 4, 0)] = line[at(n, 2, 2)] = line[at(n, 2, n - 1)] = STONE;
+  const plays = (toMove, level) => s.choose({ cells: line, toMove, level, judge }).move, gap = at(n, 3, n - 1);
+  for (let level = 1; level <= 10; level++) assert.equal(plays(WOOD, level), gap, `level ${level} takes its win`);
+  for (let level = 3; level <= 10; level++) for (let k = 0; k < 5; k++) assert.equal(plays(STONE, level), gap, `level ${level} blocks yours`);
 });
 
 for (const [name, j] of [['the judge', judge], ['its twin', twin]]) {
@@ -54,7 +72,7 @@ for (const [name, j] of [['the judge', judge], ['its twin', twin]]) {
     for (const n of [11, 13]) {
       const s = createSearcher(n), cells = scatter(n, 10, 99 + n);
       for (const toMove of [WOOD, STONE]) {
-        const job = s.start({ cells, toMove, level: 'master', judge: j });
+        const job = s.start({ cells, toMove, level: 10, judge: j });
         const t0 = performance.now();
         while (!job.done && performance.now() - t0 < 200) job.run(50);
         assert.ok(job.done || job.iterations > 0);
@@ -71,14 +89,14 @@ for (const [name, j] of [['the judge', judge], ['its twin', twin]]) {
       for (let c = 0; c < n - 1; c++) line[at(n, 4, c)] = WOOD;
       line[at(n, 5, 0)] = line[at(n, 3, 2)] = STONE;
       line[at(n, 3, n - 1)] = STONE;
-      assert.deepEqual([s.choose({ cells: line, toMove: WOOD, level: 'master', judge: j }).move], [at(n, 4, n - 1)], 'wins');
-      assert.equal(s.choose({ cells: line, toMove: STONE, level: 'master', judge: j }).move, at(n, 4, n - 1), 'blocks');
+      assert.deepEqual([s.choose({ cells: line, toMove: WOOD, level: 10, judge: j }).move], [at(n, 4, n - 1)], 'wins');
+      assert.equal(s.choose({ cells: line, toMove: STONE, level: 10, judge: j }).move, at(n, 4, n - 1), 'blocks');
     }
   });
 }
 
 test('without a judge, Master still plays on a big board', () => {
-  const n = 11, s = createSearcher(n), cells = scatter(n, 8, 5), job = s.start({ cells, toMove: WOOD, level: 'master' });
+  const n = 11, s = createSearcher(n), cells = scatter(n, 8, 5), job = s.start({ cells, toMove: WOOD, level: 10 });
   while (!job.done) job.run(1e9);
   assert.equal(cells[job.result.move], EMPTY);
   assert.equal(job.result.judged, false);

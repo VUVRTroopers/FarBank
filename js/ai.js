@@ -1,5 +1,4 @@
-// FarBank's CPU opponent: Monte-Carlo tree search with RAVE (rapid action value estimation), guided at
-// the higher levels by a small neural network, the judge (see judge.js).
+// FarBank's CPU opponent: Monte-Carlo tree search with RAVE (rapid action value estimation), guided by a small neural network, the judge (see judge.js).
 //
 // Hex suits this well. A random playout can fill the whole board, which always has exactly one winner,
 // and since only the final colouring matters, "all moves as first" statistics are unusually reliable.
@@ -18,24 +17,45 @@
 import { geometry, DIRS, WOOD, STONE, EMPTY } from './hex.js';
 import { createFinisher } from './finish.js';
 
+// The computer's ten levels (named in levels.js). They all play from the same network, and each looks at
+// so many positions (`looks`) before it moves. From level 6 up it plays the best it found; below that it
+// is less and less careful, choosing among the moves that caught its eye, and the looser it is (`loose`)
+// the less it minds which. The first two may even overlook that you're about to win (`misses`). Each was
+// set by matches on every board, to beat the one before it about two times in three (see
+// tools/judge/ladder.mjs), so where one figure wouldn't do for all four boards there is one for each,
+// from 7×7 to 13×13. The Master has no limit but the clock.
+const LADDER = [
+  { looks: 60, loose: [2.5, 2.5, 2.5, 2.5], misses: 0.4 },
+  { looks: 60, loose: [1.7, 1.7, 1.7, 1.7], misses: 0.15 },
+  { looks: 60, loose: [1.2, 1.2, 1.2, 1.2] },
+  { looks: 100, loose: [0.8, 0.8, 0.8, 0.8] },
+  { looks: 130, loose: [0.5, 0.5, 0.5, 0.5] },
+  { looks: 130 },
+  { looks: 400 },
+  { looks: 1200 },
+  { looks: 3600 },
+];
+const forBoard = (v, n) => (Array.isArray(v) ? v[Math.min(3, Math.max(0, Math.round((n - 7) / 2)))] : v);
+
 export const LEVELS = {
-  // iterations: hard cap; ms: time cap; temp > 0 samples among good moves instead of taking the best.
+  // iterations: hard cap; ms: time cap; temp > 0 samples among the moves looked at instead of taking the
+  // best, leaving out those with less than `wide` of its visits.
   // closes: takes the shortest way home once its win can be proved (see finish.js).
-  // judge: from this size of board up, the search asks the network, and these caps hold instead. Master
-  // has none but the clock: a cap in iterations would starve the big boards, which need the most thought.
-  apprentice: { iterations: 1400, ms: 600, temp: 0.85, label: 'Apprentice' },
-  journeyman: { iterations: 26000, ms: 1600, temp: 0, closes: true, label: 'Journeyman' },
-  // Halfway from the Journeyman to the Master. On the small boards playouts alone, and many of them, get
-  // there; on the big ones it takes the Master's own eye for the board, with only a glance to use it.
-  foreman: { iterations: 160000, ms: 4200, temp: 0, closes: true, judge: { from: 10, ms: 3000, iterations: 1200 }, label: 'Foreman' },
-  master: { iterations: 160000, ms: 4200, temp: 0, closes: true, judge: { from: 0, ms: n => 6000 - 700 * Math.max(0, 13 - n) }, label: 'Master' },
-  hint: { iterations: 40000, ms: 1300, temp: 0, closes: true, judge: { from: 0, ms: 1300, iterations: 10000 }, label: 'Hint' },
+  // judge: from this size of board up, the search asks the network, and these caps hold instead.
+  ...Object.fromEntries(LADDER.map(({ looks, loose = 0, misses = 0 }, k) => [k + 1, {
+    // (without the network, plain playouts, each worth less)
+    iterations: 1400 * (k + 1) ** 1.5 | 0, ms: 3000, temp: n => forBoard(loose, n), wide: 0, misses, closes: k > 2,
+    judge: { from: 0, ms: masterMs, iterations: n => forBoard(looks, n) },
+  }])),
+  10: { iterations: 160000, ms: 4200, temp: 0, closes: true, judge: { from: 0, ms: masterMs } },
+  hint: { iterations: 40000, ms: 1300, temp: 0, closes: true, judge: { from: 0, ms: 1300, iterations: 10000 } },
   // The coach: studying the player's position while they think, and a shorter look at the position a
   // move leaves behind.
-  coach: { iterations: 260000, ms: 9000, temp: 0, judge: { from: 0, ms: 9000, iterations: 60000 }, label: 'Coach' },
-  judge: { iterations: 60000, ms: 1600, temp: 0, judge: { from: 0, ms: 1600, iterations: 12000 }, label: 'Coach' },
-  review: { iterations: 30000, ms: 900, temp: 0, judge: { from: 0, ms: 900, iterations: 6000 }, label: 'Coach' },
+  coach: { iterations: 260000, ms: 9000, temp: 0, judge: { from: 0, ms: 9000, iterations: 60000 } },
+  judge: { iterations: 60000, ms: 1600, temp: 0, judge: { from: 0, ms: 1600, iterations: 12000 } },
+  review: { iterations: 30000, ms: 900, temp: 0, judge: { from: 0, ms: 900, iterations: 6000 } },
 };
+function masterMs(n) { return 6000 - 700 * Math.max(0, 13 - n); }      // the big boards need the most thought
 export const asksJudge = (level, n) => { const L = LEVELS[level]; return !!(L && L.judge && n >= L.judge.from); };
 
 const MAX_SLOTS = 1_400_000;   // child records shared by all nodes (about 45 MB in all)
@@ -352,8 +372,9 @@ export function createSearcher(n) {
   // With `study`, it is the coach's look at a position rather than a move to play: no opening book or
   // swap, and the result is a study (see summary) that can be read at any time and cut short with stop().
   // The levels that use the judge are given it here (from judge.js), or null to do without.
-  function start({ cells, toMove, level = 'journeyman', swapAllowed = false, swapRule = false, study = false, judge: given = null }) {
-    const L = LEVELS[level] || LEVELS.journeyman;
+  const of = v => (typeof v === 'function' ? v(n) : v);       // a level's figure for this board
+  function start({ cells, toMove, level = 6, swapAllowed = false, swapRule = false, study = false, judge: given = null }) {
+    const L = LEVELS[level] || LEVELS[6];
     root.set(blank);
     rootToMove = toMove;
     rootEmptyCount = 0;
@@ -378,7 +399,7 @@ export function createSearcher(n) {
     }
     // When the opponent threatens to win in several places we are lost in theory; still make them find it.
     const threats = winningCells(cells, 3 - toMove);
-    if (!study && threats.length === 1) return finish({ move: threats[0], reason: 'block' });
+    if (!study && threats.length === 1 && !(L.misses && rand() < L.misses)) return finish({ move: threats[0], reason: 'block' });
     // A win that can be proved is played out by the shortest way, with nothing left to think about.
     const home = study || L.closes ? finisher.finish(cells, toMove) : null;
     if (!study && home) return finish({ move: home.move, reason: 'finish', winrate: 1 });
@@ -386,7 +407,7 @@ export function createSearcher(n) {
 
     judge = L.judge && n >= L.judge.from ? given : null;
     expandAt = !judge ? EXPAND_AT : judge.slow ? JUDGE_AT_SLOW : JUDGE_AT;
-    const cap = judge ? L.judge : L, most = cap.iterations || Infinity, ms = typeof cap.ms === 'function' ? cap.ms(n) : cap.ms;
+    const cap = judge ? L.judge : L, most = of(cap.iterations) || Infinity, ms = of(cap.ms);
     nodesUsed = 0; slotsUsed = 0;
     board.set(root); emptyList.set(rootEmpty); emptyCount = rootEmptyCount;
     newNode(toMove);
@@ -429,12 +450,13 @@ export function createSearcher(n) {
     let best = start0;
     for (let s = start0; s < end0; s++) if (slotN[s] > slotN[best] || (slotN[s] === slotN[best] && slotRW[s] / slotRN[s] > slotRW[best] / slotRN[best])) best = s;
     let chosen = best;
-    if (L.temp > 0) {
-      // Sample from moves that got a fair share of attention, weighted by visits.
+    const temp = of(L.temp);
+    if (temp > 0) {
+      // Sample from moves that got enough attention, weighted by visits.
       const cands = [];
       let total = 0;
       for (let s = start0; s < end0; s++) {
-        if (slotN[s] >= slotN[best] * 0.25) { const w = Math.pow(slotN[s], 1 / L.temp); cands.push([s, w]); total += w; }
+        if (slotN[s] >= slotN[best] * (L.wide || 0)) { const w = Math.pow(slotN[s], 1 / temp); cands.push([s, w]); total += w; }
       }
       let x = rand() * total;
       for (const [s, w] of cands) { x -= w; if (x <= 0) { chosen = s; break; } }

@@ -5,7 +5,8 @@
 //
 //   { fb: 1, cid, t0, m, mk } cid: this tab's player id (kept across reloads), t0: when the page loaded,
 //                            m: the match this tab is in, if any (see netplay.js for its fields),
-//                            cr: the player's mark, if they have one (see marks.js), for show only
+//                            cl: the player's mark, if they have one (see marks.js), for show only; and cr,
+//                            the same for a page from when there were four levels
 //
 // A host waiting for an opponent is simply a published match with no opponent yet, so the lobby is
 // the list of such matches, and it is always current: presence clears when a page closes. A guest
@@ -17,7 +18,7 @@
 
 import { PROTOCOL, makeCode, makeId, isId, readMatch, readSettings, reconcile, takebackLength, seatOf, buildGame, encodeMoves, lookOn } from './netplay.js';
 import { WOOD, STONE, other } from './hex.js';
-import { readMark, markOf } from './marks.js';
+import { readMark, markOf, toFour } from './marks.js';
 
 const STORE = 'farbank.online.v1';
 const TAB_KEY = 'farbank.online.tab';
@@ -164,7 +165,7 @@ export class Online {
   publish(force = false) {
     if (!this.room) return;
     const p = { fb: PROTOCOL, cid: this.cid, t0: this.t0, m: this.m ? { ...this.m } : null };
-    if (this.mark) p.cr = this.mark;
+    if (this.mark) { p.cl = this.mark; p.cr = toFour(this.mark); }
     const key = JSON.stringify(p);
     if (!force && key === this.lastPub) return;
     this.lastPub = key;

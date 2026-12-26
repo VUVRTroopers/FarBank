@@ -55,7 +55,8 @@ That's the whole rulebook. The depth is in shapes like the one Hex players call 
 
 ## What's in it
 
-- **Opponents:** the computer at four skills (Apprentice, Journeyman, Foreman, Master), a friend on the same screen, or someone online. The computer is a Monte Carlo tree search that thinks in a Web Worker, so the scene never stalls. The Master also has a feel for the position: a small neural network that learned Hex by playing itself, nothing else. The Foreman borrows it on the big boards, for a glance at a time.
+- **Opponents:** the computer at ten levels, a friend on the same screen, or someone online. The computer is a Monte Carlo tree search that thinks in a Web Worker, so the scene never stalls. It has a feel for the position too: a small neural network that learned Hex by playing itself, nothing else.
+- **A climb of ten:** Apprentice I to III, Journeyman I to III, Foreman I to III, then the Master. Each is a measured step up from the last, so there's always an opponent just out of reach. They all learned from the same network; the lower ones look less far ahead and are less careful about what they see.
 - **Watch mode:** set two computers on each other, pause, and step back through the moves to study them.
 - **A coach, for getting better:** turn it on in the menu for games against the computer.
   - **Win bar:** a bar under the turn sign shows each side's chances as you play.
@@ -63,7 +64,7 @@ That's the whole rulebook. The depth is in shapes like the one Hex players call 
   - **Spots:** lights up the strong moves, brightest for the best.
   - **Where it turned:** after the game, your three biggest swings, each a tap away in the review.
   - **Hints:** they come from the Master's full strength, network included, with or without the coach, and say why ("it bridges to your deck on d6", "it blocks the Mason from a distance").
-- **Crests:** beat the computer with no coach, no hints and no take-backs, and you earn a small pixel crest. Its form is the toughest computer you've beaten: a wooden token for the Apprentice, copper over crossed tools for the Journeyman, silver on a sprig of pine for the Foreman, gold in a full wreath for the Master. The gem in the middle grows with the biggest board you beat them on. Hover it for your best win on each board. It sits on your card and travels with you online, so your opponent can see it. It's kept in your browser, purely for show.
+- **Crests:** beat the computer with no coach, no hints and no take-backs, and you earn a small pixel crest. The metal is the trade of the toughest computer you've beaten: wood for an Apprentice, copper over crossed tools for a Journeyman, silver on a sprig of pine for a Foreman, gold in a full wreath for the Master. One, two or three gems tell the step, and their colour is the biggest board you did it on: amber for 7×7, emerald for 9×9, aquamarine for 11×11, amethyst for 13×13. Hover it for your best win on each board. It sits on your card and travels with you online, so your opponent can see it. It's kept in your browser, purely for show.
 - **A board that keeps up with the game:**
   - the Woodsman's six-sided decks join with plank gangways and the Mason's towers with stone walls, and tight clusters fuse into platforms and ramparts;
   - lanterns light along each side's longest chain and brighten when someone is a move from winning;
@@ -133,7 +134,7 @@ npm run stamp
 
 | To change… | Look in |
 | --- | --- |
-| how the computer plays and how long it thinks | `js/ai.js` (`LEVELS` at the top) |
+| how the computer plays, how long it thinks, and how strong each of the ten levels is | `js/ai.js` (`LEVELS` at the top) |
 | what the Master has learned | `tools/judge/` (see [Teaching the Master](#teaching-the-master)) |
 | what the coach says about a move, and its tips | `js/reasons.js` |
 | the birds, or the squirrels and marmots, that visit the board | `js/birds.js`, `js/runners.js` |
@@ -199,7 +200,7 @@ npm run stamp
 
 ### Teaching the Master
 
-Random playouts are enough to read a 7×7 board, but on 13×13 they mostly see noise, and thinking longer barely helps. So the Master asks a network of about 72,000 weights (119 KB) two questions about each position: where would a strong player look, and who stands better? It learned the answers only from games against itself, about 6,900 of them in two rounds, the second played by the pupil of the first.
+Random playouts are enough to read a 7×7 board, but on 13×13 they mostly see noise, and thinking longer barely helps. So the computer asks a network of about 72,000 weights (119 KB) two questions about each position: where would a strong player look, and who stands better? It learned the answers only from games against itself, about 6,900 of them in two rounds, the second played by the pupil of the first.
 
 To raise the next pupil on the current Master's games, you need Node.js, Python with PyTorch, and clang:
 

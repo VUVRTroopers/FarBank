@@ -1,5 +1,6 @@
 // Hand-made pixel art: the two portraits, the toolbar icons and the title emblem.
 
+import { tradeOf, stepOf } from './levels.js';
 const PAL = {
   k: '#24150c', W: '#f1e3c6', r: '#c8382c', R: '#8f2219', w: '#e8604a', s: '#f2bd8d', S: '#d48e62', e: '#1a0f08',
   b: '#7a4422', B: '#55301a', h: '#a87445', H: '#6e4524', a: '#c9d2d8', A: '#7e8a93',
@@ -678,18 +679,19 @@ export function drawEmblem(canvas) {
 }
 
 // ---- marks: the emblem for beating the computer unaided (marks.js keeps the ranks) -------------
-// Read it from across the table. Its whole form is the toughest computer beaten: a plain wooden token
-// for the Apprentice, copper over crossed axe and mason's hammer for the Journeyman, silver with the
-// tools raised over a sprig of pine for the Foreman, gold in a full pine wreath for the Master. The one
-// gem at its heart is the largest board that computer was beaten on: a chip for 7×7, then larger until
-// it fills the face at 13×13, where the Master's also gets a star.
+// Read it from across the table. Its form is the trade of the toughest computer beaten: a plain wooden
+// token for an Apprentice, copper over crossed axe and mason's hammer for a Journeyman, silver with the
+// tools raised over a sprig of pine for a Foreman, gold in a full pine wreath for the Master. One, two or
+// three gems tell the step within the trade; the Master's is a single great one. Their colour is the
+// largest board that computer was beaten on: amber for 7×7, emerald for 9×9, aquamarine for 11×11 and
+// amethyst for 13×13, where the Master's also gets a star.
 const METAL = [null,
   { L: '#c98f56', M: '#9a6536', D: '#6b3f1c', S: '#43260f' },
   { L: '#f7b98a', M: '#c4683a', D: '#84391c', S: '#4c1e0d' },
   { L: '#f7f9fb', M: '#b9c4cc', D: '#7d8991', S: '#46515a' },
   { L: '#fff2ad', M: '#e9b83a', D: '#a9771a', S: '#6a450a' },
 ];
-const GEM = [null,     // light, base, deep, shadow (none of them either side's red or blue)
+const GEM = [          // light, base, deep, shadow (none of them either side's red or blue)
   ['#fff0c4', '#ffb347', '#e8862c', '#a9551a'],     // amber
   ['#c6f7da', '#3fc486', '#22935f', '#12573f'],     // emerald
   ['#e2fdff', '#6fdcea', '#2a9fb5', '#155a6b'],     // aquamarine
@@ -697,7 +699,13 @@ const GEM = [null,     // light, base, deep, shadow (none of them either side's 
 ];
 // Hexagons as half-widths, row by row: the seal, and the gem for each board.
 const SEAL = [1, 3, 5, 6, 6, 6, 6, 6, 6, 6, 6, 5, 3, 1];
-const CUTS = [[1, 1], [1, 2, 2, 1], [1, 3, 3, 3, 3, 1], [1, 3, 4, 4, 4, 4, 4, 4, 3, 1]];
+// How the gems are cut and set for each step, as rows of pixels: light, base, deep and shadow.
+const GEMS = [
+  ['..0011..', '.001111.', '00111112', '00111112', '01111122', '01111122', '11111222', '11112222', '.112223.', '..2233..'],
+  ['..00..', '.0011.', '001112', '011112', '011122', '111223', '.1223.', '..23..'],
+  ['.0....0.', '001..001', '011..011', '012..012', '112..112', '123..123', '.2....2.'],
+  ['...00...', '..0011..', '..0112..', '...12...', '.0....0.', '001..001', '012..012', '122..122', '.2....2.'],
+];
 const AXE = ['.aa..', 'aaaA.', 'aaAA.', '.AAhH', '...hh'];
 const HAMMER = ['..iiI', '.iiII', '.iIII', 'HhII.', 'hh...'];
 const HAFT = ['...hH', '..hH.', '.hH..', 'hH...'];
@@ -707,40 +715,30 @@ const STAR = ['..yy..', 'yyYYyy', '.yYYy.', '.y..y.'];
 const FRAME_PAL = { k: '#24150c', a: '#eef2f5', A: '#9aa8b2', i: '#b4bdc3', I: '#69737a', h: '#b07a48', H: '#6e4524', g: '#86c65c', G: '#3f7f38', t: '#d09a5c', T: '#7a4c26', y: '#fff2ad', Y: '#e9b83a' };
 const N4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
-// A gem's colour at (x, y) from its top-left corner, lit from the top left, or null outside it.
-function gemPixel(level, size, x, y) {
-  const cut = CUTS[size], half = Math.max(...cut), r = cut[y], u = (x + 0.5 - half) / half, v = (y + 0.5) / cut.length * 2 - 1;
-  if (!r || Math.abs(x + 0.5 - half) > r) return null;
-  const lit = u * 0.7 + v, c = GEM[level];
-  if (size === 0) return u + v < 0 && u < 0 ? c[0] : u > 0 && v > 0 ? c[2] : c[1];
-  if (size >= 2 && x === 1 && (y === 2 || y === 3)) return c[0];      // a glint down its shoulder
-  return lit < (size === 3 ? -1.05 : -0.75) ? c[0] : lit < 0.15 ? c[1] : lit < 0.95 ? c[2] : c[3];
-}
-
 // The emblem as pixels: { w, h, px, gem } with a colour (or null) for each pixel, row by row, cropped
-// to what is drawn, and the middle of the gem. `level` is 1 to 4, `size` 0 to 3 (see tierOf); `bare`
+// to what is drawn, and the middle of the gem. `level` is 1 to 10, `size` 0 to 3 (see tierOf); `bare`
 // leaves out what frames the seal.
 export function markArt({ level, size }, bare = false) {
-  const half = 6, sh = SEAL.length, ox = 4, oy = 5, W = 2 * (half + ox), H = sh + 8, cx = ox + half;
+  const trade = tradeOf(level), half = 6, sh = SEAL.length, ox = 4, oy = 5, W = 2 * (half + ox), H = sh + 8, cx = ox + half;
   const px = new Array(W * H).fill(null);
   const set = (x, y, c) => { if (x >= 0 && y >= 0 && x < W && y < H && c) px[y * W + x] = c; };
   const stamp = (rows, x0, y0, flip) => rows.forEach((row, y) => [...row].forEach((ch, x) => { if (ch !== '.') set(flip ? W - 1 - x0 - x : x0 + x, y0 + y, FRAME_PAL[ch]); }));
   const seal = (x, y) => { const r = SEAL[y - oy]; return r !== undefined && Math.abs(x + 0.5 - cx) < r; };
   const inside = (x, y) => seal(x, y) && N4.every(([a, b]) => seal(x + a, y + b));      // within its dark outline
   // what frames the seal, then a dark outline round all of it
-  if (level >= 2 && !bare) { stamp(AXE, 1, oy - 3); stamp(HAMMER, W - 6, oy - 3); }
-  if (level === 2 && !bare) { stamp(HAFT, 2, oy + 11); stamp(HAFT, 2, oy + 11, true); }
-  if (level === 3 && !bare) { stamp(SPRIG, 0, oy + 10); stamp(SPRIG, 0, oy + 10, true); }
-  if (level === 4 && !bare) { stamp(BOUGH, 0, oy + 4); stamp(BOUGH, 0, oy + 4, true); }
-  if (level === 4 && size === 3 && !bare) stamp(STAR, cx - 3, 0);
+  if (trade >= 2 && !bare) { stamp(AXE, 1, oy - 3); stamp(HAMMER, W - 6, oy - 3); }
+  if (trade === 2 && !bare) { stamp(HAFT, 2, oy + 11); stamp(HAFT, 2, oy + 11, true); }
+  if (trade === 3 && !bare) { stamp(SPRIG, 0, oy + 10); stamp(SPRIG, 0, oy + 10, true); }
+  if (trade === 4 && !bare) { stamp(BOUGH, 0, oy + 4); stamp(BOUGH, 0, oy + 4, true); }
+  if (trade === 4 && size === 3 && !bare) stamp(STAR, cx - 3, 0);
   const framed = px.slice();
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     if (framed[y * W + x] || seal(x, y)) continue;
     if (N4.some(([a, b]) => { const X = x + a, Y = y + b; return X >= 0 && Y >= 0 && X < W && Y < H && framed[Y * W + X]; })) set(x, y, FRAME_PAL.k);
   }
   // the seal: its outline, a rim lit from the top left, a plain face, and the gem sunk into it
-  const m = METAL[level], cut = CUTS[size], gw = Math.max(...cut), gx = cx - gw, gy = oy + (sh - cut.length) / 2;
-  const gem = (x, y) => gemPixel(level, size, x - gx, y - gy);
+  const m = METAL[trade], rows = GEMS[stepOf(level)], gx = cx - rows[0].length / 2, gy = oy + Math.floor((sh - rows.length) / 2);
+  const gem = (x, y) => GEM[size][rows[y - gy]?.[x - gx]];
   for (let y = oy; y < oy + sh; y++) for (let x = ox; x < ox + 2 * half; x++) {
     if (!seal(x, y)) continue;
     const lit = (x + 0.5 - cx) * 0.6 + (y + 0.5 - oy - sh / 2);
@@ -774,6 +772,17 @@ export function pegArt(on, number) {
   }
   const face = WIDE[number] || NARROW[number[0]].map((row, y) => `${row}..${NARROW[number[1]][y]}`);
   face.forEach((row, y) => [...row].forEach((ch, x) => { if (ch === '#') px[(y + (h - face.length) / 2) * w + x + (w - row.length) / 2] = c.t; }));
+  return { w, h, px };
+}
+
+// A level of the computer's not chosen on the menu's rail: a stud of its trade's metal, the Master's larger.
+export function studArt(level) {
+  const m = METAL[tradeOf(level)], cut = tradeOf(level) === 4 ? [2, 4, 5, 5, 5, 5, 5, 5, 4, 2] : [1, 3, 4, 4, 4, 4, 3, 1], w = 2 * Math.max(...cut), h = cut.length, px = [];
+  const on = (x, y) => cut[y] !== undefined && Math.abs(x + 0.5 - w / 2) < cut[y];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const lit = (x + 0.5 - w / 2) * 0.6 + (y + 0.5 - h / 2);
+    px.push(!on(x, y) ? null : !N4.every(([a, b]) => on(x + a, y + b)) ? m.S : lit < -1.2 ? m.L : lit > 1.6 ? m.D : m.M);
+  }
   return { w, h, px };
 }
 

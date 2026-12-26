@@ -548,7 +548,7 @@ fieldset.seg:disabled { opacity: 0.45; }
 
 /* how to play it: a picture, what it says, and the pegs to slide along */
 .rail { margin-top: 10px; }
-.rail-in { display: grid; grid-template-columns: 84px 128px minmax(0, 1fr); align-items: center; gap: 0 12px; min-height: 54px; }
+.rail-in { display: grid; grid-template-columns: 84px 138px minmax(0, 1fr); align-items: center; gap: 0 12px; min-height: 54px; }
 .rail-face { display: grid; place-items: center; height: 50px; }
 .rail-pic { display: block; image-rendering: pixelated; }
 .rail-pic.nudge { animation: nudge 0.24s steps(4); }
@@ -558,10 +558,11 @@ fieldset.seg:disabled { opacity: 0.45; }
 .rail-name:is([data-who=wood], [data-who=stone])::after { content: ''; display: inline-block; width: 8px; height: 8px; margin-left: 7px; background: var(--red); box-shadow: 0 0 0 2px var(--timber-1); vertical-align: 1px; }
 .rail-name[data-who=stone]::after { background: var(--blue); }
 .rail-value { font-size: 20px; font-weight: 600; white-space: nowrap; }
-.rail .opts { --at: 0; position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); height: 52px; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
-.rail .opts::before, .rail .opts::after { content: ''; position: absolute; top: 22px; left: 12.5%; height: 8px; pointer-events: none; }
-.rail .opts::before { right: 12.5%; background: var(--parch-3); box-shadow: inset 0 2px 0 #a88c5e; }
-.rail .opts::after { width: calc(var(--at) * 25%); background: var(--timber-4); box-shadow: inset 0 2px 0 var(--timber-3); transition: width 0.16s steps(5); }
+.rail[data-rail=skill] .rail-value { font-size: 18px; }     /* the longest names have to fit */
+.rail .opts { --at: 0; --n: 4; position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); height: 52px; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.rail .opts::before, .rail .opts::after { content: ''; position: absolute; top: 22px; left: calc(50% / var(--n)); height: 8px; pointer-events: none; }
+.rail .opts::before { right: calc(50% / var(--n)); background: var(--parch-3); box-shadow: inset 0 2px 0 #a88c5e; }
+.rail .opts::after { width: calc(var(--at) * 100% / var(--n)); background: var(--timber-4); box-shadow: inset 0 2px 0 var(--timber-3); transition: width 0.16s steps(5); }
 .rail label { z-index: 1; display: grid; place-items: center; }
 .rail label > span { position: relative; display: grid; place-items: center; }
 .rail label canvas { display: block; image-rendering: pixelated; }
@@ -690,6 +691,8 @@ fieldset.seg:disabled { opacity: 0.45; }
   .rail-says { gap: 6px; padding-left: 2px; margin-left: 0; }
   .rail-name { font-size: 12px; }
   .rail-value { font-size: 16px; }
+  .rail[data-rail=skill] .rail-says { gap: 5px; margin-right: -6px; }
+  .rail[data-rail=skill] .rail-value { font-size: 15px; }
   .seat > span { gap: 5px; padding: 4px 0 4px 4px; }
   .seat .portrait-frame { width: 30px; height: 30px; padding: 3px; }
   .seat-who b { font-size: 13px; }
@@ -758,6 +761,7 @@ fieldset.seg:disabled { opacity: 0.45; }
   .tabs label > span { display: flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 4px; }
   .rail-in { grid-template-columns: 80px 114px minmax(0, 1fr); gap: 0 6px; min-height: 0; }
   .rail-value { font-size: 18px; }
+  .rail[data-rail=skill] .rail-value { font-size: 15px; }
   .seat .portrait-frame { width: 40px; height: 40px; padding: 3px; }
   .seat > span { gap: 8px; padding: 4px 4px 4px 5px; }
   .seat-who b { font-size: 17px; }

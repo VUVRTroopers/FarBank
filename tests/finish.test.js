@@ -28,7 +28,7 @@ test('a proved win is won, in as many builds as there are links, whatever the ot
     p = k % 4 < 2 ? mine : 3 - mine;
     for (;;) {
       if (p === mine) {
-        const r = S.choose({ cells: b, toMove: p, level: k % 3 ? 'master' : 'journeyman' });
+        const r = S.choose({ cells: b, toMove: p, level: k % 3 ? 10 : 6 });
         assert.ok(['finish', 'win', 'block'].includes(r.reason), r.reason);
         assert.equal(b[r.move], EMPTY);
         b[r.move] = p; turns++;

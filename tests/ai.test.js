@@ -12,7 +12,7 @@ test('takes a win in one', () => {
   const wood = ['a5', 'b5', 'c5', 'd5', 'e5', 'f5'], stone = ['a1', 'b1', 'c1', 'd1', 'e1', 'f1'];
   for (let k = 0; k < 6; k++) { g.play(parseCell(n, wood[k])); g.play(parseCell(n, stone[k])); }
   const s = createSearcher(n);
-  const r = s.choose({ cells: g.cells, toMove: g.toMove, level: 'journeyman' });
+  const r = s.choose({ cells: g.cells, toMove: g.toMove, level: 6 });
   assert.equal(r.reason, 'win');
   assert.ok(['g5', 'g4'].includes(cellName(n, r.move)), cellName(n, r.move));
 });
@@ -25,7 +25,7 @@ test('blocks a single threat', () => {
   for (let k = 0; k < 6; k++) { g.play(parseCell(n, wood[k])); g.play(parseCell(n, stone[k])); }
   const s = createSearcher(n);
   const threats = s.winningCells(g.cells, STONE).map(i => cellName(n, i));
-  const r = s.choose({ cells: g.cells, toMove: WOOD, level: 'journeyman' });
+  const r = s.choose({ cells: g.cells, toMove: WOOD, level: 6 });
   if (threats.length === 1) assert.equal(cellName(n, r.move), threats[0]);
   assert.ok(threats.includes(cellName(n, r.move)), `${cellName(n, r.move)} not in ${threats}`);
 });
@@ -41,7 +41,7 @@ test('opening and swap choices', () => {
   const strong = new Int8Array(n * n); strong[parseCell(n, 'f6')] = WOOD;
   assert.equal(s.choose({ cells: strong, toMove: STONE, swapAllowed: true }).move, 'swap');
   const weak = new Int8Array(n * n); weak[parseCell(n, 'a1')] = WOOD;
-  assert.notEqual(s.choose({ cells: weak, toMove: STONE, swapAllowed: true, level: 'apprentice' }).move, 'swap');
+  assert.notEqual(s.choose({ cells: weak, toMove: STONE, swapAllowed: true, level: 4 }).move, 'swap');
 });
 
 test('search returns legal moves from crowded positions', () => {
@@ -55,7 +55,7 @@ test('search returns legal moves from crowded positions', () => {
       g.play(empties[(rnd() * empties.length) | 0]);
     }
     if (g.over) continue;
-    const r = s.choose({ cells: g.cells, toMove: g.toMove, level: 'apprentice' });
+    const r = s.choose({ cells: g.cells, toMove: g.toMove, level: 4 });
     assert.ok(g.isLegal(r.move), `illegal ${r.move}`);
   }
 });
@@ -75,9 +75,9 @@ function playGame(n, levelA, levelB, seedFirst) {
   return g.winner;
 }
 
-test('apprentice crushes random play', () => {
+test('the computer crushes random play', () => {
   for (let k = 0; k < 4; k++) {
-    assert.equal(playGame(7, 'apprentice', 'random'), WOOD);
-    assert.equal(playGame(7, 'random', 'apprentice'), STONE);
+    assert.equal(playGame(7, 4, 'random'), WOOD);
+    assert.equal(playGame(7, 'random', 4), STONE);
   }
 });

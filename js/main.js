@@ -7,6 +7,7 @@ import { Brain } from './brain.js';
 import { HexGame, WOOD, STONE, EMPTY, cellName, other } from './hex.js';
 import { drawPortrait, drawEmblem, icon, mark, mug, markArt, paintArt } from './sprites.js';
 import { initControls, showControls } from './controls.js';
+import { TOP, levelName, readLevel } from './levels.js';
 import { award, tierOf, describe, rankLine, loadMark, saveMark, readMark, SIZES } from './marks.js';
 import { timeAt, KERB } from './world.js';
 import { analyse, progressOf, LAMPS } from './analysis.js';
@@ -26,14 +27,13 @@ const STORE_KEY = 'farbank.v1';
 const NAME = { [WOOD]: 'Woodsman', [STONE]: 'Mason' };
 const KIND = { [WOOD]: 'wood', [STONE]: 'stone' };
 const GOAL = { [WOOD]: 'Bridge from bank to bank', [STONE]: 'Wall from falls to falls' };
-const LEVEL_NAME = { apprentice: 'Apprentice', journeyman: 'Journeyman', foreman: 'Foreman', master: 'Master' };
 const MIN_THINK = 750;     // ms: even a quick reply waits this long, so moves don't snap back instantly
 // Watching two computers: the least time from one move to the next at each pace (a long search takes longer).
 const PACE = { slow: { ms: 2600, label: 'Slow' }, normal: { ms: 1200, label: 'Normal' }, fast: { ms: 350, label: 'Fast' } };
 const PACES = ['slow', 'normal', 'fast'];
 const DEFAULT_SETTINGS = { sound: true, ambience: true, volume: 0.8, light: 'passing', pixel: 'medium', confirm: 'touch', motion: 'system', coords: false, pace: 'normal' };
 // level: the computer's skill against you, or the Mason's when two computers play; levelw: the Woodsman's then.
-const DEFAULT_SETUP = { mode: 'cpu', side: 'wood', level: 'journeyman', levelw: 'master', n: 11, clock: 0, swap: true, coach: false };
+const DEFAULT_SETUP = { mode: 'cpu', side: 'wood', level: 4, levelw: TOP, n: 11, clock: 0, swap: true, coach: false };
 // A position to show behind the title menu before the first game.
 const SAMPLE = 'f6 e7 g5 f7 h4 c8 g4 d7 e5 d6 c5 c6 i3 g8';
 
@@ -102,7 +102,7 @@ const lookingOn = () => recorded() || spectating();
 // Who sits on side p there: the name the record or the platform gives them, or ''.
 const nameThere = p => (recorded() ? app.used.names[p] : spectating() && online.look && online.look.now ? online.nameOf(online.look.now.by[p]) : '');
 const sideName = p => nameThere(p) || NAME[p];
-const levelOf = p => { const u = app.used || app.setup; const l = watching() && p === WOOD ? u.levelw : u.level; return LEVEL_NAME[l] ? l : 'journeyman'; };
+const levelOf = p => { const u = app.used || app.setup; const l = watching() && p === WOOD ? u.levelw : u.level; return readLevel(l); };
 const humanSide = () => (app.seats[WOOD] === 'human' && app.seats[STONE] !== 'human' ? WOOD : app.seats[STONE] === 'human' && app.seats[WOOD] !== 'human' ? STONE : 0);
 const anyDialogOpen = () => !!document.querySelector('dialog[open]');
 const paused = () => anyDialogOpen() || document.hidden;
@@ -240,8 +240,8 @@ function readSetupForm() {
   return {
     mode: ['local', 'watch', 'online'].includes(val('mode')) ? val('mode') : 'cpu',
     side: ['wood', 'stone', 'random'].includes(val('side')) ? val('side') : 'wood',
-    level: LEVEL_NAME[val('level')] ? val('level') : 'journeyman',
-    levelw: LEVEL_NAME[val('levelw')] ? val('levelw') : 'master',
+    level: readLevel(val('level')),
+    levelw: readLevel(val('levelw'), TOP),
     n: [7, 9, 11, 13].includes(Number(val('n'))) ? Number(val('n')) : 11,
     clock: [0, 5, 10, 20].includes(Number(val('clock'))) ? Number(val('clock')) : 0,
     swap: $('opt-swap').checked,
@@ -650,7 +650,7 @@ async function setUpGame(setup, opts) {
   updateLight();
   updateCards(); updateLedger(); renderClocks(true);
   if (!opts.resumed && !pieces.length) sound.play('start');
-  const you = vsCpu() || net ? ` You are the ${NAME[side]}.` : watching() ? ` The ${LEVEL_NAME[levelOf(WOOD)]} Woodsman plays the ${LEVEL_NAME[levelOf(STONE)]} Mason.` : '';
+  const you = vsCpu() || net ? ` You are the ${NAME[side]}.` : watching() ? ` The ${levelName(levelOf(WOOD))} Woodsman plays the ${levelName(levelOf(STONE))} Mason.` : '';
   announce(`${opts.resumed ? 'Game resumed' : net ? 'New game online' : spectating() ? `Watching ${sideName(WOOD)} play ${sideName(STONE)}` : 'New game'} on ${g.n} by ${g.n}.${you}`);
   if (net && g.over) app.instantEnd = true;
   save();
@@ -1422,7 +1422,7 @@ async function hint() {
   try {
     // the opening and the swap belong to the computer player's own judgement, which knows the swap rule
     if (!ply || g.canSwap()) {
-      const res = await brain.think({ n: g.n, cells: g.cells, toMove: p, level: 'master', swapAllowed: g.canSwap(), swapRule: g.swapRule });
+      const res = await brain.think({ n: g.n, cells: g.cells, toMove: p, level: TOP, swapAllowed: g.canSwap(), swapRule: g.swapRule });
       if (!live()) return;
       if (res.move === 'swap') {
         const btn = $('act-swap');
@@ -2137,7 +2137,7 @@ function recordNames() {
   if (recorded()) return app.used.names;
   const names = { [WOOD]: '', [STONE]: '' };
   for (const p of [WOOD, STONE]) {
-    if (app.seats[p] === 'cpu') names[p] = `Computer, ${LEVEL_NAME[levelOf(p)]}`;
+    if (app.seats[p] === 'cpu') names[p] = `Computer, ${levelName(levelOf(p))}`;
     else if (!online.choosesNames) continue;
     else if (spectating()) names[p] = nameThere(p);
     else if (onlineGame()) names[p] = app.seats[p] === 'remote' ? online.oppName : online.myName;
@@ -2579,10 +2579,10 @@ function showResult() {
   else if (g.reason === 'left') sub = net && you ? `${oppName()} left the game after ${moves}.` : `The ${NAME[l]} left the game after ${moves}.`;
   else sub = `The ${NAME[l]}'s clock ran out after ${moves}.`;
   if (you === false && !net) sub += ' Try again?';
-  if (watching()) sub = `${LEVEL_NAME[levelOf(w)]} over ${LEVEL_NAME[levelOf(l)].toLowerCase()}. ${sub}`;
+  if (watching()) sub = `${levelName(levelOf(w))} over ${levelName(levelOf(l))}. ${sub}`;
   $('result-sub').textContent = sub;
   const sw = $('res-switch'), u = app.used || app.setup;
-  sw.hidden = !(vsCpu() || (watching() && u.level !== u.levelw));
+  sw.hidden = !(vsCpu() || (watching() && levelOf(WOOD) !== levelOf(STONE)));
   sw.textContent = watching() ? 'Swap skills' : 'Switch sides';
   // an online match may have left it waiting on a rematch, or off because the other player had gone
   const again = $('res-again');
@@ -2782,8 +2782,8 @@ function updateCards() {
     const net = onlineGame(), remote = net && seat === 'remote', away = remote && online.phase === 'playing' && online.away;
     const there = lookingOn() ? nameThere(p) : '', gone = spectating() && !!online.look && !!online.look.now && online.look.now.away[p] && app.phase === 'play';
     card.querySelector('.name').textContent = (vsCpu() || net) && seat === 'human' ? 'You' : remote ? oppName() : there || NAME[p];
-    card.querySelector('.role').textContent = spectating() ? `${NAME[p]}${gone ? ' · away' : ''}` : there ? `${NAME[p]} · ${p === WOOD ? 'bank to bank' : 'falls to falls'}` : cpuSeat ? `Computer · ${LEVEL_NAME[levelOf(p)]}` : remote ? (online.phase !== 'playing' ? `${NAME[p]} · waiting for a player` : away ? `${NAME[p]} · away` : `${NAME[p]} · online`) : vsCpu() || net ? `${NAME[p]} · ${GOAL[p].toLowerCase()}` : GOAL[p];
-    card.setAttribute('aria-label', `${NAME[p]}${there ? `, ${there}${gone ? ', away' : ''}` : cpuSeat ? `, computer, ${LEVEL_NAME[levelOf(p)]}` : remote ? `, ${oppName()}, online${away ? ', away' : ''}` : vsCpu() || net ? ', you' : ''}`);
+    card.querySelector('.role').textContent = spectating() ? `${NAME[p]}${gone ? ' · away' : ''}` : there ? `${NAME[p]} · ${p === WOOD ? 'bank to bank' : 'falls to falls'}` : cpuSeat ? `Computer · ${levelName(levelOf(p))}` : remote ? (online.phase !== 'playing' ? `${NAME[p]} · waiting for a player` : away ? `${NAME[p]} · away` : `${NAME[p]} · online`) : vsCpu() || net ? `${NAME[p]} · ${GOAL[p].toLowerCase()}` : GOAL[p];
+    card.setAttribute('aria-label', `${NAME[p]}${there ? `, ${there}${gone ? ', away' : ''}` : cpuSeat ? `, computer, ${levelName(levelOf(p))}` : remote ? `, ${oppName()}, online${away ? ', away' : ''}` : vsCpu() || net ? ', you' : ''}`);
     card.classList.toggle('away', away || gone);
     const toMove = !!g && app.phase === 'play' && g.toMove === p;
     card.classList.toggle('active', toMove);
@@ -2967,8 +2967,8 @@ async function boot(data) {
   const stored = data && data.v === 1 ? data : loadLocal();
   if (stored && stored.settings) app.settings = { ...DEFAULT_SETTINGS, ...stored.settings };
   if (stored && stored.setup) app.setup = { ...DEFAULT_SETUP, ...stored.setup };
-  if (!LEVEL_NAME[app.setup.level]) app.setup.level = 'journeyman';
-  if (!LEVEL_NAME[app.setup.levelw]) app.setup.levelw = 'master';
+  app.setup.level = readLevel(app.setup.level);
+  app.setup.levelw = readLevel(app.setup.levelw, TOP);
   if (!PACE[app.settings.pace]) app.settings.pace = 'normal';
   if (![7, 9, 11, 13].includes(app.setup.n)) app.setup.n = 11;
   const current = stored && stored.current && HexGame.fromJSON(stored.current.game);
