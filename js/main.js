@@ -2925,6 +2925,11 @@ function measureAndLayout(smooth = false, ifChanged = false) {
       ins.bottom = H - result.offsetTop + 10;
     }
   }
+  // Where the player cards are (or will be, once the menu is gone): no reeds grow behind them.
+  const away = hud.hidden;
+  if (away) hud.hidden = false;
+  stage.cards = [$('card-1'), $('card-2')].map(c => { const b = restingBox(c); return { left: b.left, top: b.top, right: b.right, bottom: b.bottom }; });
+  if (away) hud.hidden = true;
   const dpr = Math.min(devicePixelRatio || 1, 3);
   const key = [W, H, dpr, ins.top, ins.bottom, ins.left, ins.right].map(v => Math.round(v * 4)).join();
   if (ifChanged && key === app.layoutKey) return;

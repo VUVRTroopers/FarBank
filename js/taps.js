@@ -8,7 +8,8 @@
 //   • the falls: they are strung, and in daylight each string draws its colour of a rainbow (bow.js), and
 //     now and then a salmon leaps;
 //   • a tree or a bush: it shakes, and something may burst out of it;
-//   • the reeds: they part and sound like the pipes they are, and a frog leaps out, or the mother duck leads her brood out;
+//   • the reeds: they part and sound like the pipes they are, and something comes out of them: frogs, a duck and her
+//     brood, a vole, a warbler; fireflies and a chorus of frogs after dark;
 //   • a fire: it crackles, sparks fly up and it flares a moment;
 //   • the grass: crickets hop away by day; at night fireflies drift up out of it;
 //   • a cliff face: a few pebbles come loose and tumble down into the river.
@@ -117,12 +118,10 @@ export class Taps {
 
   // The reeds are thin things to hit: a tap anywhere in the bed is a hand through it, from the side it came.
   pokeReeds(px, py) {
-    const st = this.stage, R = st.fauna.reeds;
-    if (!R || !R.mesh) return false;
-    const q = st.toScreen(R.x, WATER_Y + 0.12, R.z);
-    if (Math.hypot(q.x - px, (q.y - py) * 0.85) > Math.max(14, 0.24 / st.view.s)) return false;
+    const st = this.stage, R = st.fauna.beds.under(px, py);
+    if (!R) return false;
     const p = st.groundAt(px, py, WATER_Y);
-    st.fauna.touchReeds({ x: p.x, z: p.z });
+    st.fauna.touchReeds({ x: p.x, z: p.z }, R);
     return true;
   }
 
@@ -138,8 +137,7 @@ export class Taps {
     this.ray.set(_o, _d);
     this.ray.far = 400;
     this.ray.camera = st.camera;           // sprites (the board's labels) need it, though they never answer
-    const targets = [st.board.root, st.world.root];
-    if (st.fauna.reeds && st.fauna.reeds.mesh) targets.push(st.fauna.reeds.mesh);
+    const targets = [st.board.root, st.world.root, st.fauna.beds.root];
     const hits = this.ray.intersectObjects(targets, true);
     const shown = o => { for (let f = o; f; f = f.parent) if (!f.visible) return false; return true; };
     for (const h of hits) {

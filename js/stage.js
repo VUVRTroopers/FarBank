@@ -50,6 +50,7 @@ export class Stage {
     this.pxTarget = PIXEL_TARGETS.medium;
     this.pxScale = 1;                              // Sharp: how many of its art pixels make one of Fine's (see layout)
     this.insets = { top: 0, right: 0, bottom: 0, left: 0 };
+    this.cards = [];                               // where the player cards lie over the view, in page pixels
     this.cssW = 1; this.cssH = 1; this.dpr = 1;
     this.s = 0.05;
     this.shake = 0;
@@ -220,16 +221,16 @@ export class Stage {
 
   // Where a zoomed-in view may be centred, as half-planes in view units (n·p <= d): the hull of the corner
   // cells' centres and of the places around the board worth a closer look (the cabin, the two camps, the
-  // reed bed), so the keeper and the creatures can be seen up close too.
+  // reeds), so the keeper and the creatures can be seen up close too.
   cellHull() {
-    const R = this.fauna.reeds, key = `${this.n}:${this.camYaw}:${R && R.mesh ? R.x : 0}`;
+    const R = this.fauna.beds, key = `${this.n}:${this.camYaw}:${R.version}`;
     if (this._hull && this._hull.key === key) return this._hull.planes;
     const n = this.n, L = this.board.layout, yaw = this.camYaw, W = this.world;
     const cy = Math.cos(yaw), sy = Math.sin(yaw), se = Math.sin(CAMERA_ELEVATION), ce = Math.cos(CAMERA_ELEVATION);
     const view = (x, y, z) => ({ x: x * cy - z * sy, y: y * ce - (x * sy + z * cy) * se });
     const pts = [L.pos(0, 0), L.pos(0, n - 1), L.pos(n - 1, n - 1), L.pos(n - 1, 0)].map(p => view(p.x, 0, p.z));
     const S = W.spots || {};
-    for (const p of [S.cabin, S.camp, S.quarry, R && R.mesh ? R : null]) if (p) pts.push(view(p.x, W.heightAt(p.x, p.z) + 0.3, p.z));
+    for (const p of [S.cabin, S.camp, S.quarry, ...R.beds]) if (p) pts.push(view(p.x, W.heightAt(p.x, p.z) + 0.3, p.z));
     const hull = convexHull(pts);
     const mx = hull.reduce((a, p) => a + p.x, 0) / hull.length, my = hull.reduce((a, p) => a + p.y, 0) / hull.length;
     const planes = [];

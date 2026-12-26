@@ -5,8 +5,10 @@
 //   • a pair of ducks flies in to paddle and dabble, fish jump, and once in a while a mother duck leads
 //     her ducklings down the river or a run of fish tries to leap the upper falls;
 //   • a heron wades by the bank, still as a post until it strikes;
-//   • in a bed of reeds at the water's edge a duck has her nest: now and then she leads her ducklings out
-//     for a paddle and home again; frogs live there too, and by day a dragonfly hunts over the reeds;
+//   • the beds of reeds along the water's edge (reeds.js) are where much of it lives: a duck has her nest
+//     in one, and leads her ducklings out for a paddle and home again; frogs sit out on the lily pads, a
+//     water vole swims from bed to bed, a warbler flits up, dragonflies hunt over the tops, and very
+//     rarely an otter comes through. After dark the frogs call to each other and fireflies rise;
 //   • in the low light of morning and evening a fox trots out to hunt mice in the grass.
 // None of them ever sets foot on the board or stands where it would hide a cell (see habitat()). They
 // come in from beyond the edge of the screen or out of cover and go back the same way, and they keep to
@@ -19,6 +21,7 @@ import { WATER_Y, UPPER_WATER_Y } from './world.js';
 import { Pebbles } from './pebble.js';
 import { sightings } from './sightings.js';
 import { Bow, BOW_SQUASH } from './bow.js';
+import { ReedBeds } from './reeds.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = list => list[Math.floor(Math.random() * list.length)];
@@ -221,32 +224,40 @@ function faunaGeometry() {
     part(box(0.036, 0.016, 0.12), { color: 0x4e5a52, at: [0, 0.018, -0.004] }),
     part(box(0.008, 0.05, 0.034), { color: 0x6e6a60, at: [0, 0, -0.08] }),
   ]);
-  // reeds, in three clumps that sway each to its own time; a few stems carry a brown cattail
-  const REED = [0x6f8f3c, 0x5f7f34, 0x86a04a, 0x7c9440, 0xa39a5a];
-  g.reeds = [0, 1, 2, 3, 4].map(() => {
-    const P = [];
-    for (let i = 0; i < 8; i++) {
-      const a = rand(0, TAU), d = rand(0, 0.085), h = rand(0.2, 0.36), lx = rand(-0.16, 0.16), lz = rand(-0.16, 0.16);
-      const x = Math.sin(a) * d, z = Math.cos(a) * d;
-      const top = [x + Math.sin(lz) * h, Math.cos(lz) * Math.cos(lx) * h, z - Math.sin(lx) * h];
-      P.push(part(box(0.014, h, 0.014), { color: pick(REED), at: [(x + top[0]) / 2, top[1] / 2, (z + top[2]) / 2], rot: [lx, 0, -lz] }));
-      if (i < 2) P.push(part(box(0.026, 0.065, 0.026), { color: i ? 0x6b4a2e : 0x5c3f27, at: [x + (top[0] - x) * 0.86, top[1] * 0.86, z + (top[2] - z) * 0.86], rot: [lx, 0, -lz] }));
-    }
-    for (let i = 0; i < 3; i++) {                          // a few broad flat leaves bending out low down
-      const a = rand(0, TAU), lean = rand(0.5, 0.8), h = rand(0.12, 0.18);
-      P.push(part(box(0.03, h, 0.008), { color: pick(REED), at: [Math.sin(a) * Math.sin(lean) * h / 2, Math.cos(lean) * h / 2, Math.cos(a) * Math.sin(lean) * h / 2], rot: [Math.cos(a) * lean, a, 0], }));
-    }
-    return merge(P);
-  });
   g.frog = merge([
-    part(box(0.046, 0.024, 0.058), { color: 0x5f8f3c, at: [0, 0.012, 0] }),
-    part(box(0.038, 0.008, 0.036), { color: 0x4a7530, at: [0, 0.027, -0.006] }),
-    part(box(0.034, 0.008, 0.03), { color: 0xd8d49a, at: [0, 0.002, 0.01] }),
+    part(box(0.046, 0.024, 0.058), { color: 0x8cc84e, at: [0, 0.012, 0] }),
+    part(box(0.038, 0.008, 0.036), { color: 0x6aa63c, at: [0, 0.027, -0.006] }),
+    part(box(0.034, 0.008, 0.03), { color: 0xeee8ae, at: [0, 0.002, 0.01] }),
     part(box(0.013, 0.013, 0.013), { color: 0x2f3a1f, at: [-0.016, 0.03, 0.02] }),
     part(box(0.013, 0.013, 0.013), { color: 0x2f3a1f, at: [0.016, 0.03, 0.02] }),
-    part(box(0.012, 0.01, 0.05), { color: 0x4a7530, at: [-0.026, 0.006, -0.046] }),
-    part(box(0.012, 0.01, 0.05), { color: 0x4a7530, at: [0.026, 0.006, -0.046] }),
+    part(box(0.012, 0.01, 0.05), { color: 0x6aa63c, at: [-0.026, 0.006, -0.046] }),
+    part(box(0.012, 0.01, 0.05), { color: 0x6aa63c, at: [0.026, 0.006, -0.046] }),
   ]);
+  // a water vole: a round brown swimmer, nose just clear of the water
+  g.vole = merge([
+    part(box(0.05, 0.034, 0.085), { color: 0x94683f, at: [0, 0.006, -0.008] }),
+    part(box(0.052, 0.014, 0.07), { color: 0x7c5533, at: [0, 0.024, -0.012] }),
+    part(box(0.042, 0.034, 0.04), { color: 0xa67848, at: [0, 0.014, 0.05] }),
+    part(box(0.024, 0.018, 0.016), { color: 0xd0a878, at: [0, 0.008, 0.074] }),
+    part(box(0.008, 0.008, 0.006), { color: 0x2a1c14, at: [0, 0.012, 0.084] }),
+    ...[-1, 1].map(s => part(box(0.012, 0.012, 0.008), { color: 0x7c5533, at: [s * 0.017, 0.034, 0.042] })),
+    ...[-1, 1].map(s => part(box(0.007, 0.008, 0.007), { color: 0x14100c, at: [s * 0.0215, 0.02, 0.06] })),
+    part(box(0.01, 0.008, 0.06), { color: 0x6a4a2e, at: [0, 0.006, -0.078] }),
+  ]);
+  // an otter: a broad flat head, a long low back, a thick tail
+  g.otter = {
+    head: merge([
+      part(box(0.078, 0.056, 0.08), { color: 0x8e6646, at: [0, 0.02, 0.01] }),
+      part(box(0.064, 0.036, 0.034), { color: 0xe4cba6, at: [0, 0.01, 0.06] }),
+      part(box(0.024, 0.016, 0.012), { color: 0x1c1410, at: [0, 0.026, 0.08] }),
+      ...[-1, 1].map(s => part(box(0.018, 0.018, 0.012), { color: 0x74513a, at: [s * 0.036, 0.046, -0.012] })),
+      ...[-1, 1].map(s => part(box(0.01, 0.011, 0.01), { color: 0x120e0a, at: [s * 0.024, 0.036, 0.048] })),
+    ]),
+    back: merge([part(box(0.088, 0.06, 0.2), { color: 0x7e5a3e, at: [0, 0, 0] }), part(box(0.07, 0.02, 0.18), { color: 0x8e6646, at: [0, 0.034, 0] })]),
+    belly: part(box(0.074, 0.02, 0.18), { color: 0xe4cba6, at: [0, 0.036, 0] }),
+    paw: part(box(0.02, 0.05, 0.02), { color: 0x74513a, at: [0, 0.02, 0] }),
+    tail: part(box(0.04, 0.03, 0.17), { color: 0x74513a, at: [0, 0, -0.085] }),
+  };
   g.dragonfly = merge([
     part(box(0.014, 0.014, 0.08), { color: 0x2f8fc0, at: [0, 0, -0.014] }),
     part(box(0.018, 0.016, 0.02), { color: 0x1f5f86, at: [0, 0.001, 0.03] }),
@@ -302,6 +313,8 @@ class Animal {
     parent.add(m);
     return m;
   }
+  // Small things on the water are drawn without the dark outline, which would be most of what there is of them.
+  plainly() { this.root.traverse(o => { if (o.isMesh) { o.layers.set(1); o.layers.enable(3); } }); }
   pivot(parent, at, order = 'XYZ') { const g = new THREE.Group(); g.position.set(...at); g.rotation.order = order; parent.add(g); return g; }
   place(x, z, yaw = this.yaw) { this.x = x; this.z = z; this.yaw = this.goal = yaw; this.y = this.f.ground(x, z); }
   go(path) { this.path = path; this.k = 0; }
@@ -836,25 +849,190 @@ class Duck extends Animal {
   }
 }
 
-// A frog leaping out of the reeds: an arc through the air, nose up then nose down, and a plop.
+// A frog: a leap through the air, nose up then nose down, and a plop; or onto a lily pad, where it sits,
+// its throat going, until it has had enough or something puts it off.
 class Frog extends Animal {
-  constructor(f, from, to) {
+  constructor(f, from, to, pad = null) {
     super(f, 'frog');
-    this.size = 0.06; this.height = 0.03;
-    this.mesh(f.geo.frog, this.root, null, false);
-    this.from = from; this.to = to;
-    this.place(from.x, from.z, Math.atan2(to.x - from.x, to.z - from.z));
-    this.T = 0.42;
+    this.size = 0.07; this.height = 0.03;
+    this.body = this.pivot(this.root, [0, 0, 0]);
+    this.mesh(f.geo.frog, this.body, null, false);
+    this.plainly();
+    this.leap(from, to, pad);
   }
+  leap(from, to, pad = null) {
+    this.from = from; this.to = to; this.pad = pad; this.sits = 0;
+    this.place(from.x, from.z, Math.atan2(to.x - from.x, to.z - from.z));
+    this.t = 0; this.T = 0.34 + 0.2 * Math.hypot(to.x - from.x, to.z - from.z);
+    this.low = from.y ?? 0.03;
+  }
+  // Climbed out onto a pad to sit in the sun.
+  static out(f, pad) { const q = new Frog(f, { x: pad.x, z: pad.z }, { x: pad.x, z: pad.z + 0.01 }, pad); q.t = 9; q.climb = 0; q.settle(); q.yaw = rand(0, TAU); return q; }
+  settle() { this.sits = rand(12, 34); this.pad.taken = this; this.x = this.pad.x; this.z = this.pad.z; this.call = rand(3, 12); }
   update(dt) {
+    this.age += dt;
+    const k = this.f.minScale(0.06, 2.6) * 1.2;
+    if (this.sits > 0) {
+      this.sits -= dt;
+      this.climb = Math.min(1, (this.climb ?? 1) + dt * 3);
+      this.y = WATER_Y + 0.016 - (1 - this.climb) * 0.04;
+      this.root.rotation.x = 0;
+      const calling = this.call < 0.32 && this.call > 0, p = calling ? 0.22 : 0.05 + 0.05 * Math.max(0, Math.sin(this.age * 7));
+      this.body.scale.set(1 + p * 0.5, 1 + p, 1);
+      if ((this.call -= dt) < -0.1) { this.call = rand(6, 16); }
+      if (calling && !this.said) { this.said = true; if (this.f.daypart() !== 'day' && Math.random() < 0.6) this.f.sound('frog', { pan: this.f.pan(this.x, this.y, this.z) }); }
+      if (!calling) this.said = false;
+      this.root.scale.setScalar(k);
+      this.sync();
+      this.watchFor(dt);
+      // something on the water comes close by, or it has had enough
+      if (this.sits <= 0 || (this.age > 1 && this.f.list.some(a => a !== this && a.swims && !a.flying && Math.hypot(a.x - this.x, a.z - this.z) < 0.26))) this.off();
+      return;
+    }
     this.t += dt;
     const u = Math.min(1, this.t / this.T);
     this.x = lerp(this.from.x, this.to.x, u); this.z = lerp(this.from.z, this.to.z, u);
-    this.y = WATER_Y + 0.03 * (1 - u) + Math.sin(u * Math.PI) * 0.15;
-    this.root.rotation.x = -0.7 + u * 1.5;
-    this.root.scale.setScalar(this.f.minScale(0.06, 2));
+    this.y = WATER_Y + this.low * (1 - u) + Math.sin(u * Math.PI) * 0.16;
+    this.root.rotation.x = -0.7 + u * (this.pad ? 0.7 : 1.5);
+    this.body.scale.set(1, 1, 1 + 0.35 * Math.sin(u * Math.PI));
+    this.root.scale.setScalar(k);
     this.sync();
-    if (u >= 1) { this.f.ripple(this.x, this.z, 0.9); this.f.splash(this.x, this.z, 3, 0.35); this.f.sound('plop'); this.done = true; }
+    this.watchFor(dt);
+    if (u < 1) return;
+    if (this.pad && !this.pad.taken) { this.settle(); this.f.pebbles.ring(this.x, WATER_Y, this.z, 0.3, { strength: 0.4 }); return; }
+    this.f.ripple(this.x, this.z, 0.9); this.f.splash(this.x, this.z, 3, 0.35); this.f.sound('plop'); this.done = true;
+  }
+  off() {
+    if (this.pad) this.pad.taken = null;
+    const to = this.f.wetNear(this.x, this.z, 0.24, 0.42) || { x: this.x, z: this.z + 0.02 };
+    this.leap({ x: this.x, z: this.z }, to);
+  }
+  dispose() { if (this.pad && this.pad.taken === this) this.pad.taken = null; super.dispose(); }
+  bits() { return [0xf4fbfc, 0x8fbf5a]; }
+  poke() { if (this.sits > 0) { this.f.sound('frog', { tap: true, pan: this.f.pan(this.x, this.y, this.z) }); this.sits = 0.12; } }
+}
+
+// A water vole: out of one bed and across to another, nose up, with a V of ripples behind it, stopping now
+// and then to look about. Anything untoward and it is gone, with a plop.
+class Vole extends Animal {
+  constructor(f, from, path) {
+    super(f, 'vole');
+    this.size = 0.1; this.height = 0.04; this.swims = true;
+    this.body = this.pivot(this.root, [0, 0, 0]);
+    this.mesh(f.geo.vole, this.body, null, false);
+    this.plainly();
+    this.place(from.x, from.z, Math.atan2(path[0].x - from.x, path[0].z - from.z));
+    this.show = 0; this.wake = 0; this.stop = rand(0.8, 2.2);
+    this.plan = [{ do: 'swim', path }, { do: 'in' }];
+    this.seenAs = 'vole';
+  }
+  update(dt) {
+    this.age += dt;
+    if (!this.step) this.next();
+    if (this.done) return;
+    this.t += dt;
+    const s = this.step;
+    let nose = -0.1, moving = false;
+    if (s.do === 'swim') {
+      this.show = Math.min(1, this.show + dt * 3);
+      if (this.wait > 0) { this.wait -= dt; nose = -0.34; this.yaw += Math.sin(this.age * 2.3) * dt * 0.7; } else {
+        moving = true;
+        if ((this.stop -= dt) < 0) { this.stop = rand(2, 4.5); this.wait = rand(0.4, 1.1); }
+        if (this.along(dt, this.hurry ? 0.42 : 0.2, 4)) this.next();
+      }
+    } else if (s.do === 'in') { if ((this.show -= dt * 3) <= 0) { this.done = true; return; } }
+    else if (s.do === 'dive') {
+      nose = 0.9 * Math.min(1, this.t / 0.15); this.show = 1 - clamp((this.t - 0.16) / 0.14, 0, 1);
+      if (this.show <= 0) { this.f.ripple(this.x, this.z, 0.9); this.f.splash(this.x, this.z, 3, 0.3); this.done = true; return; }
+    }
+    this.pitch = (this.pitch || 0) + (nose - (this.pitch || 0)) * Math.min(1, dt * 12);
+    this.body.rotation.x = this.pitch;
+    this.y = WATER_Y + Math.sin(this.age * 5) * 0.003 - (s.do === 'dive' ? 0.03 * Math.min(1, this.t / 0.2) : 0);
+    this.root.scale.setScalar(Math.max(0.001, this.show) * this.f.minScale(0.1, 4) * 1.15);
+    if (moving && this.show > 0.6 && (this.wake -= dt) <= 0) { this.wake = 0.34; this.f.wake(this.x - Math.sin(this.yaw) * 0.05, this.z - Math.cos(this.yaw) * 0.05, this.yaw, 1); }
+    this.sync();
+    this.watchFor(dt);
+  }
+  poke() { if (this.step && this.step.do === 'dive') return; this.f.sound('plop', { tap: true, pan: this.f.pan(this.x, this.y, this.z) }); this.plan = [{ do: 'dive' }]; this.next(); }
+}
+
+// An otter, seldom seen: a flat head and a long back slipping through the water. It rolls under with its
+// tail in the air, comes up somewhere else, and may lie on its back a while with a fish.
+class Otter extends Animal {
+  constructor(f, from) {
+    super(f, 'otter');
+    const g = f.geo.otter;
+    this.size = 0.3; this.height = 0.08; this.swims = true;
+    this.roll = this.pivot(this.root, [0, 0, 0]);
+    this.back = this.pivot(this.roll, [0, -0.012, -0.03]); this.mesh(g.back, this.back, null, false);
+    this.head = this.pivot(this.roll, [0, 0.012, 0.13]); this.mesh(g.head, this.head, null, false);
+    this.tail = this.pivot(this.roll, [0, -0.004, -0.13], 'YXZ'); this.mesh(g.tail, this.tail, null, false);
+    // what shows when it lies on its back: a pale belly, two paws and the fish between them
+    this.lying = this.pivot(this.roll, [0, 0, -0.03]);
+    this.mesh(g.belly, this.lying, null, false);
+    for (const s of [-1, 1]) this.mesh(g.paw, this.lying, [s * 0.026, 0.04, 0.05], false);
+    this.fish = this.mesh(f.geo.fish, this.lying, [0, 0.095, 0.055], false); this.fish.rotation.y = Math.PI / 2;
+    this.lying.visible = false;
+    this.plainly();
+    this.place(from.x, from.z); this.sink = 0; this.wake = 0; this.rounds = 0;
+    this.f.ripple(this.x, this.z, 1);
+    this.plan = [{ do: 'off' }];
+    this.seenAs = 'otter';
+  }
+  update(dt) {
+    this.age += dt;
+    if (!this.step) this.next();
+    if (this.done) return;
+    this.t += dt;
+    const s = this.step;
+    let pitch = 0, head = -0.12, tail = Math.sin(this.age * 5) * 0.25, deep = 0;
+    if (s.do === 'off') {
+      const to = this.f.waterNear(this.x, this.z, 0.7, 1.7);
+      if (!to || this.rounds >= 3) { this.plan = [{ do: 'dive', last: true }]; this.next(); return; }
+      this.rounds++;
+      this.plan = [{ do: 'swim', path: [to] }, ...(this.rounds === 2 ? [{ do: 'float', time: rand(4, 6.5) }] : [{ do: 'look', time: rand(0.8, 1.6) }]), { do: 'dive' }];
+      this.next(); return;
+    } else if (s.do === 'swim') {
+      if (this.along(dt, 0.34, 3)) this.next();
+      if ((this.wake -= dt) <= 0) { this.wake = 0.26; this.f.wake(this.x - Math.sin(this.yaw) * 0.12, this.z - Math.cos(this.yaw) * 0.12, this.yaw, 1.5); }
+    } else if (s.do === 'look') { head = -0.5; if (this.t > s.time) this.next(); }
+    else if (s.do === 'float') {
+      if (!s.on) { s.on = true; this.lying.visible = true; this.f.ripple(this.x, this.z, 0.8); }
+      head = -0.55 + Math.max(0, Math.sin(this.t * 6)) * 0.25; tail = Math.sin(this.age * 2) * 0.3;
+      this.fish.rotation.z = Math.sin(this.t * 6) * 0.2;
+      if (this.t > s.time) { this.lying.visible = false; this.f.splash(this.x, this.z, 5, 0.5); this.next(); }
+    } else if (s.do === 'dive') {
+      // over it goes, head first, and the tail last of all
+      const u = this.t / 0.75;
+      if (!s.on) { s.on = true; this.f.sound('plop', { pan: this.f.pan(this.x, this.y, this.z) }); }
+      pitch = 1.5 * Math.min(1, u * 1.6); deep = 0.26 * clamp((u - 0.35) / 0.65, 0, 1); head = 0.3;
+      if (u < 1) { this.x += Math.sin(this.yaw) * dt * 0.2; this.z += Math.cos(this.yaw) * dt * 0.2; }
+      else {
+        if (!s.under) { s.under = true; this.f.ripple(this.x, this.z, 1.1); this.root.visible = false; if (s.last) { this.done = true; return; } }
+        if (u > 3.4) {                                   // up again, a little way off
+          const to = this.f.waterNear(this.x, this.z, 0.4, 1) || this;
+          this.x = to.x; this.z = to.z; this.root.visible = true; this.sink = 0.2; this.pitch = -0.4;
+          this.f.ripple(this.x, this.z, 1); this.f.splash(this.x, this.z, 4, 0.4);
+          this.plan = [{ do: 'off' }]; this.next();
+        }
+      }
+    }
+    const k = Math.min(1, dt * 8);
+    this.sink = (this.sink || 0) + (deep - (this.sink || 0)) * (deep ? 1 : k);
+    this.pitch = (this.pitch || 0) + (pitch - (this.pitch || 0)) * k;
+    this.roll.rotation.x = this.pitch;
+    this.head.rotation.x += (head - this.head.rotation.x) * k;
+    this.tail.rotation.y = tail;
+    this.y = WATER_Y + Math.sin(this.age * 2) * 0.006 - this.sink;
+    this.root.scale.setScalar(this.f.minScale(0.3, 7) * 1.2);
+    this.sync();
+    this.watchFor(dt);
+  }
+  poke() {
+    if (!this.step || this.step.do === 'dive') return;
+    this.f.sound('splash', { tap: true, pan: this.f.pan(this.x, this.y, this.z) }); this.f.splash(this.x, this.z, 8, 0.7);
+    this.lying.visible = false; this.rounds = Math.max(this.rounds, 2);
+    this.plan = [{ do: 'dive' }]; this.next();
   }
 }
 
@@ -1099,6 +1277,7 @@ export class Fauna {
     this.counts = {};
     this.shakes = [];
     this.bow = new Bow(stage);
+    this.beds = new ReedBeds(this);
     this.lastMist = 0;
     this.pebbles = null;                                // made once the stage holds this (see build)
   }
@@ -1108,9 +1287,8 @@ export class Fauna {
   build(n) {
     this.clear();
     this.n = n; this.hab = null; this.clock = 0;
-    this.next = { big: rand(16, 32), rabbit: rand(8, 18), duck: rand(22, 40), fish: rand(6, 14), dragonfly: rand(25, 50) };
-    if (this.reeds && this.reeds.mesh) { this.root.remove(this.reeds.mesh); for (const b of this.reeds.bends) b.p.children[0].geometry.dispose(); }
-    this.reeds = null;                                  // placed afresh once the new board is in view (update)
+    this.next = { big: rand(16, 32), rabbit: rand(8, 18), duck: rand(22, 40), fish: rand(6, 14), dragonfly: rand(25, 50), frog: rand(10, 25), vole: rand(35, 70), chorus: rand(12, 30) };
+    this.beds.build();                                  // the reeds come up once the new board is in view (update)
     this.bow.hide();
     if (this.pebbles) this.pebbles.clear(); else this.pebbles = new Pebbles(this.stage);
   }
@@ -1129,8 +1307,8 @@ export class Fauna {
   update(dt) {
     const st = this.stage;
     if (!this.n || !st.view || !st.base) return;
-    if (!this.reeds) this.placeReeds();
     this.updateShakes(dt);
+    this.beds.update(dt);
     this.bow.update(dt);
     this.pebbles.update(dt);
     // the spray thrown up as a game is won: in daylight, often enough, a bow stands in it
@@ -1139,13 +1317,15 @@ export class Fauna {
     this.lastMist = mist;
     if (st.reduced) { if (this.list.length) this.clear(); return; }
     this.clock += dt;
-    this.swayReeds(dt);
     for (const k of Object.keys(this.next)) this.next[k] -= dt;
     if (this.next.big <= 0) this.next.big = this.spawnBig() ? rand(70, 130) : rand(10, 18);
     if (this.next.rabbit <= 0) this.next.rabbit = this.spawnRabbit() ? rand(30, 65) : rand(8, 15);
     if (this.next.duck <= 0) this.next.duck = this.spawnWaterfowl() ? rand(70, 140) : rand(12, 22);
     if (this.next.fish <= 0) this.next.fish = this.fishEvent() ? rand(14, 38) : rand(5, 10);
     if (this.next.dragonfly <= 0) this.next.dragonfly = this.spawnDragonfly() ? rand(60, 130) : rand(20, 40);
+    if (this.next.frog <= 0) this.next.frog = this.frogOut() ? rand(35, 80) : rand(15, 30);
+    if (this.next.vole <= 0) this.next.vole = this.voleOut() ? rand(80, 160) : rand(20, 40);
+    if (this.next.chorus <= 0) this.next.chorus = this.daypart() === 'night' && this.chorus() ? rand(25, 60) : rand(12, 30);
     for (const a of [...this.list]) {
       this.jump(a, dt);
       if (a.done) { a.dispose(); this.list.splice(this.list.indexOf(a), 1); }
@@ -1768,140 +1948,185 @@ export class Fauna {
     }
   }
 
-  // ---- the reed bed --------------------------------------------------------------------------------
+  // ---- the reeds -------------------------------------------------------------------------------------
 
-  // A small bed of reeds at the water's edge, well clear of the board, with open water in front of it.
-  placeReeds() {
-    this.reeds = { none: true };
-    const h = this.habitat(), st = this.stage;
-    // where the camera can see the water itself, not a cliff edge or the board's banks in front of it
-    const seen = c => {
-      if (!st.taps) return true;
-      for (const y of [0.04, 0.2]) {
-        const q = st.toScreen(c.x, WATER_Y + y, c.z), hit = st.taps.cast(q.x, q.y);
-        if (!hit || hit.tag !== 'water' || Math.hypot(hit.point.x - c.x, hit.point.z - c.z) > 0.4) return false;
-      }
-      return true;
-    };
-    let k = -1;
-    for (let tries = 0; tries < 16 && k < 0; tries++) {
-      const kk = this.spotInView(2, 0.1, BIG, 0.4, 300, (k2, c) => h.room[k2] <= 0.32 && !!this.waterNear(c.x, c.z, 0.9, 2.0));
-      if (kk < 0) break;
-      if (seen(this.centreOf(kk))) k = kk;
+  // The beds in view, with `test` if given, in no order.
+  bedsWhere(test = () => true) {
+    return this.beds.beds.filter(b => !b.gone && b.shoots.some(s => s.up > 0.6) && this.inView(b.x, WATER_Y, b.z, 0.3, 6) && test(b)).sort(() => Math.random() - 0.5);
+  }
+  // Water a frog could land in near (x, z).
+  wetNear(x, z, min, max) {
+    for (let i = 0; i < 14; i++) {
+      const a = rand(0, TAU), d = rand(min, max), p = { x: x + Math.sin(a) * d, z: z + Math.cos(a) * d };
+      if (this.wetAt(p.x, p.z) && this.roomAt(p.x, p.z, 0.12) >= 0.1 && this.world.clearOfBoard(p.x, WATER_Y, p.z, 0.16, 0.1, 0.6)) return p;
     }
-    if (k < 0) return;
-    const c = this.centreOf(k);
-    const g = new THREE.Group();
-    g.name = 'reeds';
-    g.position.set(c.x, WATER_Y - 0.012, c.z);
-    g.rotation.y = rand(0, TAU);
-    const clumps = this.geo.reeds.map((geo, i) => {
-      const p = new THREE.Group(), a = (i / 5) * TAU + rand(-0.4, 0.4), d = i ? rand(0.09, 0.16) : 0;
-      p.position.set(Math.sin(a) * d, 0, Math.cos(a) * d);
-      p.rotation.y = rand(0, TAU);
-      const m = new THREE.Mesh(geo.clone(), this.mat);
-      m.castShadow = true; m.receiveShadow = true;
-      m.userData.tap = 'reeds';
-      p.add(m); g.add(p);
-      return p;
-    });
-    this.root.add(g);
-    // each clump bends as one: how far, which way and how fast, and how tall it stands (its note, too)
-    const bends = clumps.map(p => { const a = p.children[0].geometry.attributes.position; let h = 0; for (let i = 0; i < a.count; i++) h = Math.max(h, a.getY(i)); p.updateMatrixWorld(true); return { p, h, rest: Float32Array.from(a.array), x: 0, z: 0, vx: 0, vz: 0, turn: g.rotation.y + p.rotation.y, hz: rand(0.85, 1.15) }; });
-    [...bends].sort((a, b) => b.h - a.h).forEach((b, i) => { b.note = i; });
-    this.reeds = { x: c.x, z: c.z, r: 0.24, mesh: g, clumps, bends, phase: rand(0, 10), gust: 0 };
-    for (const kk of h.water) { const q = this.centreOf(kk); if (Math.hypot(q.x - c.x, q.z - c.z) < 0.32) h.room[kk] = 0; }
+    return null;
   }
-
-  // The reeds stand in the breeze like reeds: each clump is a spring, bending more towards the top. A gust
-  // comes across the bed and leans them over one after another; a hand (or a stone, or a duck) parts them,
-  // and they swing back past upright and settle, each in its own time.
-  swayReeds(dt) {
-    const R = this.reeds;
-    if (!R || !R.mesh) return;
-    const t = this.clock + R.phase, gust = Math.max(0, Math.sin(t * 0.31) * Math.sin(t * 0.13 + 1)) ** 2;
-    for (const b of R.bends) {
-      const q = b.p.position, w = 0.035 + 0.11 * gust, lag = (q.x + q.z) * 5;
-      const wx = w * (0.55 + 0.45 * Math.sin(t * 1.3 * b.hz - lag)), wz = w * 0.5 * Math.sin(t * 0.9 * b.hz - lag * 0.7);
-      const K = 150 * b.hz, D = 4.2;
-      for (let left = Math.min(dt, 0.06); left > 0; left -= 0.016) {
-        const h = Math.min(left, 0.016);
-        b.vx += ((wx - b.x) * K - b.vx * D) * h; b.vz += ((wz - b.z) * K - b.vz * D) * h;
-        b.x += b.vx * h; b.z += b.vz * h;
-      }
-      const m = Math.hypot(b.x, b.z); if (m > 0.75) { b.x *= 0.75 / m; b.z *= 0.75 / m; }
-      if (Math.abs(b.x - (b.dx ?? 9)) + Math.abs(b.z - (b.dz ?? 9)) < 0.004) continue;       // it has not moved enough to see
-      b.dx = b.x; b.dz = b.z;
-      const c = Math.cos(b.turn), s = Math.sin(b.turn), lx = b.x * c - b.z * s, lz = b.x * s + b.z * c, a = b.p.children[0].geometry.attributes.position, o = b.rest;
-      for (let i = 0; i < a.count; i++) { const y = o[i * 3 + 1], u = Math.max(0, y / b.h), k = u ** 1.7 * b.h; a.setXYZ(i, o[i * 3] + lx * k, y - (lx * lx + lz * lz) * k * 0.42, o[i * 3 + 2] + lz * k); }
-      a.needsUpdate = true;
-    }
-  }
-
-  // Something pushes in among them at (x, z): they lean away from it, the nearest most and first.
-  nudgeReeds(x, z, power = 1) {
-    const R = this.reeds, q = new THREE.Vector3();
-    R.bends.map(b => { b.p.getWorldPosition(q); return { b, dx: q.x - x, dz: q.z - z, d: Math.hypot(q.x - x, q.z - z) }; }).sort((a, c) => a.d - c.d).forEach(({ b, dx, dz, d }, i) => {
-      const v = (power * 9.5) / (1 + d * 4), a = d < 0.03 ? rand(0, TAU) : Math.atan2(dx, dz) + rand(-0.25, 0.25);
-      this.later(i * 0.05, () => { b.vx += Math.sin(a) * v; b.vz += Math.cos(a) * v; });
-    });
-  }
+  // Can something the size of a duck come out of this bed onto open water? The way out, or null.
+  outOf(b, min = 0.7, max = 1.8) { return this.waterNear(b.x, b.z, min, max); }
 
   // A mother duck leads her ducklings out of the reeds for a paddle about the pool, and home again.
-  broodFromReeds() {
-    const R = this.reeds;
-    if (!R || !R.mesh || this.has('duck')) return false;
-    const out = this.waterNear(R.x, R.z, 0.9, 2.0);
+  broodFromReeds(bed = null) {
+    if (this.has('duck')) return false;
+    for (const R of bed ? [bed] : this.bedsWhere(b => b.shoots.length > 3).sort((a, b) => (b.home === 'ducks') - (a.home === 'ducks'))) {
+      const out = this.outOf(R, 0.8, 2.0);
+      if (!out) continue;
+      const turn = this.waterNear(out.x, out.z, 0.4, 1.1) || out, back = this.swimLine(turn.x, turn.z, R.x, R.z, 0.08) ? [turn] : [turn, out];
+      const hen = this.add(new Duck(this, 'hen'));
+      hen.brood = true; hen.den = { x: R.x, z: R.z, r: 0.24 };
+      hen.place(R.x, R.z, Math.atan2(out.x - R.x, out.z - R.z));
+      hen.plan = [{ do: 'swim', path: [out], speed: 0.1 }, { do: 'idle', time: rand(3, 7) }, { do: 'swim', path: [...back, { x: R.x, z: R.z }], speed: 0.1 }, { do: 'hide' }];
+      hen.seenAs = 'ducklings';
+      this.ducklings(hen, R, 0);
+      this.beds.nudge(R, R.x - (out.x - R.x) * 0.1, R.z - (out.z - R.z) * 0.1, 0.5);
+      this.lastBrood = this.clock;
+      return true;
+    }
+    return false;
+  }
+
+  // Put up out of the reeds, a duck goes straight off the water with a great fuss.
+  duckUp(bed) {
+    if (this.has('duck')) return false;
+    const out = this.waterNear(bed.x, bed.z, 0.3, 0.6);
     if (!out) return false;
-    const turn = this.waterNear(out.x, out.z, 0.4, 1.1) || out;
-    const hen = this.add(new Duck(this, 'hen'));
-    hen.brood = true; hen.den = R;
-    hen.place(R.x, R.z, Math.atan2(out.x - R.x, out.z - R.z));
-    hen.plan = [{ do: 'swim', path: [out], speed: 0.1 }, { do: 'idle', time: rand(3, 7) }, { do: 'swim', path: [turn, { x: R.x, z: R.z }], speed: 0.1 }, { do: 'hide' }];
-    hen.seenAs = 'ducklings';
-    this.ducklings(hen, R, 0);
-    this.lastBrood = this.clock;
+    const d = this.add(new Duck(this, Math.random() < 0.6 ? 'drake' : 'hen'));
+    d.den = { x: bed.x, z: bed.z, r: 0.18 };
+    d.place(bed.x, bed.z, Math.atan2(out.x - bed.x, out.z - bed.z));
+    d.plan = [{ do: 'swim', path: [out], speed: 0.6 }, { do: 'takeoff' }];
+    d.seenAs = 'ducks';
+    this.beds.nudge(bed, bed.x, bed.z, 0.9);
+    this.sound('quack', { tap: true, n: 4, pan: this.pan(bed.x, WATER_Y, bed.z) });
+    this.later(0.35, () => this.sound('wings', { tap: true, big: true, pan: this.pan(out.x, WATER_Y, out.z) }));
+    this.splash(out.x, out.z, 6, 0.7);
     return true;
   }
 
-  // A dragonfly comes to hunt over the reeds, by day.
-  spawnDragonfly() {
-    const R = this.reeds;
-    if (!R || !R.mesh || this.has('dragonfly') || this.daypart() === 'night') return false;
-    this.add(new Dragonfly(this, R));
+  // A dragonfly comes to hunt over one of the beds, by day.
+  spawnDragonfly(bed = null, n = 1) {
+    if (this.count('dragonfly') >= 2 || this.daypart() === 'night') return false;
+    const R = bed || this.bedsWhere()[0];
+    if (!R) return false;
+    for (let i = 0; i < n; i++) this.add(new Dragonfly(this, R));
     return true;
   }
 
-  // The reeds part and sound (they are pipes, after all) and a little cattail fluff drifts off. By day a frog leaps out into the
-  // water, or now and then the mother duck leads her brood out; at night a frog croaks from in among them.
-  touchReeds(p = null) {
-    const R = this.reeds;
-    if (!R || !R.mesh) return;
-    // each clump has its own note, the tallest the lowest: the one touched, then those either side of it
-    const q = new THREE.Vector3(), at = p || { x: R.x, z: R.z };
-    const order = R.bends.map(b => { b.p.getWorldPosition(q); return { note: b.note, d: Math.hypot(q.x - at.x, q.z - at.z) }; }).sort((a, b) => a.d - b.d).slice(0, 3).map(o => o.note);
-    this.sound('pipes', { tap: true, notes: order, pan: this.pan(R.x, WATER_Y, R.z) });
-    if (!this.stage.reduced) this.nudgeReeds(at.x, at.z);
-    for (let k = 0; k < 4; k++) this.stage.fx.emit(R.x + rand(-0.1, 0.1), WATER_Y + rand(0.25, 0.33), R.z + rand(-0.1, 0.1), {
+  // A frog springs out of a bed at (x, z): onto a lily pad if there is one free within a leap, or into the water.
+  frog(bed, from = null) {
+    if (this.count('frog') > 3) return false;
+    const s = from || pick(this.beds.standing(bed)) || bed;
+    const pad = Math.random() < 0.55 && bed.pads.find(p => p.up > 0.9 && p.r > 0.08 && !p.taken && Math.hypot(p.x - s.x, p.z - s.z) < 0.75);
+    const to = pad || this.wetNear(s.x, s.z, 0.32, 0.55);
+    if (!to) return false;
+    this.add(new Frog(this, { x: s.x, z: s.z }, { x: to.x, z: to.z }, pad || null));
+    sightings.saw('frog');
+    return true;
+  }
+  // Now and then one climbs out onto a pad to sit.
+  frogOut() {
+    const pads = this.bedsWhere().flatMap(b => b.pads).filter(p => p.up > 0.9 && p.r > 0.08 && !p.taken && !p.flower);
+    if (!pads.length || this.count('frog') > 1) return false;
+    this.add(Frog.out(this, pick(pads)));
+    return true;
+  }
+
+  // A water vole crosses from this bed to another within easy reach, or out round the shallows and back.
+  voleOut(bed = null) {
+    if (this.has('vole') || this.has('otter')) return false;
+    for (const b of bed ? [bed] : this.bedsWhere()) {
+      const other = this.bedsWhere(o => o !== b && Math.hypot(o.x - b.x, o.z - b.z) < 4.5 && this.swimLine(b.x, b.z, o.x, o.z, 0.04))[0];
+      let path = other && [{ x: other.x, z: other.z }];
+      if (!path) { const out = this.outOf(b, 0.6, 1.5); if (out) { const on = this.waterNear(out.x, out.z, 0.3, 0.9); path = on && this.swimLine(on.x, on.z, b.x, b.z, 0.04) ? [out, on, { x: b.x, z: b.z }] : [out, { x: b.x, z: b.z }]; } }
+      if (!path) continue;
+      this.add(new Vole(this, b, path));
+      this.beds.nudge(b, b.x, b.z, 0.35);
+      return true;
+    }
+    return false;
+  }
+
+  otterOut(bed) {
+    if (this.has('otter') || this.has('duck') || !this.outOf(bed)) return false;
+    this.beds.nudge(bed, bed.x, bed.z, 1);
+    this.add(new Otter(this, bed));
+    return true;
+  }
+
+  // One frog calls, and from bed to bed the others answer. `from` is where it starts.
+  chorus(from = null) {
+    const all = this.bedsWhere(), first = from || all[0];
+    if (!first) return false;
+    const rest = all.filter(b => b !== first).sort((a, b) => Math.hypot(a.x - first.x, a.z - first.z) - Math.hypot(b.x - first.x, b.z - first.z));
+    let t = from ? rand(0.4, 0.8) : 0;
+    const call = (b, tap) => { const s = pick(this.beds.standing(b)) || b; this.sound('frog', { tap, pan: this.pan(s.x, WATER_Y, s.z) }); this.pebbles.ring(s.x, WATER_Y, s.z, 0.34, { strength: 0.4 }); };
+    this.later(t, () => call(first, !!from));
+    rest.slice(0, from ? 3 : 2).forEach(b => { t += rand(0.45, 1.1); this.later(t, () => call(b, !!from)); });
+    if (from && rest.length) this.later(t + rand(0.6, 1), () => call(first, true));
+    return true;
+  }
+  // After dark, fireflies rise out of the reeds.
+  firefliesFrom(bed) {
+    const n = 7 + Math.floor(Math.random() * 4);
+    this.sound('glow', { n: 6, pan: this.pan(bed.x, WATER_Y, bed.z) });
+    for (let i = 0; i < n; i++) {
+      const s = pick(this.beds.standing(bed)) || bed;
+      this.stage.fx.emit(s.x + rand(-0.06, 0.06), WATER_Y + rand(0.12, 0.45), s.z + rand(-0.06, 0.06), {
+        vx: rand(-0.1, 0.1), vy: rand(0.05, 0.15), vz: rand(-0.1, 0.1), color: pick([0xe8ff7a, 0xd4f55a, 0xfff2a0]), size: 1, life: rand(3, 5.5), drag: 0.2, gravity: -0.008, flicker: 0.6 });
+    }
+    return true;
+  }
+
+  // What might be in the reeds just now, and how likely; each bed is home to something in particular.
+  inReeds(bed) {
+    const part = this.daypart(), day = part !== 'night', at = k => (bed.home === k ? 3 : 1);
+    const big = bed.shoots.length > 3, list = [];
+    const put = (id, w, go) => list.push({ id, w: w * (bed.last === id ? 0.15 : 1) * (this.lastOut === id ? 0.5 : 1), go });
+    if (day) {
+      put('frog', 1.3 * at('frogs'), () => { if (!this.frog(bed)) return false; if (big && bed.home === 'frogs') for (let i = 1; i < 3; i++) this.later(i * rand(0.16, 0.34), () => this.frog(bed)); return true; });
+      if (big && this.clock - (this.lastBrood ?? -1e9) > 120) put('brood', 0.6 * at('ducks'), () => this.broodFromReeds(bed));
+      if (big && this.clock - (this.lastDuck ?? -1e9) > 45) put('duck', 0.5 * at('ducks'), () => this.duckUp(bed) && ((this.lastDuck = this.clock), true));
+      put('vole', 0.8 * at('vole'), () => this.voleOut(bed));
+      put('warbler', 0.7 * at('warbler'), () => { const s = pick(this.beds.standing(bed)) || bed; this.flushBird({ x: s.x, y: WATER_Y + 0.4, z: s.z }, Math.random() < 0.3 ? 2 : 1); return true; });
+      put('dragonflies', 0.6 * at('dragonflies'), () => this.spawnDragonfly(bed, 2) && (this.sound('whirr', { tap: true, pan: this.pan(bed.x, WATER_Y, bed.z) }), true));
+    } else {
+      put('chorus', 1.4 * at('frogs'), () => this.chorus(bed));
+      put('fireflies', 1.4 * at('dragonflies'), () => this.firefliesFrom(bed));
+      put('vole', 0.7 * at('vole'), () => this.voleOut(bed));
+      put('frog', 0.5, () => this.frog(bed));
+    }
+    put('fish', 0.5, () => { const p = this.wetNear(bed.x, bed.z, 0.4, 0.7); if (p) this.add(new Fish(this, p)); return !!p; });
+    if (big) put('otter', 0.22 * sightings.boost('otter', 4), () => this.otterOut(bed));
+    return list;
+  }
+
+  // A hand through the reeds: they part and sound (they are pipes, after all), a little cattail fluff drifts
+  // off, and whatever is in there comes out.
+  touchReeds(p, bed = null) {
+    const R = bed || this.beds.near(p.x, p.z, 0.6);
+    if (!R) return;
+    // each clump has its own note, the tallest the lowest: the one touched, then those beside it
+    const near = this.beds.standing(R).map(s => ({ s, d: Math.hypot(s.x - p.x, s.z - p.z) })).sort((a, b) => a.d - b.d).slice(0, 3).map(o => o.s);
+    const at = near[0] || R;
+    this.sound('pipes', { tap: true, notes: near.length ? near.map(s => s.note) : [2], pan: this.pan(at.x, WATER_Y, at.z) });
+    this.beds.nudge(R, p.x, p.z);
+    for (let k = 0; k < 4; k++) this.stage.fx.emit(at.x + rand(-0.1, 0.1), WATER_Y + rand(0.3, 0.45), at.z + rand(-0.1, 0.1), {
       vx: rand(-0.12, 0.12), vy: rand(0.03, 0.1), vz: rand(-0.12, 0.12), color: 0xf2ede0, size: 1, life: rand(2.5, 4), alpha: 0.85, drag: 0.5, gravity: 0.015,
     });
     if (this.stage.reduced) return;
-    if (this.daypart() === 'night') { this.later(rand(0.4, 0.9), () => { this.sound('frog', { tap: true, pan: this.pan(R.x, WATER_Y, R.z) }); this.ripple(R.x + rand(-0.12, 0.12), R.z + rand(-0.12, 0.12), 0.6); }); return; }
-    const r = Math.random();
-    if (r < 0.3 && !this.has('duck') && this.clock - (this.lastBrood ?? -1e9) > 120) { this.lastBrood = this.clock; this.later(rand(0.9, 1.6), () => this.broodFromReeds()); }
-    else if (r < 0.75 && this.count('frog') < 2) this.later(rand(0.15, 0.45), () => this.frog());
-  }
-
-  frog() {
-    const R = this.reeds;
-    for (let i = 0; i < 10; i++) {
-      const a = rand(0, TAU), d = rand(0.38, 0.6), to = { x: R.x + Math.sin(a) * d, z: R.z + Math.cos(a) * d };
-      const k = this.cellAt(to.x, to.z);
-      if (k < 0 || this.hab.kind[k] !== 2 || !(this.hab.fit[k] & SMALL)) continue;
-      this.add(new Frog(this, { x: R.x + Math.sin(a) * 0.1, z: R.z + Math.cos(a) * 0.1 }, to));
-      sightings.saw('frog');
-      return;
-    }
+    for (const pad of R.pads) if (pad.taken && Math.hypot(pad.x - p.x, pad.z - p.z) < 0.6) pad.taken.sits = rand(0.1, 0.4);
+    // stirred again at once, there is nothing left in there to come out
+    if (this.clock - (R.stirred ?? -9) < 2.2) return;
+    R.stirred = this.clock;
+    if (Math.random() < 0.1) return;                    // and sometimes it is only the reeds
+    const list = this.inReeds(R);
+    this.later(rand(0.15, 0.5), () => {
+      for (let tries = 0; tries < 4 && list.length; tries++) {
+        let r = Math.random() * list.reduce((n, o) => n + o.w, 0), i = 0;
+        while (i < list.length - 1 && (r -= list[i].w) > 0) i++;
+        const [o] = list.splice(i, 1);
+        if (o.w > 0 && o.go()) { R.last = this.lastOut = o.id; return; }
+      }
+    });
   }
 
   // Fish: one jumps somewhere in view; or, rarely, a run of them leaps at the upper falls.
@@ -1984,9 +2209,9 @@ export class Fauna {
   // Is there open water at (x, z)? For a stone thrown over the pool below, or along the river above the falls.
   openWater(y) {
     this.habitat();
-    const w = this.world, h = this.hab, R = this.reeds;
+    const w = this.world, h = this.hab;
     if (y > 1) return (x, z) => { const g = w.heightAt(x, z); return g < UPPER_WATER_Y - 0.06 && g > 0.6; };
-    return (x, z) => { const k = this.cellAt(x, z); return k >= 0 && h.kind[k] === 2 && !(R && R.mesh && Math.hypot(x - R.x, z - R.z) < 0.24); };
+    return (x, z) => { const k = this.cellAt(x, z); return k >= 0 && h.kind[k] === 2 && !this.beds.near(x, z, 0.12); };
   }
 
   // A pebble has come down at (x, z): a duck it nearly hit has something to say, the reeds nod, and where
@@ -1994,8 +2219,8 @@ export class Fauna {
   stoneNear(x, z, last = false) {
     if (this.stage.reduced) return;
     for (const a of this.list) if (a.kind === 'duck' && !a.mate && !a.brood && a.poke && Math.hypot(a.x - x, a.z - z) < 0.6 && !(a.start > 0)) { a.start = 1; a.plain = null; a.poke(); break; }
-    const R = this.reeds;
-    if (R && R.mesh && Math.hypot(R.x - x, R.z - z) < 0.6) this.nudgeReeds(x, z, 0.35);
+    const R = this.beds.near(x, z, 0.5);
+    if (R) this.beds.nudge(R, x, z, 0.35);
     if (last && Math.random() < 0.3 && this.swimmable(x, z, 0.2)) this.later(rand(0.5, 1.3), () => this.add(new Fish(this, { x, z })));
   }
 

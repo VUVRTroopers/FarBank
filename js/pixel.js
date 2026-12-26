@@ -3,9 +3,35 @@
 
 import THREE from './three.js';
 
+// How the reeds lean (reeds.js): a clump at height y goes over by `bend` (world x, z), more and more
+// towards its top. It is here because the stamp below must follow them exactly.
+export const REED_TALL = 0.8;            // a full-grown cattail, before its own size
+export const BEND = /* glsl */`
+  {
+    vec3 b = vec3(bend.x, 0.0, bend.y);
+    vec2 l = vec2(dot(normalize(instanceMatrix[0].xyz), b), dot(normalize(instanceMatrix[2].xyz), b));
+    float u = max(0.0, position.y / ${REED_TALL.toFixed(2)}), k = pow(u, 1.7) * ${REED_TALL.toFixed(2)};
+    p.x += l.x * k; p.z += l.y * k; p.y -= dot(l, l) * k * 0.42;
+  }`;
+
 const FULLSCREEN_VERT = /* glsl */`
   varying vec2 vUv;
   void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }
+`;
+
+// The stamp's shape: a thing where it stands, one of many (the reeds) where that one does, bent as it is.
+const STAMP_VERT = /* glsl */`
+  #ifdef USE_INSTANCING
+    attribute vec2 bend;
+  #endif
+  void main() {
+    vec4 p = vec4(position, 1.0);
+    #ifdef USE_INSTANCING
+      ${BEND}
+      p = instanceMatrix * p;
+    #endif
+    gl_Position = projectionMatrix * modelViewMatrix * p;
+  }
 `;
 
 // Outline + grade, at art resolution.
@@ -111,7 +137,7 @@ export class PixelRenderer {
     // soft ones (layer 3: cloud) as "no crease and no outline".
     const stamp = a => new THREE.ShaderMaterial({
       side: THREE.DoubleSide,
-      vertexShader: 'void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      vertexShader: STAMP_VERT,
       fragmentShader: `void main() { gl_FragColor = vec4(0.5, 0.5, 1.0, ${a.toFixed(1)}); }`,
     });
     this.smoothMat = stamp(0.5);

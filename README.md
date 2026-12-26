@@ -71,7 +71,7 @@ That's the whole rulebook. The depth is in shapes like the one Hex players call 
   - the day turns from morning to dusk as the board fills.
 
   None of it ever reaches into an empty hex, so you can read the position at a glance.
-- **Life around the board:** deer, rabbits, ducks with their ducklings, a heron, frogs and, at dusk, a fox come and go on the banks and the river. Birds land on the pieces and squirrels run along the decks, but nothing ever stands on a cell. Some sights are rare enough that you may play a hundred games before you meet them.
+- **Life around the board:** deer, rabbits, ducks with their ducklings, a heron, frogs and, at dusk, a fox come and go on the banks and the river. Birds land on the pieces and squirrels run along the decks, but nothing ever stands on a cell. Reeds and water lilies grow along the shore, in new places every game, and thicken as the board fills; tap them to see who is at home. Some sights are rare enough that you may play a hundred games before you meet them.
 - **Things to tap:** the scenery answers back. Knock on the cabin and the old keeper comes to the door to see who it was. The rest is yours to find.
 - **Online play** with a lobby. The host picks side, board size, swap rule and clock. Dropped connections and reloads pick the game back up, and rematches swap sides.
 - **Look on** at any online game in progress: tap the eye beside it, the pieces fly up to where the game has got to, and you follow it live. The players aren't told.
@@ -141,6 +141,7 @@ npm run stamp
 | the birds, or the squirrels and marmots, that visit the board | `js/birds.js`, `js/runners.js` |
 | how moss, lichen and creepers spread over the pieces | `js/growth.js` |
 | the creatures on the banks and the river | `js/fauna.js` |
+| the reeds and water lilies | `js/reeds.js`, `js/reedplan.js` |
 | the cabin's keeper, and what a tap on the scenery does | `js/keeper.js`, `js/taps.js` |
 | what the water, the reeds, the trees and the creatures sound like | `js/gorge.js` |
 | the shape of the Woodsman's decks, gangways and plank colours | `js/timber.js` |
@@ -176,7 +177,8 @@ npm run stamp
 - `js/wildlife.js`: everything alive on the board: it keeps the visitors, the moths and butterflies, the nests and the growth.
 - `js/birds.js`, `js/runners.js`: the birds, and the squirrels and marmots, which find their own way over the pieces and home again.
 - `js/growth.js`: one map of damp and shade per game, from which moss, lichen, creepers and flowers spread over older pieces.
-- `js/fauna.js`: the creatures of the banks and the river, and the reed bed where the ducks nest.
+- `js/fauna.js`: the creatures of the banks and the river, and what may come out of the reeds.
+- `js/reedplan.js`: where the reeds grow and how a bed spreads, new for every game; `js/reeds.js` draws them and bends them.
 - `js/keeper.js`: the old keeper of the cabin, their door and their comings and goings.
 - `js/taps.js`: what a tap on the scenery does; `js/pebble.js` is the stone that skips over the water and `js/bow.js` the rainbow.
 - `js/gorge.js`: the voices of the scenery and its creatures, made from the same few materials as the music.
