@@ -208,7 +208,7 @@ button, input, select { font: inherit; color: inherit; }
 
 .toast {
   position: absolute; left: 50%; top: calc(var(--bar-h) + 76px); transform: translateX(-50%);
-  max-width: min(92vw, 520px); padding: 8px 16px; text-align: center;
+  width: max-content; max-width: min(92vw, 520px); padding: 8px 16px; text-align: center;
   background: rgba(241, 227, 196, 0.96); color: var(--ink); font-size: 16px;
   box-shadow: 0 0 0 3px var(--timber-1), 0 4px 0 rgba(0, 0, 0, 0.3);
   clip-path: var(--notch);

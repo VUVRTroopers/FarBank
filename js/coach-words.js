@@ -1,0 +1,169 @@
+// Everything the coach says. This file is only words: change any line you like, add more, or take some out.
+//
+// Where there are several lines in [ ], the coach picks one of them, so it doesn't repeat itself. One is
+// enough. Words in { } are filled in from the board:
+//
+//   {here}        the cell it's talking about, such as d6
+//   {piece}       your kind of piece: deck or tower            {theirPiece}  the other side's
+//   {goal}        what you're building: bridge or wall         {theirGoal}
+//   {edge}        your side of the board: bank or falls        {theirEdge}
+//   {them}        the Mason, or the Woodsman ({Them} to begin a sentence)
+//
+// and those listed beside a line, which only that line can use. A line with an apostrophe needs a
+// backslash before it, or double quotes round the line.
+//
+// The same lines serve for games saved by other people, where "your" turns into "the Woodsman's" and
+// "you" into "the Woodsman". So after "you", write "can" or "will", which suit both.
+//
+// After a change, run `npm run stamp` so players get the new words, and `npm test`, which catches a
+// misspelled { }.
+
+// ---- why a move is good -------------------------------------------------------------------------
+// Each follows the cell's name, as in "Try d6. It bridges to…". reasons.js decides which one fits, trying
+// them roughly in this order.
+export const WHY = {
+  // it wins the game
+  win: [
+    'It finishes your {goal}.',
+    "That's the last gap: your {goal} is done.",
+  ],
+  // the other side would win there
+  stop: [
+    "It's the last gap in {them}'s {theirGoal}. Leave it open and the game is over.",
+    '{Them} wins right there if it stays open.',
+  ],
+  // they cut into your bridge at {cut}; this keeps {a} and {b} joined
+  save: [
+    '{Them} cut in at {cut}, and this is the other half of that bridge: it keeps {a} and {b} joined.',
+    'With {them} in at {cut}, this is what keeps {a} and {b} together.',
+  ],
+  // the same, between your piece on {a} and your edge
+  saveEdge: [
+    '{Them} cut in at {cut}, and this is the other way through: it keeps {a} joined to the {edge}.',
+    'It keeps your {piece} on {a} joined to the {edge}, now that {them} is in at {cut}.',
+  ],
+  // it touches two of your groups, at {a} and {b}
+  join: [
+    'It joins {a} and {b} into one solid run, with no gap left to cut.',
+    'It closes the gap between {a} and {b}, so {them} can\'t split them.',
+  ],
+  // one row from your edge, with both cells behind it, {c} and {d}, open; it also brings {a} home
+  edgeFrom: [
+    'It brings {a} home to the {edge}: {them} can block {c} or {d}, but not both.',
+    'That side is settled: {a} now reaches the {edge} through {c} or {d}, whichever {them} leaves.',
+  ],
+  // the same, on its own
+  edge: [
+    "It's as good as on the {edge} already: {them} can block {c} or {d}, but not both.",
+    'It\'s a safe start from the {edge}. If {them} takes {c}, {d} still gets there, and the other way round.',
+  ],
+  // it links two of your groups, at {a} and {b}, that weren't joined
+  link: [
+    'It pulls {a} and {b} into one line, and one cut can\'t break it.',
+    'It\'s the missing piece between {a} and {b}: now they work together.',
+  ],
+  // a bridge to {a}, through {c} and {d}, that also stands in the other side's way
+  bridgeBlock: [
+    'Two jobs in one: it stands in {them}\'s way, and it\'s safely bridged to {a}.',
+    'It gets in {them}\'s way without letting go of {a}: {c} and {d} both lead back.',
+  ],
+  // a bridge to {a}, through {c} and {d}
+  bridge: [
+    'It bridges to {a}: if {them} takes {c}, {d} still joins them, and the other way round.',
+    'It\'s a long step from {a}, but a safe one: {them} can\'t block both {c} and {d}.',
+    'It gains ground and stays joined to {a}, through {c} or {d}.',
+  ],
+  // it goes into the other side's bridge between {a} and {b}; they will want {answer}
+  poke: [
+    'It pokes into {them}\'s bridge between {a} and {b}. That needs an answer at {answer}, and leaves you a {piece} to build from.',
+  ],
+  // the same, between their piece on {a} and their edge
+  pokeEdge: [
+    'It pokes in between {a} and the {theirEdge}. That needs an answer at {answer}, and leaves you a {piece} to build from.',
+  ],
+  // early on, near the middle
+  centre: [
+    'The middle is the place to be this early: it helps whichever way the fight goes.',
+    'It\'s central, so it can reach out to both sides.',
+  ],
+  // it blocks their piece on {a} from a little way off
+  far: [
+    'It heads off {a} from a distance, with room to answer whichever way {them} turns.',
+    'It gets ahead of {a}. Right up against it, {them} could just step round.',
+  ],
+  // it's on their shortest way across, with none of their pieces near
+  road: [
+    'It takes a spot on {them}\'s shortest way across before {them} gets there.',
+    'It blocks {them}\'s road early, while there\'s still room to choose how.',
+  ],
+  // it blocks right against their piece on {a}
+  block: [
+    'It stands in front of {a}, on {them}\'s shortest way across.',
+    'It shuts the door on {a}, right where {them} wants to go.',
+    'It takes the cell {a} was after: {them}\'s shortest way runs through here.',
+  ],
+  // the same, with your own piece on {b} right beside it
+  blockBacked: [
+    'With {b} behind it, it blocks {a} on {them}\'s shortest way across.',
+    'It builds on {b} and shuts the door on {a}.',
+    '{Them} wants this cell to get past {b}, so it\'s worth taking first.',
+  ],
+  // used with the four above when going round costs them {more}, such as "two more towers"
+  detour: [
+    'It\'s on {them}\'s shortest way across, and going round takes {more}.',
+    'It costs {them} time: the next best way across takes {more}.',
+  ],
+  // it shortens your own way across; {left} is what remains, such as "three more decks"
+  closer: [
+    'It\'s on your shortest way across, which leaves as few as {left} to go.',
+    'It keeps your {goal} moving: as few as {left} to go.',
+  ],
+  // none of the shapes above
+  none: [
+    'There\'s no single trick to it. Reading ahead, your chances are simply best here.',
+    'It\'s a quiet move, but it comes out best when the game is played on from here.',
+  ],
+};
+
+// ---- what was wrong with a move -----------------------------------------------------------------
+// For the common slips. {here} is where the player built.
+export const SLIPS = {
+  // they had just cut into the bridge between {a} and {b}, which needed {answer}
+  cut: ['{Them} had just cut between {a} and {b}, and {answer} would have kept them joined.'],
+  // the same, between your piece on {a} and your edge
+  cutEdge: ['{Them} had just cut between {a} and the {edge}, and {answer} would have kept them joined.'],
+  // it filled in a bridge that was still whole
+  wasted: ['{a} and {b} were already safely joined, so filling the gap gave away a turn.'],
+  wastedEdge: ['{a} was already safe to the {edge}, so filling the gap gave away a turn.'],
+  // it blocked right against their piece on {a}
+  close: ['That\'s so close to {a} that {them} can just step round it.'],
+  // on the edge of the board, early
+  rim: ['Out on the rim, a {piece} has little to do this early.'],
+};
+
+// ---- how the coach puts it ----------------------------------------------------------------------
+// {why} is one of the lines under WHY.
+export const SAY = {
+  hint: ['Try {here}. {why}'],
+  hintOpening: ['Try {here}.'],
+  // with the swap rule on
+  hintOpeningSwap: ['Try {here}: strong enough to be worth having, but not so strong the Mason will claim it.'],
+  hintLeave: ['Try {here}. That opening is weak enough to leave the Woodsman.'],
+  hintSwap: ['Claim the opening with Swap: it\'s too strong to leave.'],
+  praise: ['Nice find. {why}', 'Well spotted. {why}'],
+  better: ['The stronger spot was {here}. {why}'],         // in a slip note
+  takenBack: ['The stronger spot is {here}. {why}'],       // after "take back and show me"
+  slipped: ['Building on {here} let your chances slip'],   // a slip note's heading
+  slippedBadly: ['Building on {here} cost you dearly'],
+};
+
+// ---- the lessons behind the shapes --------------------------------------------------------------
+// Shown under a slip note, the first two times each comes up.
+export const TIPS = {
+  bridge: 'A bridge is two pieces with two open cells between them that touch both. If one is taken, take the other, and the pair stays joined.',
+  save: 'When one cell of your bridge is taken, take the other at once, or the pair is cut apart.',
+  edge: 'A piece one row from your edge is as good as joined to it while both cells between it and the edge are open.',
+  far: 'Block from a distance: a piece right in front of the leading piece is easy to step around.',
+  wasted: 'A bridge whose two cells are both open is already safe: filling it in spends a move for nothing.',
+  rim: 'Early on, moves along the edge of the board do little: the fight is in the middle.',
+};

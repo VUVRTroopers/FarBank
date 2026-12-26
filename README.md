@@ -136,7 +136,8 @@ npm run stamp
 | --- | --- |
 | how the computer plays, how long it thinks, and how strong each of the ten levels is | `js/ai.js` (`LEVELS` at the top) |
 | what the Master has learned | `tools/judge/` (see [Teaching the Master](#teaching-the-master)) |
-| what the coach says about a move, and its tips | `js/reasons.js` |
+| the coach's words: hints, notes and tips | `js/coach-words.js` (only phrases, made to be edited) |
+| how the coach finds the reason for a move | `js/reasons.js` |
 | the birds, or the squirrels and marmots, that visit the board | `js/birds.js`, `js/runners.js` |
 | how moss, lichen and creepers spread over the pieces | `js/growth.js` |
 | the creatures on the banks and the river | `js/fauna.js` |
@@ -164,7 +165,8 @@ npm run stamp
 - `js/judge.js`, `js/judge-weights.js`, `js/coach-weights.js`: the neural network that guides the computer and the coach, and what each of them has learned. It runs in WebAssembly, or in plain JavaScript where that isn't allowed.
 - `js/finish.js`: proves a win once its links can't be stopped, so the computer takes the shortest way home.
 - `js/coach.js`: the coach's own search, in a second worker, so studying your position never slows the computer's reply.
-- `js/reasons.js`: puts moves into words: bridges, cuts and their answers, edge links, blocks.
+- `js/reasons.js`: finds the reason for a move: bridges, cuts and their answers, edge links, blocks.
+- `js/coach-words.js`: what the coach says about each of them.
 - `js/analysis.js`: reads the board after each move (neighbour masks, groups, chains, threats) for the scenery. Nothing in it affects the rules.
 - `js/stage.js`: the scene, camera, zoom and pan.
 - `js/world.js`, `js/props.js`: the gorge, river, falls, cabin, camps and lighting.

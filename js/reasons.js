@@ -1,4 +1,5 @@
-// Why a move is good, or what a move missed, in a few plain words: the coach's explanations.
+// Why a move is good, or what a move missed: the coach's explanations. This finds the reason on the board;
+// the words for each are in coach-words.js.
 //
 // Everything here reads the board before the move. A move is described for its player p ("your"),
 // the other side being q. The shapes it knows are the ones every Hex player learns first:
@@ -10,21 +11,37 @@
 //     round; one further ahead on their route is not.
 
 import { geometry, WOOD, STONE, EMPTY, cellName } from './hex.js';
+import { WHY, SLIPS, TIPS } from './coach-words.js';
 
 const NAME = { [WOOD]: 'Woodsman', [STONE]: 'Mason' };
 const PIECE = { [WOOD]: 'deck', [STONE]: 'tower' };
 const EDGE = { [WOOD]: 'bank', [STONE]: 'falls' };
 const GOAL = { [WOOD]: 'bridge', [STONE]: 'wall' };
 
-// The lessons behind the shapes, for players meeting them the first few times.
-export const TIPS = {
-  bridge: 'A bridge is two pieces with two open cells between them that touch both. If one is taken, take the other, and the pair stays joined.',
-  save: 'When one cell of your bridge is taken, take the other at once, or the pair is cut apart.',
-  edge: 'A piece one row from your edge is as good as joined to it while both cells between it and the edge are open.',
-  far: 'Block from a distance: a piece right in front of the leading piece is easy to step around.',
-  wasted: 'A bridge whose two cells are both open is already safe: filling it in spends a move for nothing.',
-  rim: 'Early on, moves along the edge of the board do little: the fight is in the middle.',
-};
+const COUNT = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+const more = (k, piece) => `${COUNT[k] || k} more ${piece}${k === 1 ? '' : 's'}`;
+
+// One of the lines, with its { } filled in. The same position always gets the same line.
+export function fill(lines, facts, seed = 0) {
+  const line = lines[Math.abs(seed) % lines.length];
+  return line.replace(/\{(\w+)\}/g, (all, name) => {
+    if (facts[name] !== undefined) return facts[name];
+    const low = facts[name[0].toLowerCase() + name.slice(1)];
+    return low === undefined ? all : low[0].toUpperCase() + low.slice(1);
+  });
+}
+
+// The lines speak to the player who moved. In a saved game that is someone else.
+export function aboutThem(text, p) {
+  const who = `the ${NAME[p]}`, as = (w, t) => (w[0] === 'Y' ? t[0].toUpperCase() + t.slice(1) : t);
+  return text.replace(/\byour\b/gi, w => as(w, `${who}'s`)).replace(/\byou're\b/gi, w => as(w, `${who} is`)).replace(/\byou\b/gi, w => as(w, who));
+}
+
+// What every line may use.
+const words = (n, p, x) => ({
+  here: x >= 0 ? cellName(n, x) : '', them: `the ${NAME[3 - p]}`,
+  piece: PIECE[p], goal: GOAL[p], edge: EDGE[p], theirPiece: PIECE[3 - p], theirGoal: GOAL[3 - p], theirEdge: EDGE[3 - p],
+});
 
 const edgeCode = p => (p === WOOD ? -1 : -2);
 
@@ -113,84 +130,137 @@ function* bridgesThrough(ring, x) {
   }
 }
 
-const where = (n, x) => (x >= 0 ? cellName(n, x) : null);
-const pieceAt = (n, p, x) => `${PIECE[p]} on ${cellName(n, x)}`;
+// The cells a bridge away from x, with the two cells between, both of them open: { to, via: [m1, m2] }.
+function* openBridges(cells, ring, x) {
+  for (let k = 0; k < 6; k++) {
+    const m1 = ring[x * 6 + k], m2 = ring[x * 6 + (k + 1) % 6];
+    if (m1 < 0 || m2 < 0 || cells[m1] !== EMPTY || cells[m2] !== EMPTY) continue;
+    for (let d = 0; d < 6; d++) {
+      const f = ring[m1 * 6 + d];
+      if (f < 0 || f === x) continue;
+      for (let e = 0; e < 6; e++) if (ring[m2 * 6 + e] === f) yield { to: f, via: [m1, m2] };
+    }
+  }
+}
 
-// Why x is a good move for p. Returns { kind, text, tip? }: text reads after "it" ("it bridges to…").
+// Which groups are already as good as joined, by bridges that are still whole: an id per group.
+function families(cells, ring, p, gid) {
+  const of = Array.from({ length: Math.max(-1, ...gid) + 1 }, (_, i) => i);
+  for (let i = 0; i < cells.length; i++) {
+    if (cells[i] !== p) continue;
+    for (const { to } of openBridges(cells, ring, i)) {
+      if (cells[to] !== p) continue;
+      const u = of[gid[i]], v = of[gid[to]];
+      if (u !== v) for (let k = 0; k < of.length; k++) if (of[k] === v) of[k] = u;
+    }
+  }
+  return of;
+}
+
+function steps(g, a, b) {
+  const dr = g.row[a] - g.row[b], dc = g.col[a] - g.col[b];
+  return Math.max(Math.abs(dr), Math.abs(dc), Math.abs(dr + dc));
+}
+
+// Why x is a good move for p. Returns { kind, text, tip? }: whole sentences, to follow the cell's name
+// (and what they were made from: `name` in WHY, and `facts`).
 export function explain(cells, n, p, x) {
-  const { ring, own } = setup(cells, n), q = 3 - p, Q = NAME[q];
-  if (x < 0 || cells[x] !== EMPTY) return { kind: 'none', text: 'is where your chances are best' };
+  const { g, ring, own } = setup(cells, n), q = 3 - p, base = words(n, p, x);
+  let stones = 0;
+  for (let i = 0; i < cells.length; i++) if (cells[i] !== EMPTY) stones++;
+  const because = (kind, name, facts = {}, tip = undefined, lines = WHY[name]) => {
+    const f = { ...base };
+    for (const [k, v] of Object.entries(facts)) f[k] = typeof v === 'number' ? cellName(n, v) : v;
+    return { kind, text: fill(lines, f, x + stones), name, facts: f, ...(tip ? { tip } : {}) };
+  };
+  if (x < 0 || cells[x] !== EMPTY) return because('none', 'none');
   const scratch = Int8Array.from(cells);
   // a win, or the only way to stop one
   scratch[x] = p;
-  const mine = routes(scratch, n, p);
-  if (mine.best === 0) return { kind: 'win', text: `completes your ${GOAL[p]}` };
+  const mine = routes(scratch, n, p), round = routes(scratch, n, q);
+  if (mine.best === 0) return because('win', 'win');
   scratch[x] = q;
-  if (routes(scratch, n, q).best === 0) return { kind: 'stop', text: `stops the ${Q} winning there` };
-  scratch[x] = EMPTY;
+  if (routes(scratch, n, q).best === 0) return because('stop', 'stop');
   const gid = groups(cells, n, p);
   // answering a cut: x is the last open cell of a bridge whose other cell the opponent has taken
   for (const { a, c, mid } of bridgesThrough(ring, x)) {
     if (cells[mid] !== q || !own(a, p) || !own(c, p)) continue;
     if (a >= 0 && c >= 0 && gid[a] === gid[c]) continue;
-    if (a >= 0 && c >= 0) return { kind: 'save', text: `answers the ${Q}'s cut into your bridge between ${where(n, a)} and ${where(n, c)}`, tip: 'save' };
+    if (a >= 0 && c >= 0) return because('save', 'save', { a, b: c, cut: mid }, 'save');
     const piece = a >= 0 ? a : c;
-    if (piece >= 0) return { kind: 'save', text: `keeps your ${pieceAt(n, p, piece)} joined to the ${EDGE[p]}`, tip: 'save' };
+    if (piece >= 0) return because('save', 'saveEdge', { a: piece, cut: mid }, 'save');
   }
   // joining groups
   const near = new Map();
   for (let k = 0; k < 6; k++) { const j = ring[x * 6 + k]; if (j >= 0 && cells[j] === p && !near.has(gid[j])) near.set(gid[j], j); }
   if (near.size >= 2) {
     const [a, b] = [...near.values()].sort((u, v) => u - v);
-    return { kind: 'join', text: `joins your ${PIECE[p]}s on ${where(n, a)} and ${where(n, b)}` };
+    return because('join', 'join', { a, b });
   }
-  // safely joined to the edge (one row out, both cells between it and the edge open), when its group
-  // isn't on that edge already
-  const geo = geometry(n);
-  if (edgeDist(geo, n, p, x) === 1) {
-    const side = (p === WOOD ? geo.col[x] : geo.row[x]) === 1 ? 0 : 1;
+  const touching = near.size ? [...near.values()][0] : -1;
+  // fresh bridges to p's other pieces, the biggest groups first
+  const family = families(cells, ring, p, gid), size = new Map();
+  for (const id of gid) if (id >= 0) size.set(family[id], (size.get(family[id]) || 0) + 1);
+  const bridges = [];
+  for (const b of openBridges(cells, ring, x)) {
+    if (cells[b.to] !== p) continue;
+    const f = family[gid[b.to]];
+    if (touching >= 0 && f === family[gid[touching]]) continue;
+    bridges.push({ ...b, family: f });
+  }
+  bridges.sort((u, v) => size.get(v.family) - size.get(u.family));
+  const bridge = bridges[0];
+  // safely joined to the edge (one row out, both cells between it and the edge open), when the pieces it
+  // is joined to aren't on that edge already
+  if (edgeDist(g, n, p, x) === 1) {
+    const side = (p === WOOD ? g.col[x] : g.row[x]) === 1 ? 0 : 1;
     const below = [];
-    for (let k = 0; k < 6; k++) { const j = ring[x * 6 + k]; if (j >= 0 && edgeDist(geo, n, p, j) === 0) below.push(j); }
-    const touching = [...near.values()][0];
-    const already = touching !== undefined && groupEdges(cells, n, p, gid, touching)[side];
-    if (below.length === 2 && below.every(j => cells[j] === EMPTY) && !already) {
-      const how = `through two cells the ${Q} can't both block`;
-      return { kind: 'edge', text: touching !== undefined ? `ties your ${pieceAt(n, p, touching)} to the ${EDGE[p]} ${how}` : `is tied to the ${EDGE[p]} ${how}`, tip: 'edge' };
+    for (let k = 0; k < 6; k++) { const j = ring[x * 6 + k]; if (j >= 0 && edgeDist(g, n, p, j) === 0) below.push(j); }
+    const from = touching >= 0 ? touching : bridge ? bridge.to : -1;
+    if (below.length === 2 && below.every(j => cells[j] === EMPTY) && !(from >= 0 && groupEdges(cells, n, p, gid, from)[side])) {
+      const [c, d] = below;
+      return because('edge', from >= 0 ? 'edgeFrom' : 'edge', { a: from >= 0 ? from : '', c, d }, 'edge');
     }
   }
-  // a fresh bridge to one of p's pieces (both carriers open), to the biggest group it can reach
-  let bridgeTo = -1, size = -1;
-  const groupSize = new Map();
-  for (let i = 0; i < gid.length; i++) if (gid[i] >= 0) groupSize.set(gid[i], (groupSize.get(gid[i]) || 0) + 1);
-  for (let k = 0; k < 6; k++) {
-    const m1 = ring[x * 6 + k], m2 = ring[x * 6 + (k + 1) % 6];
-    if (m1 < 0 || m2 < 0 || cells[m1] !== EMPTY || cells[m2] !== EMPTY) continue;
-    // the cell across the pair from x touches both m1 and m2
-    for (let d = 0; d < 6; d++) {
-      const f = ring[m1 * 6 + d];
-      if (f < 0 || f === x || cells[f] !== p) continue;
-      let touches = false;
-      for (let e = 0; e < 6; e++) if (ring[m2 * 6 + e] === f) touches = true;
-      if (touches && !near.has(gid[f]) && groupSize.get(gid[f]) > size) { size = groupSize.get(gid[f]); bridgeTo = f; }
-    }
+  // linking two groups that weren't joined: touching one and bridging to the other, or bridging to both
+  const second = touching >= 0 ? bridge
+    : bridge && bridges.find(b => b.family !== bridge.family && !b.via.some(m => bridge.via.includes(m)));
+  if (second) return because('link', 'link', { a: touching >= 0 ? touching : bridge.to, b: second.to }, 'bridge');
+  // going into one of the opponent's bridges, which they can still mend
+  const theirGroups = groups(cells, n, q);
+  let poke = null;
+  for (const { a, c, mid } of bridgesThrough(ring, x)) {
+    if (cells[mid] !== EMPTY || !own(a, q) || !own(c, q) || (a < 0 && c < 0)) continue;
+    if (a >= 0 && c >= 0 && theirGroups[a] === theirGroups[c]) continue;
+    poke = { a: a >= 0 ? a : c, b: a >= 0 && c >= 0 ? c : '', answer: mid };
   }
   // blocking: x lies on one of the opponent's shortest routes
-  const theirs = routes(cells, n, q);
-  const blocks = onRoute(theirs, x);
-  let touchesQ = false;
-  for (let k = 0; k < 6; k++) { const j = ring[x * 6 + k]; if (j >= 0 && cells[j] === q) touchesQ = true; }
-  if (bridgeTo >= 0) return { kind: 'bridge', text: `bridges to your ${pieceAt(n, p, bridgeTo)}${blocks ? `, and stands in the ${Q}'s way` : ''}`, tip: 'bridge' };
-  if (blocks) return touchesQ ? { kind: 'block', text: `blocks the ${Q}'s way` } : { kind: 'far', text: `blocks the ${Q} from a distance`, tip: 'far' };
-  const before = routes(cells, n, p);
-  if (mine.best < before.best) return { kind: 'closer', text: `brings your ${GOAL[p]} a step closer to the other ${EDGE[p]}` };
-  return { kind: 'none', text: 'is where your chances are best' };
+  const theirs = routes(cells, n, q), blocks = !poke && onRoute(theirs, x);
+  if (bridge) return because('bridge', blocks ? 'bridgeBlock' : 'bridge', { a: bridge.to, c: bridge.via[0], d: bridge.via[1] }, 'bridge');
+  if (poke) return because('poke', poke.b === '' ? 'pokeEdge' : 'poke', poke);
+  let lead = -1;                                     // the opponent's nearest piece
+  for (let i = 0; i < cells.length; i++) if (cells[i] === q && (lead < 0 || steps(g, i, x) < steps(g, lead, x))) lead = i;
+  const gap = lead < 0 ? n : steps(g, lead, x), mid = (n - 1) / 2;
+  if (stones < n / 2 && gap > 3 && Math.max(Math.abs(g.row[x] - mid), Math.abs(g.col[x] - mid)) <= n / 5) return because('centre', 'centre');
+  if (blocks) {
+    const detour = round.best < 1e9 ? round.best - theirs.best : 0, name = gap === 1 ? (touching >= 0 ? 'blockBacked' : 'block') : gap <= 4 ? 'far' : 'road';
+    const lines = detour > 0 ? [...WHY[name], ...WHY.detour] : WHY[name];
+    return because(gap === 1 ? 'block' : 'far', name, { a: lead >= 0 ? lead : '', b: touching >= 0 ? touching : '', more: more(detour, PIECE[q]) }, gap === 1 ? undefined : 'far', lines);
+  }
+  if (mine.best < routes(cells, n, p).best) return because('closer', 'closer', { left: more(mine.best, PIECE[p]) });
+  return because('none', 'none');
 }
 
 // What was wrong with move m when `best` was better, if it is one of the common slips. `lastQ` is the
 // opponent's move just before (or -1). Returns { kind, text, tip? } or null.
 export function critique(cells, n, p, m, best, lastQ = -1) {
-  const { ring, own, row, col } = setup(cells, n), q = 3 - p, Q = NAME[q];
+  const { ring, own, row, col } = setup(cells, n), q = 3 - p, base = words(n, p, m);
   if (m < 0 || cells[m] !== EMPTY) return null;
+  const say = (name, facts = {}) => {
+    const f = { ...base };
+    for (const [k, v] of Object.entries(facts)) f[k] = cellName(n, v);
+    return fill(SLIPS[name], f, m);
+  };
   const gid = groups(cells, n, p);
   // the opponent had just cut into a bridge, and m let it go
   if (lastQ >= 0) {
@@ -199,8 +269,8 @@ export function critique(cells, n, p, m, best, lastQ = -1) {
       if (other < 0 || other === m || cells[other] !== EMPTY || !own(a, p) || !own(c, p)) continue;
       if (a >= 0 && c >= 0 && gid[a] === gid[c]) continue;
       if (a < 0 && c < 0) continue;
-      const pair = a >= 0 && c >= 0 ? `your bridge between ${where(n, a)} and ${where(n, c)}` : `the bridge from your ${pieceAt(n, p, a >= 0 ? a : c)} to the ${EDGE[p]}`;
-      return { kind: 'cut', cell: other, text: `The ${Q} had cut into ${pair}: it needed answering at ${where(n, other)}.`, tip: 'save' };
+      const text = a >= 0 && c >= 0 ? say('cut', { a, b: c, answer: other }) : say('cutEdge', { a: a >= 0 ? a : c, answer: other });
+      return { kind: 'cut', cell: other, text, tip: 'save' };
     }
   }
   // m fills a bridge that was still whole
@@ -208,16 +278,16 @@ export function critique(cells, n, p, m, best, lastQ = -1) {
     if (cells[mid] !== EMPTY || !own(a, p) || !own(c, p)) continue;
     if (a >= 0 && c >= 0 && gid[a] === gid[c]) continue;
     if (a < 0 && c < 0) continue;
-    return { kind: 'wasted', text: a >= 0 && c >= 0 ? `That filled in your bridge between ${where(n, a)} and ${where(n, c)}, which was already safe.` : `That filled in the gap below your ${pieceAt(n, p, a >= 0 ? a : c)}, which was already safely joined to the ${EDGE[p]}.`, tip: 'wasted' };
+    return { kind: 'wasted', text: a >= 0 && c >= 0 ? say('wasted', { a, b: c }) : say('wastedEdge', { a: a >= 0 ? a : c }), tip: 'wasted' };
   }
   // a block made right against the opponent's piece, when the better move blocks further off
-  let touchesQ = false;
-  for (let k = 0; k < 6; k++) { const j = ring[m * 6 + k]; if (j >= 0 && cells[j] === q) touchesQ = true; }
-  if (touchesQ && best >= 0) {
+  let against = -1;
+  for (let k = 0; k < 6; k++) { const j = ring[m * 6 + k]; if (j >= 0 && cells[j] === q) against = j; }
+  if (against >= 0 && best >= 0) {
     const theirs = routes(cells, n, q);
     let bestTouches = false;
     for (let k = 0; k < 6; k++) { const j = ring[best * 6 + k]; if (j >= 0 && cells[j] === q) bestTouches = true; }
-    if (onRoute(theirs, m) && onRoute(theirs, best) && !bestTouches) return { kind: 'close-block', text: `Blocking right against the ${Q}'s piece is easy to step around.`, tip: 'far' };
+    if (onRoute(theirs, m) && onRoute(theirs, best) && !bestTouches) return { kind: 'close-block', text: say('close', { a: against }), tip: 'far' };
   }
   // the rim, early on
   let stones = 0;
@@ -226,9 +296,9 @@ export function critique(cells, n, p, m, best, lastQ = -1) {
   if (rim && stones < n && best >= 0 && Math.min(row[best], col[best], n - 1 - row[best], n - 1 - col[best]) > 0) {
     let touchesAny = false;
     for (let k = 0; k < 6; k++) { const j = ring[m * 6 + k]; if (j >= 0 && cells[j] !== EMPTY) touchesAny = true; }
-    if (!touchesAny) return { kind: 'rim', text: 'That build on the rim does little this early.', tip: 'rim' };
+    if (!touchesAny) return { kind: 'rim', text: say('rim'), tip: 'rim' };
   }
   return null;
 }
 
-export { NAME as SIDE_NAME, PIECE, EDGE, GOAL };
+export { TIPS, NAME as SIDE_NAME, PIECE, EDGE, GOAL };

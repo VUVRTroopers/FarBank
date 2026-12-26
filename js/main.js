@@ -17,7 +17,8 @@ import { Online } from './online.js';
 import { encodeMoves, cleanName } from './netplay.js';
 import { toSgf, toLink, fromLink, readRecord, fileName } from './record.js';
 import { Coach } from './coach.js';
-import { explain, critique, TIPS } from './reasons.js';
+import { explain, critique, fill, aboutThem, TIPS } from './reasons.js';
+import { SAY } from './coach-words.js';
 import { sightings } from './sightings.js';
 import { safely, stumbled, stumbles } from './safely.js';
 import { Hurry, urgency } from './hurry.js';
@@ -1293,6 +1294,12 @@ function judgeMove(g, before, cell, ply, lastQ) {
   app.coach.judging = job;
 }
 
+// The coach speaks: up for as long as it takes to read.
+function coachSays(text) {
+  toast(text, Math.min(9000, Math.max(3600, 1800 + 55 * text.length)));
+  announce(text);
+}
+
 // A hard move found: say so, now and then. Only when every other move was clearly worse.
 function praise(g, e, study) {
   if (e.move !== e.best || e.before < 0.25 || e.before > 0.92 || g.moves.length !== e.ply + 1) return;
@@ -1302,8 +1309,7 @@ function praise(g, e, study) {
   if (e.before - alt < 0.15) return;
   const why = explain(e.cells, g.n, e.p, e.move);
   if (why.kind === 'none') return;
-  toast(`Well found: it ${why.text}.`, 3600);
-  announce(`Well found: it ${why.text}.`);
+  coachSays(fill(SAY.praise, { here: cellName(g.n, e.move), why: why.text }, e.ply >> 1));
 }
 
 // Tips explain the shapes behind a note, the first two times each comes up.
@@ -1320,20 +1326,18 @@ function tipFor(name) {
 
 // What a slip missed, in words: the common mistake it was (if it was one) and the better move.
 function slipWords(n, e) {
-  const better = cellName(n, e.best);
   const why = explain(e.cells, n, e.p, e.best);
   const slip = critique(e.cells, n, e.p, e.move, e.best, e.lastQ);
-  // the reasons speak to the player who moved; in a saved game that is someone else
-  const say = text => (recorded() ? text.replace(/\byour\b/g, `the ${NAME[e.p]}'s`) : text);
+  const say = text => (recorded() ? aboutThem(text, e.p) : text);
   if (slip && slip.kind === 'cut' && slip.cell === e.best) return { text: say(slip.text), why, slip, tip: slip.tip };
-  const text = `${slip ? slip.text + ' ' : ''}Better was ${better}: it ${why.text}.`;
+  const text = `${slip ? slip.text + ' ' : ''}${fill(SAY.better, { here: cellName(n, e.best), why: why.text })}`;
   return { text: say(text), why, slip, tip: (slip && slip.tip) || why.tip };
 }
 
 function showNote(g, e) {
   const words = slipWords(g.n, e);
   app.coach.note = e;
-  $('cn-title').textContent = `Building on ${cellName(g.n, e.move)} ${e.before - e.after >= 0.3 ? 'cost you dearly' : 'let your chances slip'}`;
+  $('cn-title').textContent = fill(e.before - e.after >= 0.3 ? SAY.slippedBadly : SAY.slipped, { here: cellName(g.n, e.move) });
   $('cn-odds').textContent = `${pct(e.before)} → ${pct(e.after)}`;
   $('cn-text').textContent = words.text;
   const tip = tipFor(words.tip);
@@ -1364,8 +1368,7 @@ function noteBack(show) {
     stage.board.setHint(e.best);
     stage.ensureVisible(...stage.board.cellPos(e.best), 70);
     const why = explain(e.cells, g.n, e.p, e.best);
-    toast(`Better: ${cellName(g.n, e.best)}. It ${why.text}.`, 5200);
-    announce(`Taken back. The better move was ${cellName(g.n, e.best)}: it ${why.text}.`);
+    coachSays(fill(SAY.takenBack, { here: cellName(g.n, e.best), why: why.text }));
   } else toast('Taken back. Find a better build.', 2600);
 }
 
@@ -1427,14 +1430,10 @@ async function hint() {
       if (res.move === 'swap') {
         const btn = $('act-swap');
         btn.classList.remove('pulse'); void btn.offsetWidth; btn.classList.add('pulse');
-        toast('Hint: claim the opening with Swap. That opening is too strong to leave.');
-        announce('Hint: swap.');
+        coachSays(fill(SAY.hintSwap, {}));
       } else if (Number.isInteger(res.move) && res.move >= 0) {
         stage.board.setHint(res.move);
-        const where = cellName(g.n, res.move);
-        const why = !ply && g.swapRule ? ': strong enough to be worth having, not so strong the Mason will claim it' : ply && g.swapRule ? ': that opening is weak enough to leave the Woodsman' : '';
-        toast(`Hint: try ${where}${why}.`, 4800);
-        announce(`Hint: ${where}.`);
+        coachSays(fill(!g.swapRule ? SAY.hintOpening : ply ? SAY.hintLeave : SAY.hintOpeningSwap, { here: cellName(g.n, res.move) }));
       }
       sound.play('hint');
       return;
@@ -1446,9 +1445,7 @@ async function hint() {
     if (!live()) return;
     if (!sum || sum.best < 0) throw new Error('no move');
     stage.board.setHint(sum.best);
-    const where = cellName(g.n, sum.best), why = explain(g.cells, g.n, p, sum.best);
-    toast(`Hint: try ${where}. It ${why.text}.`, 5200);
-    announce(`Hint: ${where}. It ${why.text}.`);
+    coachSays(fill(SAY.hint, { here: cellName(g.n, sum.best), why: explain(g.cells, g.n, p, sum.best).text }));
     sound.play('hint');
   } catch (err) {
     if (!(err && err.cancelled)) toast('No hint this time.');
