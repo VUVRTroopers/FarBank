@@ -11,7 +11,8 @@ const stamp = new URL(import.meta.url).search;
 const ai = import('./ai.js' + stamp);
 ai.catch(err => setTimeout(() => { throw err; }));
 // The judge is only fetched when a search will ask it; without it (null) the search manages on its own.
-const fetchJudge = () => import('./judge.js' + stamp).then(m => m.loadJudge(), () => null);
+// The coach's studies have a judge of their own.
+const fetchJudge = coach => import('./judge.js' + stamp).then(m => (coach ? m.loadCoachJudge() : m.loadJudge()), () => null);
 
 let searcher = null, size = 0;
 let study = null;   // { id, job, timer, told }
@@ -35,7 +36,7 @@ self.onmessage = async e => {
     return;
   }
   const { createSearcher, asksJudge } = await ai;
-  const judge = asksJudge(d.level, d.n) ? await fetchJudge() : null;
+  const judge = asksJudge(d.level, d.n) ? await fetchJudge(d.type === 'study') : null;
   if (d.type === 'study') {
     if (study) { clearTimeout(study.timer); self.postMessage({ id: study.id, ok: false, error: 'replaced', replaced: true }); study = null; }
     let job;

@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSearcher, asksJudge } from '../js/ai.js';
-import { loadJudge, plainJudge, unpack } from '../js/judge.js';
+import { loadJudge, loadCoachJudge, plainJudge, unpack } from '../js/judge.js';
 import { channels, blocks, weights } from '../js/judge-weights.js';
+import * as coachs from '../js/coach-weights.js';
 import { WOOD, STONE, EMPTY } from '../js/hex.js';
 
 const judge = await loadJudge(), twin = plainJudge(unpack(weights, channels, blocks), channels, blocks);
@@ -28,6 +29,21 @@ test('the judge loads, and its plain JavaScript twin gives the same answers', ()
     assert.ok(Math.abs(va - vb) < 1e-3, `${n}: ${va} and ${vb}`);
     for (let i = 0; i < n * n; i++) assert.ok(Math.abs(a[i] - b[i]) < 1e-2, `${n}, cell ${i}: ${a[i]} and ${b[i]}`);
   }
+});
+
+test('the coach has a judge of its own, and its twin agrees with it', async () => {
+  const own = await loadCoachJudge(), pair = plainJudge(unpack(coachs.weights, coachs.channels, coachs.blocks), coachs.channels, coachs.blocks);
+  assert.notEqual(own, judge);
+  assert.equal(await loadCoachJudge(), own, 'fetched once');
+  let apart = 0;
+  for (const n of [7, 9, 11, 13]) {
+    const a = new Float32Array(n * n), b = new Float32Array(n * n), view = Uint8Array.from(scatter(n, 2 * n, 21 + n));
+    const v = own.run(n, view, a);
+    assert.ok(Math.abs(v - pair.run(n, view, b)) < 1e-3);
+    for (let i = 0; i < n * n; i++) assert.ok(Math.abs(a[i] - b[i]) < 1e-2);
+    apart += Math.abs(v - judge.run(n, view, b));
+  }
+  assert.ok(apart > 1e-3, 'it learned something different');
 });
 
 test('the judge can tell who stands better, from either side', () => {

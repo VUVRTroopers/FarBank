@@ -1,5 +1,6 @@
-// Builds js/judge-weights.js from a trained network (made by train.py):
-//   node tools/judge/build.mjs <network file>
+// Builds a judge from a trained network (made by train.py): the computer's (js/judge-weights.js), or with
+// a second word the coach's (js/coach-weights.js):
+//   node tools/judge/build.mjs <network file> [coach]
 // and, if clang can build WebAssembly here, the arithmetic in judge.c too. Run `npm run stamp` after.
 //
 // Weights are kept to a byte each, with a scale for every column, which changes the network's answers
@@ -11,7 +12,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tables } from '../../js/judge.js';
 
-const HERE = dirname(fileURLToPath(import.meta.url)), OUT = join(HERE, '../../js/judge-weights.js');
+const HERE = dirname(fileURLToPath(import.meta.url)), coach = process.argv[3] === 'coach', OUT = join(HERE, `../../js/${coach ? 'coach' : 'judge'}-weights.js`);
 const raw = readFileSync(process.argv[2]), nl = raw.indexOf(10), { c, b } = JSON.parse(raw.subarray(0, nl));
 const w = new Float32Array(raw.buffer.slice(raw.byteOffset + nl + 1, raw.byteOffset + raw.length));
 
@@ -31,7 +32,7 @@ const wasm = join(mkdtempSync(join(tmpdir(), 'judge-')), 'judge.wasm');
 execFileSync('clang', ['--target=wasm32', '-msimd128', '-O3', '-ffast-math', '-nostdlib', `-DC=${c}`, '-Wl,--no-entry', '-Wl,--strip-all', '-Wl,-z,stack-size=16384', '-Wl,--initial-memory=2097152', '-o', wasm, join(HERE, 'judge.c')], { stdio: 'inherit' });
 if (!existsSync(wasm)) throw new Error('no module built');
 
-writeFileSync(OUT, `// The judge's training, made by tools/judge/build.mjs: what it learned from games it played against
+writeFileSync(OUT, `// The ${coach ? "training of the coach's judge" : "judge's training"}, made by tools/judge/build.mjs: what it learned from games it played against
 // itself (weights), and its arithmetic built from tools/judge/judge.c (core). See judge.js.
 export const channels = ${c}, blocks = ${b};
 export const weights = '${Buffer.concat(parts).toString('base64')}';

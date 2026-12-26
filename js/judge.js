@@ -114,15 +114,22 @@ export function plainJudge(w, C, blocks) {
   };
 }
 
-let loading = null;
-// The judge, ready to use, or null if it can't be had (the search then manages without).
-export function loadJudge() {
-  return (loading ||= (async () => {
+// There are two judges, alike but for what they have learned. The computer's guides the ten levels. The
+// coach's studied longer, on harder positions: it plays no better, but it reads more truly who stands
+// better, and picks better advice.
+const loading = new Map();
+function load(file) {
+  if (!loading.has(file)) loading.set(file, (async () => {
     try {
       // workers have no import map, so the weights are fetched under this file's own version stamp
-      const { channels, blocks, weights, core } = await import('./judge-weights.js' + new URL(import.meta.url).search);
+      const { channels, blocks, weights, core } = await import(file + new URL(import.meta.url).search);
       const w = unpack(weights, channels, blocks);
       try { return await quickJudge(w, core, blocks); } catch { return plainJudge(w, channels, blocks); }
     } catch { return null; }
   })());
+  return loading.get(file);
 }
+
+// A judge, ready to use, or null if it can't be had (the search then manages without).
+export const loadJudge = () => load('./judge-weights.js');
+export const loadCoachJudge = async () => (await load('./coach-weights.js')) || loadJudge();

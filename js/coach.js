@@ -9,7 +9,7 @@
 // and are remembered for a while, so going back to a position (a take-back) finds its study ready.
 
 import { createSearcher, asksJudge } from './ai.js';
-import { loadJudge } from './judge.js';
+import { loadCoachJudge } from './judge.js';
 
 const KEEP = 48;              // studies remembered
 const ENOUGH = 24000;         // iterations a study needs before a move is judged by it
@@ -135,7 +135,7 @@ export class Coach {
   // Without a worker the study runs here, a few milliseconds at a time.
   async runLocal(s) {
     const { n, cells, toMove, level } = s.request, ctl = s.local = { stop: false, cancel: false };
-    const judge = asksJudge(level, n) ? await loadJudge() : null;
+    const judge = asksJudge(level, n) ? await loadCoachJudge() : null;
     if (ctl.cancel || s.done) return;
     let searcher = this.local.get(n);
     if (!searcher) { searcher = createSearcher(n); this.local.set(n, searcher); }

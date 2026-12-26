@@ -63,7 +63,7 @@ That's the whole rulebook. The depth is in shapes like the one Hex players call 
   - **Slip notes:** a move that throws yours away gets a short note saying what it missed ("The Mason had cut into your bridge between c4 and e3: it needed answering at d3"). Take it back to try again, or have the better move marked.
   - **Spots:** lights up the strong moves, brightest for the best.
   - **Where it turned:** after the game, your three biggest swings, each a tap away in the review.
-  - **Hints:** they come from the Master's full strength, network included, with or without the coach, and say why ("it bridges to your deck on d6", "it blocks the Mason from a distance").
+  - **Hints:** they come from a search as strong as the Master's, with or without the coach, and say why ("it bridges to your deck on d6", "it blocks the Mason from a distance").
 - **Crests:** beat the computer with no coach, no hints and no take-backs, and you earn a small pixel crest. The metal is the trade of the toughest computer you've beaten: wood for an Apprentice, copper over crossed tools for a Journeyman, silver on a sprig of pine for a Foreman, gold in a full wreath for the Master. One, two or three gems tell the step, and their colour is the biggest board you did it on: amber for 7×7, emerald for 9×9, aquamarine for 11×11, amethyst for 13×13. Hover it for your best win on each board. It sits on your card and travels with you online, so your opponent can see it. It's kept in your browser, purely for show.
 - **A board that keeps up with the game:**
   - the Woodsman's six-sided decks join with plank gangways and the Mason's towers with stone walls, and tight clusters fuse into platforms and ramparts;
@@ -161,7 +161,7 @@ npm run stamp
 - `js/controls.js`: the menu's controls: the rails to slide along, the seats, and the pictures that change with them.
 - `js/hex.js`: the rules (moves, swap rule, win detection).
 - `js/ai.js`, `js/ai-worker.js`, `js/brain.js`: the computer player (MCTS with RAVE) and its worker.
-- `js/judge.js`, `js/judge-weights.js`: the neural network that guides the Master and the coach, and what it has learned. It runs in WebAssembly, or in plain JavaScript where that isn't allowed.
+- `js/judge.js`, `js/judge-weights.js`, `js/coach-weights.js`: the neural network that guides the computer and the coach, and what each of them has learned. It runs in WebAssembly, or in plain JavaScript where that isn't allowed.
 - `js/finish.js`: proves a win once its links can't be stopped, so the computer takes the shortest way home.
 - `js/coach.js`: the coach's own search, in a second worker, so studying your position never slows the computer's reply.
 - `js/reasons.js`: puts moves into words: bridges, cuts and their answers, edge links, blocks.
@@ -202,6 +202,8 @@ npm run stamp
 ### Teaching the Master
 
 Random playouts are enough to read a 7×7 board, but on 13×13 they mostly see noise, and thinking longer barely helps. So the computer asks a network of about 72,000 weights (119 KB) two questions about each position: where would a strong player look, and who stands better? It learned the answers only from games against itself, about 6,900 of them in two rounds, the second played by the pupil of the first.
+
+The coach asks a network of its own, a later pupil. It plays no better than the Master's, but it reads who stands better more truly and gives better advice (add `coach` to the `build.mjs` line below to replace that one).
 
 To raise the next pupil on the current Master's games, you need Node.js, Python with PyTorch, and clang:
 
