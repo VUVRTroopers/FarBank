@@ -691,10 +691,12 @@ const METAL = [null,
   { L: '#f7f9fb', M: '#b9c4cc', D: '#7d8991', S: '#46515a' },
   { L: '#fff2ad', M: '#e9b83a', D: '#a9771a', S: '#6a450a' },
 ];
-const GEM = [          // light, base, deep, shadow (none of them either side's red or blue)
+// Light, base, deep, shadow. None is either side's red or blue, and neighbours differ in tone as well as
+// colour (the emerald dark, the aquamarine pale), so they can be told apart on a dim or warm screen.
+const GEM = [
   ['#fff0c4', '#ffb347', '#e8862c', '#a9551a'],     // amber
-  ['#c6f7da', '#3fc486', '#22935f', '#12573f'],     // emerald
-  ['#e2fdff', '#6fdcea', '#2a9fb5', '#155a6b'],     // aquamarine
+  ['#8fe8b0', '#12934f', '#0a6438', '#053d24'],     // emerald
+  ['#e4fbff', '#92dfff', '#3fa6ec', '#175a90'],     // aquamarine
   ['#f3e0ff', '#b46fee', '#8440c4', '#4f2183'],     // amethyst
 ];
 // Hexagons as half-widths, row by row: the seal, and the gem for each board.
