@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SIZES, readMark, rankOf, award, tierOf, describe, rankLine, fromFour, fromThree, toFour, markOf, loadMark, saveMark } from '../js/marks.js';
+import { SIZES, readMark, rankOf, award, markFor, standing, tierOf, describe, rankLine, fromFour, fromThree, toFour, markOf, loadMark, saveMark } from '../js/marks.js';
 import { TOP, FROM_FOUR, tradeOf, stepOf, levelName, readLevel } from '../js/levels.js';
 
 test('ten levels climb through four trades', () => {
@@ -87,4 +87,19 @@ test('a crest from an earlier time keeps its trades, saved here or worn by anoth
     assert.equal(loadMark(), fromFour('4321').slice(0, 3) + '4');
     assert.equal(kept.get('farbank.marks.v2'), '"4321"', 'and the old one is left as it was');
   } finally { if (had === undefined) delete globalThis.localStorage; else globalThis.localStorage = had; }
+});
+
+test('a computer wears the crest a win against it earns', () => {
+  SIZES.forEach((n, size) => {
+    for (let level = 1; level <= TOP; level++) {
+      const worn = markFor(n, level);
+      assert.deepEqual(tierOf(worn), { level, size });
+      assert.equal(worn, award('', n, level).mark);
+      assert.equal(standing('', n, level), '');
+      assert.equal(standing(worn, n, level), 'beaten');
+      if (level > 1) assert.equal(standing(worn, n, level - 1), 'past');
+      if (level < TOP) assert.equal(standing(worn, n, level + 1), '');
+    }
+  });
+  assert.equal(standing('A000', 9, 1), '');                     // the Master on 7×7 says nothing of 9×9
 });

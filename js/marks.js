@@ -54,6 +54,12 @@ export const describe = mark => ranks(mark).map((rank, i) => ({ n: SIZES[i], ran
 
 export const rankLine = ({ n, rank }) => `${levelName(rank)} beaten on ${n}×${n}`;
 
+// The crest a computer wears: the one a clean win against it, on this board, puts on your list.
+export const markFor = (n, level) => award('', n, level).mark;
+// Where a player's mark stands to that win: 'beaten' for this very level on this board, 'past' for a
+// tougher one there, '' for neither yet.
+export const standing = (mark, n, level) => { const r = rankOf(mark, n); return r > level ? 'past' : r === level ? 'beaten' : ''; };
+
 export function loadMark() {
   try {
     const read = key => JSON.parse(localStorage.getItem(key) || 'null');

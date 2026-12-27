@@ -8,7 +8,7 @@ import { HexGame, WOOD, STONE, EMPTY, cellName, other } from './hex.js';
 import { drawPortrait, drawEmblem, icon, mark, mug, markArt, paintArt } from './sprites.js';
 import { initControls, showControls } from './controls.js';
 import { TOP, levelName, readLevel } from './levels.js';
-import { award, tierOf, describe, rankLine, loadMark, saveMark, readMark, SIZES } from './marks.js';
+import { award, markFor, standing, tierOf, describe, rankLine, loadMark, saveMark, readMark, SIZES } from './marks.js';
 import { timeAt, KERB } from './world.js';
 import { analyse, progressOf, LAMPS } from './analysis.js';
 import { STAND } from './board.js';
@@ -2633,8 +2633,9 @@ const cardUnit = frame => frame.offsetWidth * 0.55 / 20, LOBBY_UNIT = 1, TIP_UNI
 
 const crestWords = mk => describe(mk).map(rankLine).join(', ');
 
-// The crest pinned to the lower right corner of a card, or none.
-function setCrest(card, mk, whose) {
+// The crest pinned to the lower right corner of a card, or none. `foe` is set for a computer's: its level
+// and the board, and what its tooltip says below them.
+function setCrest(card, mk, whose, foe = null) {
   let b = card.querySelector('.crest');
   mk = readMark(mk);
   card.classList.toggle('crested', !!mk);
@@ -2658,17 +2659,26 @@ function setCrest(card, mk, whose) {
     b.style.bottom = `${-Math.round(a.h * a.css * 0.25)}px`;
     card.style.setProperty('--crest-in', `${Math.round(w - out)}px`);
   }
-  b.dataset.mark = mk; b.dataset.whose = whose;
-  b.setAttribute('aria-label', `${whose} crest: ${crestWords(mk)}`);
+  b.dataset.mark = mk; b.dataset.whose = whose; b.foe = foe;
+  b.setAttribute('aria-label', foe ? `Crest: ${foe.title}. ${foe.note}`.trim() : `${whose} crest: ${crestWords(mk)}`);
   if (tipOwner === b) showCrestTip(b);
 }
+
+// A computer wears the crest that beating it on this board would earn, so its strength shows at a glance
+// and you can see what you are playing for.
+const FOE_NOTE = {
+  '': 'Win with no coach, hints or take-backs to earn this crest.',
+  beaten: 'You have earned this one.',
+  past: 'You have beaten a tougher one on this board.',
+};
+const foeOf = (p, n, mine) => ({ title: `${levelName(levelOf(p))} on ${n}×${n}`, note: vsCpu() ? FOE_NOTE[standing(mine, n, levelOf(p))] : '' });
 
 // Hover, focus or tap a crest for what it stands for.
 let tipOwner = null, tipTimer = 0;
 function showCrestTip(b, linger = false) {
   const tip = $('crest-tip'), mk = b.dataset.mark;
-  const wins = describe(mk);
-  tip.innerHTML = `<b>${esc(b.dataset.whose)} crest</b><ul>${wins.map(d => `<li><i><canvas aria-hidden="true"></canvas></i>${esc(rankLine(d))}</li>`).join('')}</ul>` +
+  const wins = describe(mk), { foe } = b;
+  tip.innerHTML = foe ? `<b>${esc(foe.title)}</b>${foe.note ? `<small>${esc(foe.note)}</small>` : ''}` : `<b>${esc(b.dataset.whose)} crest</b><ul>${wins.map(d => `<li><i><canvas aria-hidden="true"></canvas></i>${esc(rankLine(d))}</li>`).join('')}</ul>` +
     '<small>Won against the computer with no coach, hints or take-backs.</small>';
   tip.querySelectorAll('canvas').forEach((c, i) => paintArt(c, markArt({ level: wins[i].rank, size: SIZES.indexOf(wins[i].n) }, true), TIP_UNIT));
   tip.hidden = false;
@@ -2786,10 +2796,11 @@ function updateCards() {
     card.classList.toggle('active', toMove);
     card.classList.toggle('idle', !!g && app.phase === 'play' && !toMove);
     card.classList.toggle('thinking', toMove && app.thinking && !app.watchPaused);
-    // a crest: yours against the computer or online, and your opponent's online
+    // a crest: yours against the computer or online, your opponent's online, and any computer's own
     const mine = app.newMark && !app.newMark.shown ? app.newMark.prev : myMark;   // the old one until the reveal
     const mk = seat === 'human' && (vsCpu() || net) ? mine : remote ? online.oppMark : spectating() && online.look && online.look.now ? online.look.now.marks[p] : '';
-    setCrest(card, mk, seat === 'human' ? 'Your' : `${remote ? oppName() : sideName(p)}'s`);
+    if (cpuSeat && g) setCrest(card, markFor(g.n, levelOf(p)), '', foeOf(p, g.n, mine));
+    else setCrest(card, mk, seat === 'human' ? 'Your' : `${remote ? oppName() : sideName(p)}'s`);
   }
 }
 
