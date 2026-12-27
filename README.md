@@ -164,6 +164,7 @@ npm run stamp
 | the tunes that open, swap, win and lose a game | `js/tunes.js` |
 | the music: its melodies and chords, and what joins in as a game warms up | `js/score.js` |
 | how loud the music is, and how its instruments sound | `js/music.js` (`LEVEL` and `VOICES` at the top) |
+| how loud the river and the creatures are next to it | `js/audio.js` (`STREAM_LEVEL` for the river, `GORGE_LEVEL` for all of it) |
 | the rules, board sizes and swap rule | `js/hex.js` |
 | the menu's rails, seats and pictures | `js/controls.js` |
 | the ten levels' names | `js/levels.js` |

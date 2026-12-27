@@ -14,7 +14,7 @@ import { ending } from './tunes.js';
 import { arrange, chordsOf, nextPart, paceOf, BAR, BARS, BREATH, CHORDS, TURN, WAIT } from './score.js';
 
 const HOME = 2;                // the tunes' home note, in steps from A4 (audio.js)
-const LEVEL = 0.62;            // how loud the music is, under everything else
+const LEVEL = 0.3;             // how loud the music is: a background to the river and the creatures, not the other way round
 const AHEAD = 1.1, TICK = 160; // seconds written ahead, and how often that is seen to, in ms
 const WARMER = 0.075, CALMER = 0.2;      // the most the heat may change in one bar, up and down
 // Each voice: its level next to the melody's, where it sits from left to right, and how bright its strings are.

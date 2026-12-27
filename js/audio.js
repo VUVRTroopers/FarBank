@@ -30,8 +30,9 @@ const FEW = 72;   // how many strings are kept ready at once
 
 // Who is heard singing somewhere off in the trees.
 const FAR_BIRDS = ['sparrow', 'chickadee', 'goldfinch', 'wren'];
-// How loud the stream sits under the other sounds.
-const STREAM_LEVEL = 0.5;
+// How loud the gorge is on its own (the stream, the creatures, the fire): as loud as the game's own sounds, and
+// with the music well behind it (LEVEL in music.js). Then how loud the stream is within that.
+const GORGE_LEVEL = 0.9, STREAM_LEVEL = 0.5;
 
 // A smooth random swing between -1 and 1 that turns `per` times a second, read at ever-later times.
 function swing(per) {
@@ -143,7 +144,7 @@ export class Sound {
     comp.threshold.value = -14; comp.ratio.value = 4;
     this.master.connect(comp).connect(c.destination);
     this.sfx = c.createGain(); this.sfx.gain.value = this.enabled ? 0.9 : 0; this.sfx.connect(this.master);
-    this.amb = c.createGain(); this.amb.gain.value = this.ambienceOn ? 0.5 : 0; this.amb.connect(this.master);
+    this.amb = c.createGain(); this.amb.gain.value = this.ambienceOn ? GORGE_LEVEL : 0; this.amb.connect(this.master);
     this.noise = this.makeNoise(2);
     this.startAmbience();
     safely('The music', () => this.music.open());
@@ -153,7 +154,7 @@ export class Sound {
   // The sounds, the music and the ambience are each switched on their own.
   setEnabled(on) { this.enabled = on; if (this.sfx) this.sfx.gain.setTargetAtTime(on ? 0.9 : 0, this.ctx.currentTime, 0.05); }
   setMusic(on) { safely('The music', () => this.music.setOn(on)); }
-  setAmbience(on) { this.ambienceOn = on; if (this.amb) this.amb.gain.setTargetAtTime(on ? 0.5 : 0, this.ctx.currentTime, 0.3); this.wake(); }
+  setAmbience(on) { this.ambienceOn = on; if (this.amb) this.amb.gain.setTargetAtTime(on ? GORGE_LEVEL : 0, this.ctx.currentTime, 0.3); this.wake(); }
   // Picks the stream straight back up when the ambience is turned on again.
   wake() { if (this.ctx && this.ambienceOn) this.feedWater(this.ctx.currentTime); }
   setNight(k) { this.night = k; }   // crickets come out after dusk (see startAmbience)
@@ -569,7 +570,7 @@ export class Sound {
   }
 
   // ---- Water ----
-  // A stream running through the gorge, kept low under everything else (see Stream). It is drawn a
+  // A stream running through the gorge, always there under everything else (see Stream). It is drawn a
   // quarter of a second at a time, a few seconds ahead of the clock, in small slices a few frames
   // apart so the game never stutters for it (more at once if the game falls behind). Each stretch
   // overlaps the next by a few milliseconds and the two cross-fade, so if one ever came late the
@@ -637,7 +638,7 @@ export class Sound {
   // One cricket's chirp: a short trill of three to five soft pulses, somewhere off to one side.
   cricket(t, night) {
     const c = this.ctx, hz = 4100 + Math.random() * 600, pulses = 3 + Math.floor(Math.random() * 3);
-    const gain = 0.004 + 0.007 * night;
+    const gain = 0.0032 + 0.0056 * night;
     let out = this.amb;
     if (c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = Math.random() * 1.6 - 0.8; p.connect(this.amb); out = p; }
     for (let i = 0; i < pulses; i++) {

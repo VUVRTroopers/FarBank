@@ -7,7 +7,7 @@
 //   • birds that whistle in the scale.
 // Leaves and rock are made of many tiny separate sounds, never one wash of noise.
 // Each voice is (S, t, o): the Sound that plays it, when, and { pan, tap, … }. What the creatures do of
-// their own accord goes out with the ambience, and quietly; when they have been tapped (`tap`) it is an answer.
+// their own accord goes out with the ambience; when they have been tapped (`tap`) it is an answer, and an effect.
 
 const STEPS = [0, 2, 4, 7, 9];
 const HOME = 2;                                  // the tunes' home note, in steps from A4 (audio.js)
@@ -26,7 +26,6 @@ function place(S, o = {}, amb = false) {
   return p;
 }
 const hush = (S, o) => !S.ambienceOn && !o.tap;   // a creature minding its own business, with the ambience off
-const loud = o => (o.tap ? 0.6 : 1);               // the effects channel is nearly twice as loud as the ambience
 
 // ---- materials ---------------------------------------------------------------------------------------
 
@@ -177,7 +176,7 @@ export const GORGE = {
     if (kind === 'pine') {
       leaves(S, t, { n: 20, span: 0.75, low: 1500, high: 3000, gain: 0.09, dry: 0.022, dest });
       S.tone(t + 0.03, { freq: hz(S, -9) * 1.06, to: hz(S, -9), type: 'triangle', gain: 0.045, attack: 0.05, decay: 0.16, dest });
-    } else if (kind === 'leaf') leaves(S, t, { n: 26, span: 0.8, low: 2300, high: 4600, gain: 0.17, dry: 0.011, dest });
+    } else if (kind === 'leaf') leaves(S, t, { n: 26, span: 0.8, low: 2300, high: 4600, gain: 0.24, dry: 0.011, dest });
     else {
       leaves(S, t, { n: 14, span: 0.35, low: 2000, high: 4200, gain: 0.13, dest });
       for (let i = 0; i < 2; i++) strike(S, t + rand(0.02, 0.2), rand(900, 1300), STICK, { gain: 0.03, knock: 0.3, at: 3, len: 0.008, dest });   // twigs
@@ -213,8 +212,8 @@ export const GORGE = {
 
   // ---- creatures ----
 
-  chirp(S, t, o) { if (!hush(S, o)) whistle(S, t, (CALLS[o.sp] || CALLS.sparrow)(), { gain: 0.036 * loud(o), dest: place(S, o, true) }); },
-  song(S, t, o) { if (!hush(S, o)) whistle(S, t, (SONGS[o.sp] || SONGS.sparrow)(), { gain: o.far ? 0.016 : 0.028, trill: o.sp === 'wren' ? 0 : 26, dest: place(S, o, true) }); },
+  chirp(S, t, o) { if (!hush(S, o)) whistle(S, t, (CALLS[o.sp] || CALLS.sparrow)(), { gain: 0.036, dest: place(S, o, true) }); },
+  song(S, t, o) { if (!hush(S, o)) whistle(S, t, (SONGS[o.sp] || SONGS.sparrow)(), { gain: o.far ? 0.02 : 0.024, trill: o.sp === 'wren' ? 0 : 26, dest: place(S, o, true) }); },
   // Put up in a fright: the same bird, quick and high, and its wings.
   alarm(S, t, o) {
     if (hush(S, o)) return;
@@ -222,32 +221,32 @@ export const GORGE = {
     if (o.sp === 'crow') GORGE.caw(S, t, o);
     else if (o.sp === 'owl') GORGE.hoot(S, t, o);
     else if (o.sp === 'magpie') GORGE.rattle(S, t, o);
-    else whistle(S, t, [[0, 0.04, k + 1, k - 1], [0.07, 0.04, k + 1, k - 1], [0.14, 0.05, k + 1, k - 2]], { gain: 0.045 * loud(o), dest });
+    else whistle(S, t, [[0, 0.04, k + 1, k - 1], [0.07, 0.04, k + 1, k - 1], [0.14, 0.05, k + 1, k - 2]], { gain: 0.045, dest });
     GORGE.wings(S, t + 0.04, o);
   },
-  wings(S, t, o) { if (hush(S, o)) return; const dest = place(S, o, true), n = o.big ? 5 : 8, gap = o.big ? 0.13 : 0.062; for (let i = 0; i < n; i++) S.hit(t + i * gap, { type: 'lowpass', freq: o.big ? 420 : 760, q: 0.7, gain: 0.24 * loud(o) * (1 - i / (n + 1)), attack: 0.012, decay: gap * 0.6, dest }); },
+  wings(S, t, o) { if (hush(S, o)) return; const dest = place(S, o, true), n = o.big ? 5 : 8, gap = o.big ? 0.13 : 0.062; for (let i = 0; i < n; i++) S.hit(t + i * gap, { type: 'lowpass', freq: o.big ? 420 : 760, q: 0.7, gain: 0.4 * (1 - i / (n + 1)), attack: 0.012, decay: gap * 0.6, dest }); },
   caw(S, t, o) {
     if (hush(S, o)) return;
     const dest = place(S, o, true);
     for (const d of o.tap ? [0, 0.22, 0.42] : Math.random() < 0.5 ? [0] : [0, 0.3]) {
-      S.hit(t + d, { freq: 900, q: 2.2, gain: 0.2 * loud(o), attack: 0.015, decay: 0.15, dest });
-      S.tone(t + d, { freq: 520, to: 430, type: 'triangle', gain: 0.045 * loud(o), attack: 0.015, decay: 0.15, dest });
+      S.hit(t + d, { freq: 900, q: 2.2, gain: 0.3, attack: 0.015, decay: 0.15, dest });
+      S.tone(t + d, { freq: 520, to: 430, type: 'triangle', gain: 0.068, attack: 0.015, decay: 0.15, dest });
     }
   },
   // An owl in the dark: two low, soft notes, the first of them the home note of the tune.
   hoot(S, t, o) {
     if (hush(S, o)) return;
-    const dest = place(S, o, true), f = hz(S, 0) * (hz(S, 0) > 500 ? 0.5 : 1), v = loud(o) * (o.tap ? 1.3 : 1);
+    const dest = place(S, o, true), f = hz(S, 0) * (hz(S, 0) > 500 ? 0.5 : 1), v = o.tap ? 1.5 : 1.25;
     S.tone(t, { freq: f, to: f * 0.96, type: 'sine', gain: 0.034 * v, attack: 0.05, decay: 0.3, dest });
     S.tone(t + 0.5, { freq: f * 0.94, to: f * 0.87, type: 'sine', gain: 0.032 * v, attack: 0.06, decay: 0.48, dest });
     S.hit(t + 0.5, { type: 'lowpass', freq: 600, q: 0.7, gain: 0.012 * v, attack: 0.05, decay: 0.3, dest });
   },
   // A magpie: a short dry chatter.
-  rattle(S, t, o) { if (hush(S, o)) return; const dest = place(S, o, true); for (let i = 0; i < (o.tap ? 8 : 5); i++) S.hit(t + i * 0.07, { freq: 1700 + Math.random() * 300, q: 1.6, gain: 0.2 * loud(o), attack: 0.003, decay: 0.04, dest }); },
+  rattle(S, t, o) { if (hush(S, o)) return; const dest = place(S, o, true); for (let i = 0; i < (o.tap ? 8 : 5); i++) S.hit(t + i * 0.07, { freq: 1700 + Math.random() * 300, q: 1.6, gain: 0.2, attack: 0.003, decay: 0.04, dest }); },
   // A woodpecker on a stilt: a quick roll of soft knocks on wood, slowing at the end.
   drum(S, t, o) { if (hush(S, o)) return; const dest = place(S, o, true), k = int(10, 14); for (let i = 0, d = 0; i < k; i++, d += 0.042 + i * 0.0016) strike(S, t + d, 620, STICK, { gain: 0.07 * (0.6 + 0.4 * Math.sin((i / k) * Math.PI)), knock: 0.9, at: 2, len: 0.02, dest }); },
   // Chicks begging: a thin, high peep.
-  cheep(S, t, o) { if (hush(S, o)) return; const f = 3300 + Math.random() * 500; for (const d of o.tap ? [0, 0.11] : [0]) S.tone(t + d, { freq: f, to: f * 1.12, type: 'sine', gain: 0.017 * loud(o) * (o.tap ? 1.4 : 1), attack: 0.008, decay: 0.05, dest: place(S, o, true) }); },
+  cheep(S, t, o) { if (hush(S, o)) return; const f = 3300 + Math.random() * 500; for (const d of o.tap ? [0, 0.11] : [0]) S.tone(t + d, { freq: f, to: f * 1.12, type: 'sine', gain: 0.027 * (o.tap ? 1.3 : 1), attack: 0.008, decay: 0.05, dest: place(S, o, true) }); },
   // A duck: a nasal, wooden "kwak", or (o.n) a whole laugh of them running down.
   quack(S, t, o) {
     if (hush(S, o)) return;
@@ -256,7 +255,7 @@ export const GORGE = {
       const v = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain(), s = t + d, p = (400 + Math.random() * 25) * Math.pow(0.95, i), l = 0.13 - i * 0.008;
       v.type = 'sawtooth'; v.frequency.setValueAtTime(p * 0.9, s); v.frequency.linearRampToValueAtTime(p, s + 0.02); v.frequency.exponentialRampToValueAtTime(p * 0.72, s + l);
       f.type = 'bandpass'; f.Q.value = 3; f.frequency.setValueAtTime(760, s); f.frequency.linearRampToValueAtTime(1180, s + 0.035); f.frequency.linearRampToValueAtTime(820, s + l);
-      const a = 0.42 * loud(o) * Math.pow(0.8, i);
+      const a = 0.42 * Math.pow(0.8, i);
       g.gain.setValueAtTime(0, s); g.gain.linearRampToValueAtTime(a, s + 0.012); g.gain.exponentialRampToValueAtTime(a * 0.01, s + l + 0.02);
       v.connect(f).connect(g).connect(dest); v.start(s); v.stop(s + l + 0.03);
     }
@@ -269,7 +268,7 @@ export const GORGE = {
       const v = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain(), s = t + d;
       v.type = 'sawtooth'; v.frequency.value = p * up;
       f.type = 'bandpass'; f.frequency.setValueAtTime(420, s); f.frequency.linearRampToValueAtTime(620 * up, s + len); f.Q.value = 4;
-      g.gain.setValueAtTime(0, s); g.gain.linearRampToValueAtTime(0.34 * loud(o), s + 0.01); g.gain.exponentialRampToValueAtTime(0.0008, s + len);
+      g.gain.setValueAtTime(0, s); g.gain.linearRampToValueAtTime(0.48, s + 0.01); g.gain.exponentialRampToValueAtTime(0.0008, s + len);
       v.connect(f).connect(g).connect(dest); v.start(s); v.stop(s + len + 0.02);
     }
   },
@@ -277,35 +276,35 @@ export const GORGE = {
   croak(S, t, o) {
     if (hush(S, o)) return;
     const dest = place(S, o, true);
-    S.hit(t, { freq: 620, q: 1.6, gain: 0.34 * loud(o), attack: 0.012, decay: 0.2, dest });
-    S.tone(t, { freq: 150, to: 112, type: 'sawtooth', gain: 0.045 * loud(o), attack: 0.012, decay: 0.2, dest });
+    S.hit(t, { freq: 620, q: 1.6, gain: 0.44, attack: 0.012, decay: 0.2, dest });
+    S.tone(t, { freq: 150, to: 112, type: 'sawtooth', gain: 0.058, attack: 0.012, decay: 0.2, dest });
   },
   // A deer stamping: a short soft blow, and the hoof coming down.
   snort(S, t, o) {
     if (hush(S, o)) return;
     const dest = place(S, o, true);
-    S.hit(t, { type: 'lowpass', freq: 900, q: 0.7, gain: 0.09 * loud(o), attack: 0.01, decay: 0.14, dest });
-    S.tone(t + 0.16, { freq: 104, to: 66, type: 'sine', gain: 0.1 * loud(o), decay: 0.09, dest });
+    S.hit(t, { type: 'lowpass', freq: 900, q: 0.7, gain: 0.12, attack: 0.01, decay: 0.14, dest });
+    S.tone(t + 0.16, { freq: 104, to: 66, type: 'sine', gain: 0.1, decay: 0.09, dest });
   },
   // A rabbit's warning: a soft low thump on the ground, or (tapped) two.
-  thump(S, t, o) { if (hush(S, o)) return; const dest = place(S, o, true); for (const d of o.tap ? [0, 0.13] : [0]) { S.tone(t + d, { freq: 98, to: 58, type: 'sine', gain: 0.1 * loud(o), decay: 0.09, dest }); S.hit(t + d, { type: 'lowpass', freq: 300, q: 0.7, gain: 0.05 * loud(o), decay: 0.06, dest }); } },
+  thump(S, t, o) { if (hush(S, o)) return; const dest = place(S, o, true); for (const d of o.tap ? [0, 0.13] : [0]) { S.tone(t + d, { freq: 98, to: 58, type: 'sine', gain: 0.1, decay: 0.09, dest }); S.hit(t + d, { type: 'lowpass', freq: 300, q: 0.7, gain: 0.05, decay: 0.06, dest }); } },
   // A fox: one short, surprised yelp.
   yip(S, t, o) {
     if (hush(S, o)) return;
     const dest = place(S, o, true);
-    S.tone(t, { freq: 560, to: 900, type: 'triangle', gain: 0.06 * loud(o), attack: 0.012, decay: 0.05, dest });
-    S.tone(t + 0.055, { freq: 900, to: 480, type: 'triangle', gain: 0.07 * loud(o), attack: 0.006, decay: 0.1, dest });
+    S.tone(t, { freq: 560, to: 900, type: 'triangle', gain: 0.08, attack: 0.012, decay: 0.05, dest });
+    S.tone(t + 0.055, { freq: 900, to: 480, type: 'triangle', gain: 0.095, attack: 0.006, decay: 0.1, dest });
     S.hit(t + 0.02, { freq: 1500, q: 2, gain: 0.02, attack: 0.01, decay: 0.08, dest });
   },
   // A squirrel scolding: a quick run of dry little clicks, like a stick along a fence.
   chatter(S, t, o) {
     if (hush(S, o)) return;
     const dest = place(S, o, true), k = int(6, 10), f = rand(1250, 1450);
-    for (let i = 0; i < k; i++) strike(S, t + i * 0.055 + Math.random() * 0.008, f * (1 + 0.12 * Math.sin(i)), STICK, { gain: 0.11 * loud(o) * (1 - i / (k + 5)), knock: 0.8, at: 2.4, len: 0.01, dest });
+    for (let i = 0; i < k; i++) strike(S, t + i * 0.055 + Math.random() * 0.008, f * (1 + 0.12 * Math.sin(i)), STICK, { gain: 0.1 * (1 - i / (k + 5)), knock: 0.8, at: 2.4, len: 0.01, dest });
   },
   // A marmot's alarm: one falling whistle, and (tapped) a second.
-  whistle(S, t, o) { if (!hush(S, o)) whistle(S, t, o.tap ? [[0, 0.15, 10, 9], [0.24, 0.12, 10, 8]] : [[0, 0.17, 10, 9]], { gain: 0.045 * loud(o), dest: place(S, o, true) }); },
+  whistle(S, t, o) { if (!hush(S, o)) whistle(S, t, o.tap ? [[0, 0.15, 10, 9], [0.24, 0.12, 10, 8]] : [[0, 0.17, 10, 9]], { gain: 0.04, dest: place(S, o, true) }); },
   // A dragonfly's wings, put up off a reed; a butterfly, hardly a sound at all.
-  whirr(S, t, o) { if (hush(S, o)) return; const dest = place(S, o, true); for (let i = 0; i < 12; i++) S.hit(t + i * 0.026, { freq: 1000 + 40 * i, q: 3, gain: 0.3 * loud(o) * Math.sin(((i + 1) / 13) * Math.PI), attack: 0.004, decay: 0.012, dest }); },
+  whirr(S, t, o) { if (hush(S, o)) return; const dest = place(S, o, true); for (let i = 0; i < 12; i++) S.hit(t + i * 0.026, { freq: 1000 + 40 * i, q: 3, gain: 0.38 * Math.sin(((i + 1) / 13) * Math.PI), attack: 0.004, decay: 0.012, dest }); },
   flit(S, t, o) { S.pluck(t, step(8), { gain: 0.13, bright: 0.25, pan: o.pan, key: S.key }); S.pluck(t + 0.09, step(10), { gain: 0.09, bright: 0.25, pan: o.pan, key: S.key }); },
 };
