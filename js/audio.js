@@ -7,7 +7,7 @@ import { GORGE } from './gorge.js';
 import { safely } from './safely.js';
 import { pluckString } from './strings.js';
 import { Music } from './music.js';
-import { KEYS, RUNS, runNote, read, beats, pickTune, loadHeard, saveHeard, assemblyPace } from './tunes.js';
+import { RUNS, runNote, read, beats, nextKey, pickTune, loadHeard, saveHeard, assemblyPace } from './tunes.js';
 
 const A4 = 440;
 const noteHz = semis => A4 * Math.pow(2, semis / 12);
@@ -24,6 +24,8 @@ const PLAYED = {
   stone: { lead: 0.3, bright: 0.7, low: 0.22, strum: 0.16, pad: 0.03 },
   lose: { lead: 0.22, bright: 0.4, low: 0.15, strum: 0.12, pad: 0.02 },
 };
+// The sounds that are part of the music, and which tune each is (see cue in music.js).
+const CUES = { start: 'start', fanfare: 'won', lose: 'lose', solved: 'solved' };
 const FEW = 72;   // how many strings are kept ready at once
 
 // Who is heard singing somewhere off in the trees.
@@ -122,10 +124,9 @@ export class Sound {
     this.music = new Music(this);
   }
 
-  // Each game has its own key and its own way of running up the winning chain.
-  newKey() {
-    const others = KEYS.filter(k => k !== this.key);
-    this.key = others[Math.floor(Math.random() * others.length)];
+  // Each game has its own key and its own way of running up the winning chain. `playing`: with music to carry over.
+  newKey(playing = false) {
+    this.key = nextKey(this.key, playing);
     this.run = Math.floor(Math.random() * RUNS.length);
   }
 
@@ -215,6 +216,7 @@ export class Sound {
     let node = src.connect(g);
     if (c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = pan; node = node.connect(p); }
     node.connect(this.sfx);
+    if (this.music.send) node.connect(this.music.send);
     src.start(t);
   }
 
@@ -242,7 +244,9 @@ export class Sound {
       this.heard[kind] = [...this.heard[kind], tn.name].slice(-12);
       saveHeard(this.heard);
     }
-    const as = PLAYED[kind], vol = tn.level || 1, key = this.key, beat = tn.beat * (0.96 + Math.random() * 0.08);
+    const as = PLAYED[kind], vol = tn.level || 1, key = this.key, cue = this.music.cue(kind, t, tn);
+    const beat = tn.beat * (cue ? cue.stretch : 0.96 + Math.random() * 0.08);      // on the music's beat, where there is any
+    if (cue) t = cue.at;
     const when = at => at * beat + (at ? Math.random() * 0.012 : 0), touch = () => vol * (0.92 + Math.random() * 0.16);
     const lead = read(tn.lead), low = read(tn.low), span = part => Math.max(1, part.length - 1);
     const side = k => (tn.cross ? -0.6 + 1.2 * k : -0.2);
@@ -301,7 +305,8 @@ export class Sound {
   play(name, opts = {}) { safely(`The sound '${name}'`, () => this.voice(name, opts)); }
 
   voice(name, opts) {
-    if (!this.ctx || !this.enabled) return;
+    if (!this.ctx) return;
+    if (!this.enabled) { if (CUES[name]) this.music.cue(CUES[name], this.ctx.currentTime); return; }     // the music goes through it alone
     const c = this.ctx, t = c.currentTime + (opts.delay || 0);
     // Don't stack identical sounds in the same instant.
     const lp = this.lastPlay.get(name) || 0;
@@ -379,7 +384,6 @@ export class Sound {
         break;
       case 'swap':
         this.hit(t, { type: 'highpass', freq: 1200, q: 0.7, gain: 0.15, attack: 0.15, decay: 0.35 });
-        this.music.room4(t, 1);
         this.tune('swap', t + 0.05);
         break;
       case 'clear': {   // the old game swept off the board: a soft brush, and a few pieces tumbling
@@ -472,17 +476,17 @@ export class Sound {
         break;
       }
       case 'chime': {   // one step of the run up the winning chain; lower and softer when it isn't yours
-        if (!opts.k) this.music.home(t);
+        if (!opts.k) this.music.room4(t, 0.4, 0.75);
         const n = runNote(this.run, opts.k || 0, opts.len || 1) + HOME;
         this.pluck(t, n - (opts.low ? 12 : 0), { gain: opts.low ? 0.22 : 0.28, bright: opts.low ? 0.4 : 0.65, pan: (opts.pan || 0) * 0.6, key: this.key });
         break;
       }
       case 'fanfare':     // a little frontier flourish for the bridge or the wall
-        this.music.after(t + 4.6);
         this.tune(opts.winner === 2 ? 'stone' : 'wood', t);
         break;
       case 'crest': {   // a crest sparkling onto your card: a quick, soft twinkle over a low note
         const pan = opts.pan || 0;
+        this.music.room4(t, 0.7, 0.6);
         if (opts.soft) {   // a win noted behind the crest: just two quiet notes
           [[7, 0], [12, 0.09]].forEach(([s, d]) => this.pluck(t + d, s + HOME, { gain: 0.09, bright: 0.45, pan, key: this.key }));
           break;
@@ -503,11 +507,9 @@ export class Sound {
         this.tapAt(t, opts.on !== 'stone', 0.82, 1.9, 0); this.tapAt(t + 0.15, opts.on !== 'stone', 0.66, 1.9, 0);
         break;
       case 'solved':
-        this.music.room4(t, 1.1); this.music.after(t + 3);
         this.tune('solved', t);
         break;
       case 'lose':
-        this.music.after(t + 4.6);
         this.tune('lose', t);
         break;
       // Visitors to the board, on the ambience channel (quiet, short, off with the ambience)
@@ -535,9 +537,7 @@ export class Sound {
         this.hit(t, { freq: 1300 + Math.random() * 200, q: 0.9, gain: 0.05, attack: 0.001, decay: 0.03 });
         break;
       case 'start':
-        if (this.music.show) this.music.rest(0, 'soft', { fade: 0.15 });
-        this.newKey();
-        this.music.back = t + 1.7;
+        if (!this.music.keyed) this.newKey(!!this.music.show);      // the music may have moved into it already
         this.tune('start', t);
         break;
       default:

@@ -55,6 +55,11 @@ export const PARTS = [
 // A bar or two to breathe between parts while things are quiet, and the bar each playing opens with.
 export const BREATH = { name: 'A breath', chords: 'I IV', lead: '', wood: '', stone: '' };
 
+// What is played while something is awaited: the board for a new game, or the run up the winning chain. It stays
+// on the chord that leads home until it is told to go there.
+export const WAIT = { name: 'Till ready', chords: 'V V V V', lead: '', wood: '', stone: '' };
+export const TURN = { name: 'The turn', chords: 'V7 V7 V7 V7', lead: '', wood: '', stone: '' };
+
 // Each chord: its bass and the other note the bass steps to, then the notes above it, low to high.
 export const CHORDS = {
   I: { bass: [-24, -17], in: [-12, -5, 0, 4] },
@@ -63,6 +68,7 @@ export const CHORDS = {
   IV: { bass: [-19, -24], in: [-7, -3, 0, 5] },
   V: { bass: [-17, -22], in: [-5, -1, 2, 7] },
   vi: { bass: [-15, -20], in: [-8, -3, 0, 4] },
+  V7: { bass: [-17, -22], in: [-5, -1, 2, 5] },
 };
 const SCALE = [0, 2, 4, 5, 7, 9, 11], inKey = n => SCALE.includes(((n % 12) + 12) % 12);
 export const chordsOf = part => part.chords.split(' ');

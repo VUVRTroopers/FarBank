@@ -622,7 +622,7 @@ async function setUpGame(setup, opts) {
   const startTok = app.startTok, keep = setup.mode === 'record' || setup.mode === 'spectate' || setup.mode === 'puzzle';
   const saved = keep ? myGame() || app.saved : null;   // someone else's game, or a puzzle, leaves this player's own to come back to
   app.token++;
-  if (!opts.resumed && !opts.assemble && setup.mode !== 'record') sound.music.rest(4.5);   // a new game has its own opening tune, and its own key
+  if (!opts.resumed && !opts.assemble && setup.mode !== 'record') sound.music.ready();   // the music moves into the new game's key, and waits for its opening tune
   brain.cancel();
   resetCoach();
   if (app.cancelCelebration) app.cancelCelebration();
@@ -913,8 +913,8 @@ function afterMove() {
   if (app.game.over) {
     app.phase = 'over';
     updateCards(); updateTools();
-    // the music turns for home; the run up the chain and the closing tune take it from there
-    if (reducedMotion()) sound.music.rest(6, 'soft', { fade: 0.12 }); else sound.music.rest(6.5, 'turn');
+    // the music turns for home, in time for the closing tune at the end of the run up the chain (see celebrate)
+    if (app.game.path && !reducedMotion()) sound.music.lead(0.75 + 0.25 + 0.065 * app.game.path.length + 0.09);
     setTimeout(() => endGame(), reducedMotion() ? 200 : 750);
   } else nextTurn();
 }
@@ -2577,7 +2577,7 @@ async function solved(g) {
   stage.board.setHover(-1, WOOD, false);
   updateCards(); updateTools();
   if (S.clean && q.grade < 10) setter.prepare(q.n, q.grade).then(() => { if (live()) setter.prepare(q.n, q.grade + 1).catch(() => {}); }, () => {});
-  if (g.over) sound.music.rest(4, reducedMotion() ? 'soft' : 'turn', { fade: 0.12, land: 0.45 });
+  if (g.over && !reducedMotion()) sound.music.lead(0.53);
   await sleep(reducedMotion() ? 150 : 450);
   if (!live()) return;
   if (g.over) { stage.resetZoom(); lightWin(g, !reducedMotion()); }
@@ -2745,7 +2745,6 @@ async function endGame() {
   save();
   setSign(headline(g), KIND[w], { win: true });
   const youLost = (vsCpu() || onlineGame()) && app.seats[w] !== 'human';
-  if (sound.music.show) sound.music.rest(5, 'soft', { fade: 0.15 });      // resigned, or out of time: it makes way at once
   announce(`${headline(g)} The ${NAME[w]} wins${g.reason === 'connect' ? ` in ${countMoves(g.moves.length)}` : ''}.`);
   const shown = celebrate(w, g.reason === 'connect' ? g.path : null, youLost);
   if (app.instantEnd && app.skipCelebration) app.skipCelebration();   // picked up after a reload: it was seen already

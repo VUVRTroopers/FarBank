@@ -77,7 +77,22 @@ export const TUNES = {
 };
 
 // The keys a game may be in, as steps from the home the first tunes were written in.
-export const KEYS = [-5, -4, -2, 0, 1];
+export const KEYS = [-5, -4, -3, -2, -1, 0, 1, 2];
+// The next game's key. With music playing it is one that music can slip into: up a fourth or down a tone, where
+// the chord that leads home in the new key is one already at home in the old. From any key that takes in all the
+// others before it comes round again.
+export function nextKey(key, playing, rnd = Math.random) {
+  const near = KEYS.filter(k => [5, 10].includes((((k - key) % 12) + 12) % 12)), from = playing && near.length ? near : KEYS.filter(k => k !== key);
+  return from[Math.floor(rnd() * from.length)];
+}
+
+// How a tune sits in the music round it: how long it runs to its last note or chord, in its own beats, and
+// whether that is the chord of home, so that the music can come in right on it.
+export function ending(tune) {
+  const notes = ['lead', 'low', 'strum'].flatMap(part => read(tune[part])), last = Math.max(...notes.map(e => e.at));
+  const chord = notes.filter(e => e.at >= last - 0.35).flatMap(e => e.notes);
+  return { last, home: chord.every(n => [0, 4, 7].includes(((n % 12) + 12) % 12)) };
+}
 
 // The run up the winning chain, from the first piece to the last: notes from the home note, climbing
 // two and a half octaves. A game keeps one way of climbing it.

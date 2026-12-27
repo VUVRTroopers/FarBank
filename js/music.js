@@ -3,13 +3,15 @@
 // from bar to bar: `mood` says how near the end the game is, and the music leans towards that a little with
 // each bar, never all at once.
 //
-// It never simply stops. When the last piece goes down it turns, on its next beat, to the chord that wants to
-// go home, and the run up the winning chain and the tune after it take it there, in the same key. For a new
-// game it fades out under the clearing of the board, and comes back in the new game's key after its opening
-// tune. When something else is played over it, it makes room for a moment.
+// It doesn't stop for the game's own tunes either: they are part of it (see cue). When a new game is on its way
+// it moves on its next half beat to the chord that leads into the new key and waits there; the opening tune comes in
+// on the beat and the music goes on under it. When the last piece goes down it does the same in the key it is in,
+// with its beat drawn in or out a little so that the closing tune, at the top of the run up the winning chain,
+// falls right on it; and the last note of that tune is the first of the music as it settles down again.
 
 import { pluckString } from './strings.js';
-import { arrange, chordsOf, lift, nextPart, paceOf, BAR, BARS, BREATH, CHORDS } from './score.js';
+import { ending } from './tunes.js';
+import { arrange, chordsOf, nextPart, paceOf, BAR, BARS, BREATH, CHORDS, TURN, WAIT } from './score.js';
 
 const HOME = 2;                // the tunes' home note, in steps from A4 (audio.js)
 const LEVEL = 0.62;            // how loud the music is, under everything else
@@ -36,6 +38,7 @@ export class Music {
     this.heat = 0;             // and how warm the music is playing
     this.show = null;          // what is being played: its key, its part and bar, and what it is played through
     this.back = 0;             // when to start again, once it has stopped
+    this.keyed = false;        // whether the coming game's key has been chosen already
     this.bars = new Map();     // its strings and its tuned bars, made once each
     this.past = [];            // the parts played so far, over all games
     this.sent = [];            // notes on their way that can still be called back
@@ -58,6 +61,7 @@ export class Music {
     };
     const near = wall(0.36, 0.6), across = wall(0.38, -0.6), on = c.createGain(), again = c.createGain();
     on.gain.value = 0.45; again.gain.value = 0.3;
+    this.send = c.createGain(); this.send.gain.value = 1; this.send.connect(this.far);      // the game's tunes ring in the same gorge
     this.far.connect(near.d); near.f.connect(on).connect(across.d); across.f.connect(again).connect(near.d);
     this.back = c.currentTime + 2.4;
     this.warm = this.strings();
@@ -78,13 +82,16 @@ export class Music {
     if (document.hidden) this.rest(1); else this.back = Math.max(this.back, this.ctx.currentTime + 0.8);
   }
 
+  away() { return typeof document !== 'undefined' && document.hidden; }
+
   tick() {
     clearTimeout(this.timer);
     const c = this.ctx;
     if (!c) return;
-    const now = c.currentTime, away = typeof document !== 'undefined' && document.hidden;
-    if (this.on && !away) {
-      if (!this.show && this.back < now + AHEAD / 2) this.begin(Math.max(this.back, now + 0.12));
+    const now = c.currentTime;
+    if (this.on && !this.away()) {
+      // whatever went before, it opens quietly
+      if (!this.show && this.back < now + AHEAD / 2) { this.heat = Math.min(this.heat, 0.25, this.goal()); this.begin(Math.max(this.back, now + 0.12)); }
       if (this.show && this.show.next < now + 0.03) this.show.next = now + 0.1;      // the page was held up: pick it up from here
       while (this.show && this.show.next < now + AHEAD) this.writeBar();
       if (this.warm.length) this.warm.shift()();
@@ -93,33 +100,144 @@ export class Music {
     this.timer = setTimeout(() => this.tick(), TICK);
   }
 
-  begin(t) {
+  // A stretch of music, from `t` on, played through a way out of its own so that the next can take over from it.
+  //   part, bars   what it opens with, and how much of it; `then` a part and bar to go on with after that
+  //   from         when its first bar begins, if that is later than `t`
+  //   beat         its beat, where that is set by something other than how warm the game is
+  begin(t, { part = { ...BREATH, bars: 1 }, then = null, from = t, beat = 0, wait = false } = {}) {
     const c = this.ctx, out = c.createGain(), tone = c.createBiquadFilter(), into = {};
-    tone.type = 'lowpass'; tone.Q.value = 0.3; tone.frequency.value = 2600;
+    tone.type = 'lowpass'; tone.Q.value = 0.3; tone.frequency.value = 2600 + 3400 * this.heat;
     tone.connect(out); out.connect(this.room); out.connect(this.far);
     for (const [by, v] of Object.entries(VOICES)) {
       into[by] = c.createGain(); into[by].gain.value = v.gain;
       if (c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = v.pan; into[by].connect(p).connect(tone); } else into[by].connect(tone);
     }
-    this.heat = Math.min(this.heat, 0.25, this.goal());      // whatever went before, it opens quietly
-    this.show = { key: this.S.key, out, tone, into, next: t, part: null, then: { ...BREATH, bars: 1 }, bar: 0, grid: [], held: {} };
+    this.show = { key: this.S.key, out, tone, into, since: t, next: from, part: null, then: part, after: then, bar: 0, beat, wait, grid: [], held: {} };
+    return this.show;
+  }
+
+  // Hands over at `t`: what is ringing dies away under what comes next, and what hasn't been played yet isn't.
+  turn(t, how, fade = 0.28) {
+    this.leave(t, fade);
+    return this.begin(t, how);
+  }
+
+  leave(t, fade) {
+    const c = this.ctx, s = this.show, now = c.currentTime;
+    this.show = null;
+    if (!s) return;
+    for (const x of this.sent) if (x.t > t - 0.02) { try { x.src.stop(now); x.src.disconnect(); } catch { /* it has been and gone */ } }
+    this.sent = [];
+    s.out.gain.setTargetAtTime(0, t, fade);
+    setTimeout(() => s.out.disconnect(), (t - now + fade * 9) * 1000);
+  }
+
+  // The first moment from `t` on that falls on the beat (or on the half, or whatever `part` of it).
+  onBeat(t, part = 1) {
+    const s = this.show, g = s.grid.filter(x => x.t <= t).pop() || s.grid[0] || { t: s.next, beat: this.beat() }, step = g.beat * part;
+    return g.t + Math.ceil((t - g.t) / step - 1e-6) * step;
+  }
+  beat() { return (this.show && this.show.beat) || 60 / paceOf(this.heat); }
+
+  // The chord that leads home, brushed softly, for whoever is waiting on it.
+  brush(t, name, v) {
+    const s = this.show;
+    CHORDS[name].in.forEach((n, i) => this.note(s, t + i * 0.045, n, 'pick', v));
+  }
+
+  // A new game is on its way: into its key, and wait there for its opening tune.
+  ready() {
+    if (!this.show || this.keyed) return;
+    const t = this.onBeat(this.ctx.currentTime + 0.05, 0.5);
+    this.S.newKey(true); this.keyed = true;
+    this.heat = Math.min(this.heat, 0.3);
+    this.turn(t, { part: WAIT, wait: true }, 0.35);
+    this.brush(t, 'V', 0.6);
+    this.tick();
+  }
+
+  // The game is won, and its closing tune comes in `secs` seconds: the chord that leads home from the next half
+  // beat on, with a whole number of half beats left until then.
+  lead(secs) {
+    if (!this.show || this.show.wait) return;
+    const now = this.ctx.currentTime, end = now + secs, half = this.beat() / 2;
+    let t = this.onBeat(now + 0.05, 0.5);
+    if (end - t < 0.6 * half) t = Math.max(now + 0.04, end - half);
+    this.turn(t, { part: TURN, wait: true, beat: 2 * (end - t) / Math.max(1, Math.round((end - t) / half)) }, 0.22);
+    this.brush(t, 'V7', 0.75 + 0.3 * this.heat);
+    this.tick();
+  }
+
+  // One of the game's tunes wants to come in at `t`. Says when it should, and how much to stretch it so that it
+  // sits on the beat; and the music goes on from there. `tune` is left out where the sounds are off, and then
+  // the music plays its own way through the moment. Null: there is no music, so play it as it comes.
+  cue(kind, t, tune = null) {
+    if (!this.on || !this.out || this.away()) return null;
+    const s = this.show, end = tune ? ending(tune) : { last: 0, home: true };
+    if (kind === 'swap') {
+      if (!s) return null;
+      const next = this.onBeat(t, 0.5), at = next - t < 0.2 ? next : t, k = s.grid.findLastIndex(x => x.t <= at), bar = k < 0 ? BARS : s.grid[k].bar + 1;
+      const now = this.beat();
+      this.turn(at, { part: { ...BREATH, bars: 1 }, then: k >= 0 && s.grid[k].part.lead && bar < BARS ? { part: s.grid[k].part, bar } : null });
+      this.tick();
+      return { at, stretch: this.fit(end.last * tune.beat, now) };
+    }
+    if (kind === 'start') {
+      this.keyed = false;
+      // it waits for at least a beat of the chord before it; the music's first bar begins with it
+      if (s && !s.wait) { this.turn(this.onBeat(t + 0.04, 0.5), { part: WAIT, wait: true }, 0.35); this.brush(this.show.since, 'V', 0.6); }
+      const at = s ? this.onBeat(Math.max(t, this.show.since + 0.9 * this.beat())) : t;
+      this.heat = Math.min(this.heat, 0.2);
+      this.turn(at, {});
+      this.tick();
+      return { at, stretch: tune ? this.fit(end.last * tune.beat, this.beat()) : 1 };
+    }
+    // the end of a game, or of a training
+    let at = t;
+    if (s) {
+      if (!s.wait) {                            // nothing led up to it, so that comes first
+        const from = this.onBeat(t + 0.04, 0.5);
+        this.turn(from, { part: TURN, wait: true, beat: this.beat() }, 0.22);
+        this.brush(from, 'V7', 0.75 + 0.3 * this.heat);
+        at = from + this.beat() / 2;
+      } else { at = this.onBeat(t, 0.5); if (at - t > 0.25) at = t; }
+    }
+    this.heat = Math.min(this.heat, kind === 'lose' ? 0.4 : 0.55);
+    const beat = 60 / paceOf(this.heat), stretch = tune ? this.fit(end.last * tune.beat, beat) : 1;
+    const land = at + (tune ? end.last * tune.beat * stretch + (end.home ? 0 : beat) : 0);
+    const next = this.turn(at, { part: { ...BREATH, bars: 2 }, from: land });
+    if (land > at) this.note(next, at, CHORDS.I.bass[0], 'bass', 0.9);
+    if (!tune) { CHORDS.I.in.forEach((n, i) => this.note(next, at + i * 0.045, n, 'pick', 0.9)); this.note(next, at + 0.2, 12, 'lead', 0.6); }
+    this.tick();
+    return { at, stretch };
+  }
+
+  // How much to stretch something `secs` long so that it ends on a quarter of a beat, or on a half if it is long.
+  fit(secs, beat) {
+    if (!secs) return 1;
+    const step = secs > 1.4 * beat ? beat / 2 : beat / 4, to = Math.max(1, Math.round(secs / step)) * step;
+    return Math.min(1.18, Math.max(0.85, to / secs));
   }
 
   goal() { let h = 0; try { h = Number(this.mood()) || 0; } catch { /* it stays quiet */ } return Math.min(1, Math.max(0, h)); }
 
   writeBar() {
     const s = this.show;
-    if (!s.part || s.bar >= (s.part.bars || BARS)) {
-      s.part = s.then || nextPart(this.past, this.heat);
-      s.then = null; s.bar = 0;
-      this.past = [...this.past, s.part.name].slice(-12);
+    if (!s.part || s.bar >= this.length(s.part)) {
+      s.bar = 0;
+      if (s.part && s.after) { s.part = s.after.part; s.bar = s.after.bar; s.after = null; }        // back to where it was
+      else {
+        if (s.part && s.wait) { s.wait = false; s.beat = 0; }      // nobody came: it goes on without them
+        s.part = s.then || nextPart(this.past, this.heat);
+        if (!s.wait) this.past = [...this.past, s.part.name].slice(-12);
+      }
+      s.then = null;
     }
-    const goal = this.goal();
-    this.heat += Math.min(WARMER, Math.max(-CALMER, goal - this.heat));
-    const beat = 60 / paceOf(this.heat), t0 = s.next, heat = this.heat;
+    if (!s.wait) this.heat += Math.min(WARMER, Math.max(-CALMER, this.goal() - this.heat));
+    const beat = s.beat || 60 / paceOf(this.heat), t0 = s.next, heat = this.heat;
     // the last bar leans into whatever comes after it, so that is settled now
-    if (s.bar === (s.part.bars || BARS) - 1) s.then = nextPart(this.past, heat);
-    const notes = arrange(s.part, s.bar, heat, s.then ? chordsOf(s.then)[0] : 'I');
+    if (s.bar === this.length(s.part) - 1 && !s.after && !s.wait) s.then = nextPart(this.past, heat);
+    const notes = arrange(s.part, s.bar, heat, s.after ? chordsOf(s.after.part)[s.after.bar] : s.then ? chordsOf(s.then)[0] : 'I');
     s.tone.frequency.setTargetAtTime(2600 + 3400 * heat, t0, 1);
     const hush = this.ticking > t0;                          // a clock's last seconds are knocked out on the same timber
     for (const { at, n, by, v } of notes) {
@@ -129,9 +247,11 @@ export class Music {
       if (by === 'brush') n.forEach((m, i) => this.note(s, t + i * 0.02, m, by, touch));
       else this.note(s, t, n, by, touch);
     }
-    s.grid = [...s.grid, { t: t0, beat }].slice(-3);
+    s.grid = [...s.grid, { t: t0, beat, part: s.part, bar: s.bar }].slice(-4);
     s.next = t0 + BAR * beat; s.bar++;
   }
+
+  length(part) { return part.bars || (part.lead ? BARS : chordsOf(part).length); }
 
   note(s, t, n, by, v) {
     const c = this.ctx, S = this.S, to = s.into[by];
@@ -201,53 +321,18 @@ export class Music {
     return all;
   }
 
-  // Stops for `gap` seconds. 'soft' fades out over a moment. 'turn' plays the chord that leads home on the next
-  // beat and lets it ring until the run up the winning chain begins (see home); `land` is when that should be.
-  rest(gap, how = 'soft', { fade = 0.35, land = 0.95 } = {}) {
-    const c = this.ctx, s = this.show;
-    if (!c) return;
-    const now = c.currentTime;
-    this.back = Math.max(this.back, now + gap);
-    if (!s) return;
-    this.show = null;
-    for (const x of this.sent) if (x.t > now + 0.03) { try { x.src.stop(now); x.src.disconnect(); } catch { /* it has been and gone */ } }
-    this.sent = [];
-    let gone = now + 0.02;
-    if (how === 'turn') {
-      const g = s.grid.filter(x => x.t <= now + 0.1).pop() || { t: now, beat: 0.5 }, half = g.beat / 2;
-      const on = g.t + Math.ceil((now + 0.09 - g.t) / half) * half, t = on > now + land - 0.3 ? now + 0.06 : on, v = 0.75 + 0.35 * this.heat;
-      this.note(s, t, CHORDS.V.bass[0], 'bass', v);
-      [...CHORDS.V.in.slice(0, 3), 5].forEach((n, i) => this.note(s, t + i * 0.035, n, 'pick', v * 1.1));
-      if (lift(this.heat, 0.4) > 0.3) this.note(s, t, 7, 'stone', v * 0.6);
-      this.sent = [];
-      gone = t + 3; fade = 0.3;
-      this.tail = s.out;
-      if (!this.S.enabled) {                                 // with no winning tune to follow, it goes home by itself
-        const end = t + 3 * half;
-        this.note(s, end, CHORDS.I.bass[0], 'bass', v);
-        CHORDS.I.in.forEach((n, i) => this.note(s, end + i * 0.045, n, 'pick', v));
-        this.note(s, end + 0.2, 12, 'lead', v * 0.6);
-        gone = end + 2;
-      }
-    }
-    s.out.gain.setTargetAtTime(0, gone, fade);
-    setTimeout(() => s.out.disconnect(), (gone - now + fade * 8) * 1000);
+  // Stops, for `gap` seconds at least: it is switched off, or the page has been put away.
+  rest(gap, fade = 0.35) {
+    if (!this.ctx) return;
+    this.back = Math.max(this.back, this.ctx.currentTime + gap);
+    this.keyed = false;
+    this.leave(this.ctx.currentTime + 0.02, fade);
   }
 
-  // The run up the winning chain has begun: the chord before it has been answered, and gives way.
-  home(t) {
-    if (!this.tail) return;
-    this.tail.gain.cancelScheduledValues(t); this.tail.gain.setTargetAtTime(0, t + 0.12, 0.3);
-    this.tail = null;
-  }
-
-  // Not before this moment (a tune is playing on its own).
-  after(t) { this.back = Math.max(this.back, t); }
-
-  // Makes room for something played over it for `long` seconds.
-  room4(t, long) {
+  // Makes room for something played over it for `long` seconds, going down to `to` of its level.
+  room4(t, long, to = 0.4) {
     if (!this.room) return;
     const g = this.room.gain;
-    g.cancelScheduledValues(t); g.setTargetAtTime(0.4, t, 0.07); g.setTargetAtTime(1, t + long, 0.5);
+    g.cancelScheduledValues(t); g.setTargetAtTime(to, t, 0.07); g.setTargetAtTime(1, t + long, 0.5);
   }
 }
