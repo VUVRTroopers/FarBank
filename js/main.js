@@ -32,6 +32,7 @@ const NAME = { [WOOD]: 'Woodsman', [STONE]: 'Mason' };
 const KIND = { [WOOD]: 'wood', [STONE]: 'stone' };
 const GOAL = { [WOOD]: 'Bridge from bank to bank', [STONE]: 'Wall from falls to falls' };
 const MIN_THINK = 750;     // ms: even a quick reply waits this long, so moves don't snap back instantly
+const BRISK_THINK = 250;   // the same with reduced motion, where play is to be brisk
 // Watching two computers: the least time from one move to the next at each pace (a long search takes longer).
 const PACE = { slow: { ms: 2600, label: 'Slow' }, normal: { ms: 1200, label: 'Normal' }, fast: { ms: 350, label: 'Fast' } };
 const PACES = ['slow', 'normal', 'fast'];
@@ -653,11 +654,13 @@ async function setUpGame(setup, opts) {
   board.clearVictory();
   // Clear the old pieces off the board with a quick flourish, timed on the board's own clock and spread
   // over half a second at most, so it has finished by the reset below. The reset stops anything of it
-  // still to come, so no removal meant for the old game can land on a piece of the new one.
+  // still to come, so no removal meant for the old game can land on a piece of the new one. With reduced
+  // motion the reset is all there is: the old game is gone, and nobody waits.
   if (board.cells.some(c => c !== EMPTY) && !opts.resumed) {
     const left = [];
     for (let i = 0; i < board.cells.length; i++) if (board.cells[i] !== EMPTY) left.push(i);
-    if (left.length) {
+    if (left.length && reducedMotion()) sound.play('clear', { count: Math.min(3, left.length), span: 0.1 });
+    else if (left.length) {
       const step = Math.min(0.014, 0.5 / left.length);
       sound.play('clear', { count: left.length, span: left.length * step + 0.15 });
       left.forEach((cell, k) => board.tweens.add(k * step, 0, () => { if (board.cells[cell] !== EMPTY) board.remove(cell, { fast: true, silent: true }); }));
@@ -835,7 +838,7 @@ async function think() {
     res = null;
   }
   if (token !== app.token || app.game !== g || g.moves.length !== ply) return;
-  const least = watching() ? (PACE[app.settings.pace] || PACE.normal).ms : MIN_THINK;
+  const least = watching() ? (PACE[app.settings.pace] || PACE.normal).ms : reducedMotion() ? BRISK_THINK : MIN_THINK;
   while (performance.now() - t0 < least && token === app.token) await sleep(Math.min(120, least - (performance.now() - t0)));
   // two computers: hold the move while the viewer has paused, is studying earlier moves, has the menu open
   // or has looked away; then let the last piece settle
@@ -874,7 +877,7 @@ function playMove(cell) {
   if (before) safely('The coach', () => judgeMove(g, before, cell, ply, lastQ));
   drawMove(board => {
     board.setHint(-1);
-    board.place(cell, p, { fast: reducedMotion() });
+    board.place(cell, p);
     board.setLastMove(cell);
     if (app.cursor === cell) board.setHover(-1, p, false);
     if (app.seats[p] !== 'human') stage.ensureVisible(...board.cellPos(cell), 70);   // zoomed in elsewhere: look over
@@ -915,7 +918,7 @@ function afterMove() {
     updateCards(); updateTools();
     // the music turns for home, in time for the closing tune at the end of the run up the chain (see celebrate)
     if (app.game.path && !reducedMotion()) sound.music.lead(0.75 + 0.25 + 0.065 * app.game.path.length + 0.09);
-    setTimeout(() => endGame(), reducedMotion() ? 200 : 750);
+    setTimeout(() => endGame(), reducedMotion() ? 120 : 750);
   } else nextTurn();
 }
 
@@ -2428,13 +2431,13 @@ async function solveMove(cell) {
   const g = app.game, S = app.puzzle, p = g.toMove, cells = Int8Array.from(g.cells), lastQ = g.lastCell;
   if (!S || S.busy || !g.play(cell)) return;
   const live = () => app.game === g && app.puzzle === S;
-  const beat = ms => sleep(reducedMotion() ? ms * 0.7 : ms);
+  const beat = ms => sleep(reducedMotion() ? ms * 0.4 : ms), look = ms => sleep(reducedMotion() ? ms * 0.7 : ms);   // a pause for effect, and time to see something
   S.busy = true;
   clearPending(); setHeat(false);
   $('toast').classList.remove('show');
   drawMove(board => {
     board.setHint(-1);
-    board.place(cell, p, { fast: reducedMotion() });
+    board.place(cell, p);
     board.setLastMove(cell);
     if (app.cursor === cell) board.setHover(-1, p, false);
   });
@@ -2458,7 +2461,7 @@ async function solveMove(cell) {
     await beat(500);
     if (!live()) return;
     const answered = shows && answerMove(v.reply);
-    await beat(answered ? 1300 : 700);
+    await look(answered ? 1300 : 700);
     if (live()) takeOff(answered ? 2 : 1);
     return;
   }
@@ -2508,7 +2511,7 @@ function answerMove(cell) {
   const g = app.game, q = g.toMove;
   if (!g.play(cell)) return false;
   drawMove(board => {
-    board.place(cell, q, { fast: reducedMotion() });
+    board.place(cell, q);
     board.setLastMove(cell);
     stage.ensureVisible(...board.cellPos(cell), 70);
   });
@@ -2768,7 +2771,7 @@ function celebrate(w, path, youLost) {
     stage.applaud();                      // the keeper comes out onto the step to clap
     let rung = false;                     // one closing tune a game, even if the walk is skipped once it has begun
     const finale = () => { if (!rung) sound.play(youLost ? 'lose' : 'fanfare', { winner: w, delay: g.reason === 'time' && app.seats[other(w)] === 'human' ? 0.55 : 0 }); rung = true; };
-    if (!path) { board.victoryBegin(w); hero.goHome(); hero.cheer(); finale(); setTimeout(resolve, 1200); return; }
+    if (!path) { board.victoryBegin(w); hero.goHome(); hero.cheer(); finale(); setTimeout(resolve, reducedMotion() ? 400 : 1200); return; }
     const route = heroRoute(path, w), cells = route.path, len = cells.length;
     stage.resetZoom();                    // the whole run, bank to bank, in view
     board.victoryBegin(w, cells);

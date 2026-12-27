@@ -239,7 +239,8 @@ export class Character {
     this.t += dt; this.clock += dt;
     const { legL, legR, armL, armR, head, body } = this;
     this.pose();
-    const tt = this.t + this.phase;
+    const tt = reduced ? 0 : this.t + this.phase;      // reduced motion: he holds the pose, tool at rest
+    if (reduced && this.act) this.t = this.act.T;       // whatever he was in the middle of is over
 
     if (this.mode === 'walk' && this.walk) {
       const w = this.walk;
@@ -325,7 +326,7 @@ export class Character {
     // turn smoothly toward the target heading
     let d = this.faceTarget - this.facing;
     d = ((d + Math.PI) % TAU + TAU) % TAU - Math.PI;
-    this.facing += d * Math.min(1, dt * 10);
+    this.facing += d * (reduced ? 1 : Math.min(1, dt * 10));
     this.root.rotation.y = this.facing;
   }
 }

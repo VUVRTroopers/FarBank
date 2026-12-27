@@ -713,8 +713,8 @@ export class Wildlife {
       const fed = this.birds.some(bd => bd.spot && bd.spot.parent === n.mesh && bd.state === 'perch');
       n.beg = clamp(n.beg + (fed ? dt / 0.3 : -dt / 0.8), 0, 1);
       n.heads.forEach((h, k) => {
-        const e = smooth(n.beg), bob = Math.sin(time * 17 + k * 2.2);
-        h.position.y = 0.006 + e * (0.02 + 0.005 * bob) + (1 - e) * 0.002 * Math.sin(time * 1.3 + k);
+        const e = smooth(n.beg), bob = Math.sin(time * 17 + k * 2.2), doze = reduced ? 0 : Math.sin(time * 1.3 + k);
+        h.position.y = 0.006 + e * (0.02 + 0.005 * bob) + (1 - e) * 0.002 * doze;
         h.rotation.x = -0.55 * e + 0.12 * e * bob;
       });
       if (fed && n.beg > 0.5 && Math.random() < dt * 3.5) this.board.sound('cheep');

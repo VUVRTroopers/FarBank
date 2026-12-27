@@ -275,17 +275,16 @@ export class Cranes {
   }
 
   raise(c, hub, instant) {
+    const still = !!this.board.reduced;
     c.hub = hub; c.on = true; c.loop = null; c.lift = 0; c.dip = 0; c.swing = 0; c.swingV = 0;
     c.wait = 3 + ((hub * 0.618 + c.seed) % 1) * 5;
-    if (instant) { c.s = 1; c.delay = 0; }
-    else {
-      c.s = 0; c.delay = 0.45;      // after the gangways and walls have reached the new piece
-      this.board.sound(c.kind === WOOD ? 'crane-up' : 'hoist-up', { delay: 0.5 });
-    }
+    c.s = instant || still ? 1 : 0; c.delay = instant || still ? 0 : 0.45;      // after the gangways and walls have reached the new piece
+    if (!instant) this.board.sound(c.kind === WOOD ? 'crane-up' : 'hoist-up', { delay: still ? 0.15 : 0.5 });
     this.place(c);
   }
 
   fold(c, instant) {
+    instant = instant || !!this.board.reduced;
     c.on = false; c.loop = null; c.delay = 0;
     c.rate = instant ? 0 : 3.2;
     if (instant) { c.s = 0; c.root.visible = false; }
@@ -342,6 +341,7 @@ export class Cranes {
     const e = easeOut(c.crewS) * CREW_SIZE;
     c.crew.scale.set(e, e, e);
     const [l, r] = c.arms, idle = reduced || this.frozen === c.kind;
+    if (reduced) time = 0;                    // standing easy
     const ph = time * 0.7 + c.seed * 9;
     let la = 0.06 * Math.sin(ph), ra = -0.06 * Math.sin(ph), bob = 0, look = 0.35 * Math.sin(time * 0.23 + c.seed * 5) * (Math.sin(time * 0.11 + c.seed) > 0.4 ? 1 : 0);
     if (!idle && c.kind === WOOD && c.loop) {
@@ -422,7 +422,7 @@ export class Cranes {
       const len = (HOIST.low + (HOIST.high - HOIST.low) * c.lift) * easeOut(k) + 0.001;
       c.rope.scale.set(1, len, 1);
       c.block.position.y = -len;
-      c.block.rotation.y = 0.12 * Math.sin(time * 0.8 + c.seed * 6);
+      c.block.rotation.y = 0.12 * Math.sin((this.board.reduced ? 0 : time) * 0.8 + c.seed * 6);
       c.drum.rotation.x = c.crank;
     }
   }

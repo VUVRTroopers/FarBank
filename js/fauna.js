@@ -2239,9 +2239,9 @@ export class Fauna {
         vx: cx * Math.sin(a) * v + cam.x * rand(0.15, 0.6), vy: Math.cos(a) * v * 0.9, vz: cz * Math.sin(a) * v + cam.z * rand(0.15, 0.6), color: Math.random() < 0.55 ? 0xffffff : 0xd4eef4,
         size: Math.random() < 0.25 ? 2 : 1, life: rand(0.7, 1.3), gravity: 3.2, alpha: 0.95, shrink: 0.4 });
     }
-    w.mist = Math.max(w.mist || 0, 0.4);
+    if (!this.stage.reduced) w.mist = Math.max(w.mist || 0, 0.4);
     const again = this.bow.showing && upper, up = again ? (this.strums = (this.strums || 0) + 1) % 2 === 0 : true;
-    const shown = upper && this.rainbow(p);
+    const shown = upper && !this.stage.reduced && this.rainbow(p);
     const n = shown ? 7 : 5, gap = again ? 0.055 : this.bow.gap;
     if (again) this.bow.strum(up);
     for (let i = 0; i < n; i++) this.sound('harp', { k: (up ? i : n - 1 - i) + (again ? 1 : 0) - (night ? 3 : 0), night, soft: !shown, delay: 0.04 + i * gap, force: true, pan });
@@ -2277,9 +2277,10 @@ export class Fauna {
     const t = list[i];
     if (!t || this.shakes.some(s => s.mesh === mesh && s.i === i)) return;
     const [x, y, z, s] = t;
-    this.shakes.push({ mesh, i, base: t, t: 0, dir: rand(0, TAU) });
+    if (!this.stage.reduced) this.shakes.push({ mesh, i, base: t, t: 0, dir: rand(0, TAU) });
     const pine = list === this.world.flora.pines, pan = this.pan(x, y, z);
     this.sound('rustle', { tap: true, kind: pine ? 'pine' : 'leaf', pan });
+    if (this.stage.reduced) return;                     // it is heard, and nothing stirs
     // a cone comes down out of a pine: a knock on the ground, and a hop
     if (pine && Math.random() < 0.6) {
       const a = this.cameraYaw() + rand(-0.9, 0.9), cx = x + Math.sin(a) * 0.42 * s, cz = z + Math.cos(a) * 0.42 * s, gy = this.ground(cx, cz), top = y + 0.75 * s, T = Math.sqrt((2 * (top - gy)) / 4);
@@ -2322,8 +2323,9 @@ export class Fauna {
   touchBush(i) {
     const bushes = this.world.flora.bushes, b = bushes[i];
     if (!b) return;
-    if (!this.shakes.some(s => s.mesh === this.world.bushes && s.i === i)) this.shakes.push({ mesh: this.world.bushes, i, base: b, t: 0, dir: rand(0, TAU), small: true });
+    if (!this.stage.reduced && !this.shakes.some(s => s.mesh === this.world.bushes && s.i === i)) this.shakes.push({ mesh: this.world.bushes, i, base: b, t: 0, dir: rand(0, TAU), small: true });
     this.sound('rustle', { tap: true, kind: 'bush', pan: this.pan(b[0], b[1], b[2]) });
+    if (this.stage.reduced) return;
     for (let k = 0; k < 5; k++) this.stage.fx.emit(b[0] + rand(-0.15, 0.15), b[1] + 0.2 * b[3], b[2] + rand(-0.15, 0.15), {
       vx: rand(-0.3, 0.3), vy: rand(0.2, 0.6), vz: rand(-0.3, 0.3), color: pick([0x5c8f3a, 0x77a347]), size: 1, life: 1.2, gravity: 1, drag: 0.6,
     });

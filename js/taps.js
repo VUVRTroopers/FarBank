@@ -169,7 +169,7 @@ export class Taps {
       });
     }
     for (let i = 0; i < 3; i++) fx.emit(fire.x, fire.y + 0.45 * k, fire.z, { vx: rand(-0.05, 0.15), vy: rand(0.3, 0.5), vz: rand(-0.05, 0.05), color: 0x8f8a85, size: 2, life: 2.4, alpha: 0.5, shrink: -2 });
-    if (fire.lamp) fire.lamp.flare = Math.min(1.2, (fire.lamp.flare || 0) + 0.8);
+    if (fire.lamp && !this.stage.reduced) fire.lamp.flare = Math.min(1.2, (fire.lamp.flare || 0) + 0.8);
   }
 
   // A few pebbles knocked loose from a cliff face, bouncing down it into the river.

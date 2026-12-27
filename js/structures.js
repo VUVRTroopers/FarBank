@@ -171,7 +171,7 @@ export class Structures {
   // Bring every structure in line with the analysis `an` of the board's cells. With `instant`
   // everything snaps; otherwise new parts grow in (from the cell just placed, `from`, outward).
   refresh(an, instant, from = -1) {
-    const b = this.board, n = this.n, N = n * n, cells = b.cells;
+    const b = this.board, n = this.n, N = n * n, cells = b.cells, still = instant || b.reduced;   // still: whole at once, but heard
     this.an = an;
     // Rims on every edge not shared with a piece of the same side.
     for (let i = 0; i < N; i++) {
@@ -183,7 +183,7 @@ export class Structures {
         if (p) this.rim.p[s] = p;
         if (this.rim.t[s] !== want || instant) {
           this.rim.t[s] = want;
-          if (instant) this.rim.s[s] = want;
+          if (still) this.rim.s[s] = want;
           this.dirty.add(i);
         }
       }
@@ -202,7 +202,7 @@ export class Structures {
           b.sound(p === WOOD ? 'infill-wood' : 'infill-stone', { delay: 0.2 });
         }
         T[id] = want;
-        if (instant) { S[id] = want; this.tri.delay[id] = 0; }
+        if (still) { S[id] = want; this.tri.delay[id] = 0; }
         this.dirtyTri.add(id * 2 + (p - 1));
       }
     }
@@ -251,12 +251,12 @@ export class Structures {
         if (on && !was && !instant) { L.delay[i] = 0.05 + 0.07 * Math.max(0, order[i]); lit++; }
         else L.delay[i] = 0;
         L.t[i] = on; L.levelT[i] = t;
-        if (instant) { L.s[i] = on; L.post[i] = on; L.level[i] = t; }
+        if (instant || b.reduced) { L.s[i] = on; L.post[i] = on; L.level[i] = t; L.delay[i] = 0; }
         this.dirty.add(i);
       }
     }
     if (lit && !instant) b.sound('ignite', { delay: 0.08, count: Math.min(lit, 6) });
-    this.placeLights(instant);
+    this.placeLights(instant || b.reduced);
   }
 
   // Spread each side's real lights along its lit chain; the fourth spills toward the bank it lacks.
@@ -375,7 +375,7 @@ export class Structures {
       mesh.setMatrixAt(i, _o.matrix);
       // brightness follows the level (lit chain, threat, victory) with a slow, faint breath
       const lvl = lp.level[i];
-      const breath = 1 + (lvl > 1.05 && lvl < 1.45 ? 0.07 * Math.sin(this.time * 2.1 + i * 0.7) : 0);
+      const breath = 1 + (lvl > 1.05 && lvl < 1.45 ? 0.07 * (b.reduced ? 0 : Math.sin(this.time * 2.1 + i * 0.7)) : 0);
       _c.setHex(LAMP_COLORS[q].glass).multiplyScalar((0.85 + 0.25 * (lvl - 1)) * breath * dim);
       mesh.setColorAt(i, _c);
     }
@@ -484,8 +484,9 @@ export class Structures {
     for (const l of this.lights) {
       l.cur = step(l.cur, l.target, 1.5);
       if (l.cur > 0) l.light.position.lerp(l.pos, Math.min(1, dt * 6));
-      const flick = 1 - 0.06 * (0.5 + 0.5 * Math.sin(time * 7.1 + l.pos.x * 3) * Math.sin(time * 3.3 + l.pos.z));
-      const pulse = l.spill ? 0.75 + 0.25 * Math.sin(time * 1.4) : 1;
+      if (b.reduced) { l.cur = l.target; l.light.position.copy(l.pos); }
+      const flick = b.reduced ? 1 : 1 - 0.06 * (0.5 + 0.5 * Math.sin(time * 7.1 + l.pos.x * 3) * Math.sin(time * 3.3 + l.pos.z));
+      const pulse = l.spill ? 0.75 + (b.reduced ? 0.1 : 0.25 * Math.sin(time * 1.4)) : 1;
       l.light.intensity = l.cur * flick * pulse * lampScale * (l.spill ? 1.9 : 0.85);
       l.light.distance = l.spill ? 6.5 : (this.levels[l.p] >= LAMPS.THREAT ? 3.6 : 3.0);
     }

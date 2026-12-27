@@ -86,7 +86,7 @@ That's the whole rulebook. The depth is in shapes like the one Hex players call 
 - **Online play** with a lobby. The host picks side, board size, swap rule and clock. Dropped connections and reloads pick the game back up, and rematches swap sides.
 - **Look on** at any online game in progress: tap the eye beside it, the pieces fly up to where the game has got to, and you follow it live. The players aren't told.
 - **Keep a game** when it ends: save it as an SGF file, the format other Hex programs read, or share it as a link that holds the whole game. Open one from the folder in the menu, by dropping the file on the page, or by pasting it, then step through the moves.
-- 7×7 to 13×13 boards, game clocks, undo, hints, move review, keyboard play and a reduced-motion setting.
+- 7×7 to 13×13 boards, game clocks, undo, hints, move review, keyboard play and a reduced-motion setting for brisk play: pieces go straight into place, nothing waits for a flourish, and only the river, the fires and the flags still move.
 - Four pixel sizes, from Chunky to Sharp, which draws the scene at your screen's own resolution.
 - **An app for your home screen** that opens full screen and plays offline (see below).
 

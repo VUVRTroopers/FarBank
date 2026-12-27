@@ -618,7 +618,7 @@ export class Board3D {
   }
 
   setLift(i, y) { this.liftTarget[i] = y; this.active.add(i); }
-  kick(i, v) { this.liftV[i] += v; this.active.add(i); }
+  kick(i, v) { if (this.reduced) return; this.liftV[i] += v; this.active.add(i); }
 
   // ---- pieces -----------------------------------------------------------------------------------
 
@@ -713,12 +713,20 @@ export class Board3D {
 
   // Animated placement. Returns the time (s) until it has settled.
   // `quiet`: one of many pieces going up at once (assemble), so no sounds or sparkle of its own.
+  // With reduced motion the piece is simply there, joined up, with a knock.
   place(i, player, { fast = false, quiet = false } = {}) {
     const tok = this.renew(i);
     this.clearPiece(i);
     this.cells[i] = player;
     this.showOff('disturb', i);
     if (this.hover === i) this.setHover(i, player, false);
+    if (this.reduced) {
+      this.makePiece(i, player, 1);
+      this.refreshLinks(false, i);
+      const [x, , z] = this.cellPos(i);
+      if (!quiet) for (const [sfx, delay, index] of player === WOOD ? [['plank', 0, 0], ['plank', 0.07, 3]] : [['stone-heavy', 0, 0], ['stone-light', 0.08, 0]]) this.sound(sfx, { x, z, delay, index, force: true });
+      return 0;
+    }
     const parts = this.makePiece(i, player, 0);
     const T = { add: (delay, dur, fn, done) => this.tweens.add(delay, dur, fn, done, tok) };
     const speed = fast ? 0.55 : 1;
@@ -781,6 +789,7 @@ export class Board3D {
     this.showOff('vacate', i);
     this.refreshLinks(false);
     if (!st) return 0;
+    if (this.reduced) { this.clearPiece(i); if (!silent) this.sound('lift'); return 0; }
     const speed = fast ? 0.6 : 1;
     st.parts.forEach((p, k) => {
       const s0 = p.s ?? 1, d0 = p.drop || 0;
@@ -803,6 +812,7 @@ export class Board3D {
     this.cells[from] = EMPTY;
     this.showOff('vacate', from);
     this.refreshLinks(false);
+    if (this.reduced) { this.clearPiece(from); this.sound('swap'); return this.place(to, STONE); }
     if (st) {
       const [x, , z] = this.cellPos(from);
       st.parts.forEach((p, k) => {
@@ -822,6 +832,7 @@ export class Board3D {
   // Connectors between neighbouring pieces of one player, and from edge pieces to their edges.
   // `animate` grows new ones out of `from` (the cell just placed).
   refreshLinks(instant, from = -1) {
+    const still = instant || this.reduced;         // drawn whole at once
     const n = this.n, N = n * n, cells = this.cells, L = this.layout;
     this.an = analyse(cells, n);
     const want = new Map();
@@ -851,7 +862,7 @@ export class Board3D {
       this.links.delete(key);
       this.tweens.cancel(l);                       // it may still be growing
       const s0 = Math.max(0, l.s ?? 1);
-      if (instant || s0 <= 0) this.writeLink(l, 0);
+      if (still || s0 <= 0) this.writeLink(l, 0);
       else this.tweens.add(0, 0.18, t => this.writeLink(l, s0 * (1 - t)), null, l);
     }
     // add new
@@ -866,18 +877,18 @@ export class Board3D {
       else { const d = L.dir(l.a, l.b); l.dir = [d.x, d.z]; }
       l.origin = [ax, az];
       // grow from the newly placed cell
-      if (!l.edge && l.b === from) { const d = L.dir(l.b, l.a); l.dir = [d.x, d.z]; const [bx, , bz] = this.cellPos(l.b); l.origin = [bx, bz]; }
-      if (instant) this.writeLink(l, 1);
-      else {
-        this.writeLink(l, 0);
+      if (!still && !l.edge && l.b === from) { const d = L.dir(l.b, l.a); l.dir = [d.x, d.z]; const [bx, , bz] = this.cellPos(l.b); l.origin = [bx, bz]; }
+      if (still) this.writeLink(l, 1);
+      else this.writeLink(l, 0);
+      if (!still) {
         // a gangway slides across from the new deck and stops flush with the other (an overshoot would
         // push its boards into the deck's); a gangplank swings out with a little overshoot
         const ease = l.p === WOOD && l.edge ? backOut : easeOut;
         const at = l.edge ? 0.75 : 0.5;
         this.tweens.add(0.02, l.p === WOOD ? 0.22 : 0.26, t => this.writeLink(l, ease(t)),
           () => { const [mx, mz] = [l.origin[0] + l.dir[0] * at * l.len, l.origin[1] + l.dir[1] * at * l.len]; this.dust(mx, mz, l.p === WOOD ? 3 : 7, l.p === WOOD ? 0x9a7a5a : 0x9a958c); }, l);
-        this.sound(l.p === WOOD ? 'creak' : 'grind', { delay: 0.02 });
       }
+      if (!instant) this.sound(l.p === WOOD ? 'creak' : 'grind', { delay: 0.02 });
     }
     this.st.refresh(this.an, instant, from);
   }
@@ -950,7 +961,7 @@ export class Board3D {
     this.winner = winner;
     this.showOff('scatter');
     if (path) this.st.victoryBegin(path, winner);
-    this.tweens.add(0, 0.8, t => {
+    const fall = t => {
       this.dim = 1 - 0.28 * t;
       for (let i = 0; i < this.n * this.n; i++) {
         const st = this.pieceState[i];
@@ -959,7 +970,8 @@ export class Board3D {
       }
       for (const l of this.links.values()) if (l.p !== winner) this.writeLink(l, l.s ?? 1);
       this.st.redrawAll();
-    });
+    };
+    if (this.reduced) fall(1); else this.tweens.add(0, 0.8, fall);
   }
 
   lightCell(cell, { burst = true } = {}) {
@@ -970,12 +982,13 @@ export class Board3D {
       for (let q = 0; q < 10; q++) this.fx.emit(x + (Math.random() - 0.5) * 0.5, 0.4, z + (Math.random() - 0.5) * 0.5, { vx: (Math.random() - 0.5) * 0.6, vy: 1.2 + Math.random() * 1.2, vz: (Math.random() - 0.5) * 0.6, color: cols[q % 3], size: 1 + (q % 3 === 0 ? 1 : 0), life: 0.9 + Math.random() * 0.5, gravity: 1.4, flicker: 0.3 });
       this.kick(cell, 0.9);
     }
-    this.tweens.add(0, 0.5, t => {
+    const glow = t => {
       this.lit[cell] = Math.max(this.lit[cell], t < 0.3 ? t / 0.3 * 1.3 : 1.3 - (t - 0.3) / 0.7 * 0.75);
       const st = this.pieceState[cell];
       if (st) for (const p of st.parts) { p.glow = this.lit[cell]; this.writePart(p, 1); }
       for (const l of this.links.values()) if (l.a === cell || l.b === cell) this.writeLink(l, l.s ?? 1);
-    }, null, this.owner(cell));
+    };
+    if (this.reduced) glow(0.3); else this.tweens.add(0, 0.5, glow, null, this.owner(cell));
   }
 
   // The victory wave reaches a piece of the winning path: it flashes, drops into place with a little
@@ -1044,6 +1057,7 @@ export class Board3D {
 
   update(dt, time) {
     this.tweens.update(dt);
+    const breath = (rate, f = Math.sin) => (this.reduced ? 0.6 : f(time * rate));   // the marks breathe; with reduced motion they hold
     // column springs (hover lift, impact dips)
     if (this.active.size) {
       const cols = this.columns, moved = new Set();
@@ -1052,7 +1066,7 @@ export class Board3D {
         const a = (this.liftTarget[i] - this.lift[i]) * k - this.liftV[i] * d;
         this.liftV[i] += a * dt;
         this.lift[i] += this.liftV[i] * dt;
-        if (Math.abs(this.liftTarget[i] - this.lift[i]) < 0.0005 && Math.abs(this.liftV[i]) < 0.005) {
+        if (this.reduced || Math.abs(this.liftTarget[i] - this.lift[i]) < 0.0005 && Math.abs(this.liftV[i]) < 0.005) {
           this.lift[i] = this.liftTarget[i]; this.liftV[i] = 0; this.active.delete(i);
         }
         this.writeColumn(i);
@@ -1078,18 +1092,18 @@ export class Board3D {
       const [x, y, z] = this.cellPos(this.hover);
       this.hoverRing.position.set(x, y + 0.012, z);
       // a slow breath in the ring; the ghost itself holds still (a bob of less than a pixel only shimmers)
-      this.hoverRing.material.opacity = 0.84 + 0.14 * Math.sin(time * 3.2);
+      this.hoverRing.material.opacity = 0.84 + 0.14 * breath(3.2);
       this.ghost[this.hoverPlayer].position.set(x, y + 0.02, z);
     }
     if (this.hintRing.visible && this.hint >= 0) {
       const [x, y, z] = this.cellPos(this.hint);
       this.hintRing.position.set(x, y + 0.014, z);
-      this.hintRing.scale.setScalar(1 + 0.08 * Math.sin(time * 5));
-      this.mat.hint.opacity = 0.6 + 0.4 * Math.abs(Math.sin(time * 3));
+      this.hintRing.scale.setScalar(1 + 0.08 * breath(5));
+      this.mat.hint.opacity = 0.6 + 0.4 * breath(3, a => Math.abs(Math.sin(a)));
     }
     if (this.heat && this.heat.visible) {
       if (this.active.size) this.placeHeat();
-      this.heat.material.opacity = 0.8 + 0.2 * Math.sin(time * 2.2);   // a slow breath: plainly a light, not a stone
+      this.heat.material.opacity = 0.8 + 0.2 * breath(2.2);   // a slow breath: plainly a light, not a stone
     }
     if (this.lastRing.visible && this.last >= 0) {
       const [x, y, z] = this.cellPos(this.last);

@@ -61,10 +61,12 @@ export class Particles {
     this.points.layers.set(1);   // kept out of the outline pass
     this.points.renderOrder = 2;
     this.scale = 1;              // art-pixel size multiplier (bigger pixels → fewer of them)
+    this.still = false;          // reduced motion: nothing new is thrown up (the stage lifts it for the falls, fires and smoke)
   }
 
   // Emit one particle. Colours are THREE.Color or hex.
   emit(x, y, z, { vx = 0, vy = 0, vz = 0, color = 0xffffff, size = 2, life = 1, gravity = 0, drag = 0, alpha = 1, shrink = 0, flicker = 0 } = {}) {
+    if (this.still) return;
     let i;
     if (this.used < this.max) i = this.used++;
     else { i = this.cursor; this.cursor = (this.cursor + 1) % this.max; }

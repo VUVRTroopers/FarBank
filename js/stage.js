@@ -432,7 +432,10 @@ export class Stage {
       moved = true;
     }
     if (moved) this.applyView();
-    this.world.update(dt, this.camera);
+    // With reduced motion only the place itself goes on moving: the river, the falls, the fires, the flags.
+    this.fx.still = false;
+    this.world.update(dt, { still: this.reduced });
+    this.fx.still = !!this.reduced;
     this.board.reduced = this.reduced;
     this.board.update(dt, time);
     this.forShow.cast.step(() => this.cast.update(dt, this.reduced, this.yaw));

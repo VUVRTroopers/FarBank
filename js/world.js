@@ -895,7 +895,8 @@ export class World {
   // The falls throw up a burst of spray (a victory's last flourish); it settles over a few seconds.
   mistBurst() { this.mist = 1; }
 
-  update(dt, camera) {
+  // `still` (reduced motion): the water, the fires and the flags go on, and nothing else is stirred up.
+  update(dt, { still = false } = {}) {
     this.time += dt;
     if (this.mist > 0) this.mist = Math.max(0, this.mist - dt * 0.35);
     const t = this.time;
@@ -931,7 +932,7 @@ export class World {
       c.mesh.geometry.computeVertexNormals();
     }
     // fireflies at dusk and night
-    if (this.tod.flies > 0.05 && Math.random() < dt * 4 * this.tod.flies) {
+    if (!still && this.tod.flies > 0.05 && Math.random() < dt * 4 * this.tod.flies) {
       const s = this.spots[Math.random() < 0.5 ? 'camp' : 'cabin'];
       this.fx.emit(s.x + (Math.random() - 0.5) * 6, this.heightAt(s.x, s.z) + 0.3 + Math.random() * 0.8, s.z + (Math.random() - 0.5) * 5, {
         vx: (Math.random() - 0.5) * 0.3, vy: (Math.random() - 0.5) * 0.15, vz: (Math.random() - 0.5) * 0.3,
