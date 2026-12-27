@@ -2445,12 +2445,12 @@ async function solveMove(cell) {
   const mark = S.found(v.verdict), k = S.marks.length - 1;
   sound.play('found', { k, mark });
   if (!reducedMotion()) glitter(cell, mark);
+  const rest = S.home(g.cells);
   showGoal();
   // say why, unless it only had to be filled in
   const best = explain(cells, n, p, v.best), plain = ['save', 'join', 'win'].includes(explain(cells, n, p, cell).kind) && S.q.toEnd && k > 0;
   if (k === 0) S.key = { here: cellName(n, v.best), why: best.text };
   if (g.over || S.done) { solved(g); return; }
-  const rest = S.home(g.cells);
   if (rest) {
     coachSays(fill(SAY.home, { why: explain(cells, n, p, cell).text }, cell + k));
     await beat(900);

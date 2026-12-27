@@ -172,10 +172,10 @@ export function createPuzzler({ judge = null, slice = 40 } = {}) {
 
   // How the other side holds out longest once p's `move` is made: an answer that leaves p the most moves to
   // find, and rather not one that p only has to fill in for.
-  function resist(n, cells, p, move, { answers, depth }) {
+  function resist(n, cells, p, move, { answers }) {
     const { R, F } = boardFor(n), after = Int8Array.from(cells), q = 3 - p;
     after[move] = p;
-    if (!depth) return answer(n, after, p, -1);
+    if (F.gaps(after, p) >= 0) return answer(n, after, p, -1);
     const eyes = hunches(n, after, q), keen = x => (eyes ? eyes.keen[x] : 0) + Math.random();
     if (answers.length) {
       const worth = ([x, then, took]) => { after[x] = q; const easy = F.gaps(after, p) < 0 && SMALL.includes(explain(after, n, p, then).kind); after[x] = EMPTY; return took * 100 - (easy ? 60 : 0) + keen(x); };
@@ -433,7 +433,7 @@ export function createPuzzler({ judge = null, slice = 40 } = {}) {
   async function judgeMove(n, cells, p, move, look, grade) {
     if (look.left && GRADES[grade]?.deep) {          // on the way to a win proved from further back: does this keep it?
       const { near } = GRADES[grade], h = boardFor(n).R.after(cells, p, move, look.left - 1 + near, READ_ON);
-      if (h) return { move, w: h.depth < look.left ? 0.99 : 0.94, reply: h.depth ? resist(n, cells, p, move, h) : -1 };
+      if (h) return { move, w: h.depth < look.left ? 0.99 : 0.94, reply: resist(n, cells, p, move, h) };
     }
     const m = await attempt(n, cells, p, move, NOW);
     if (look.left && m.reply >= 0) return { ...m, w: Math.min(m.w, LONGER) };      // the sure ones are all known

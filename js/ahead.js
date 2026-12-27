@@ -10,7 +10,7 @@
 // What it proves is so. What it can't prove may still be won: it gives up at a limit, and tries only the
 // likelier moves for p.
 
-import { geometry, DIRS, WOOD, EMPTY } from './hex.js';
+import { geometry, winningPath, DIRS, WOOD, EMPTY } from './hex.js';
 
 const FAR = 999, WIDE = 14;
 
@@ -149,6 +149,23 @@ export function createReader(n) {
   }
   const after = (cells, p, move, depth) => { cells[move] = p; const h = holds(cells, p, depth); cells[move] = EMPTY; return h; };
 
+  // Once nothing can stop p, the way home: the cells that finish the chain, as they'd be played, the other side's
+  // first. null if p isn't there yet.
+  function home(cells, p) {
+    const now = Int8Array.from(cells), out = [];
+    for (;;) {
+      if (winningPath(now, n, p)) return out;
+      const [chain] = threats(now, p);
+      if (!chain || chain.move >= 0) return null;
+      const open = cellsOf(chain.on), x = open[Math.floor(Math.random() * open.length)];
+      now[x] = 3 - p;
+      // the piece that mends it, or, where that did no harm, one that fills another link
+      const ways = threats(now, p), best = ways.reduce((a, b) => (b.left < a.left ? b : a), { left: FAR }), move = best.move === -1 ? cellsOf(best.on)[0] : best.move;
+      if (move === undefined) return null;                       // not seen again: it can be played on by hand
+      now[move] = p; out.push(x, move);
+    }
+  }
+
   // The moves worth trying for p: where the other side threatens to get through, only those that get in the
   // way of all it could do; and of these the ones on the shortest ways across.
   function likely(cells, p, wide = WIDE) {
@@ -178,6 +195,7 @@ export function createReader(n) {
   const read = ask((cells, p, depth) => wins(cells, p, depth)), tried = ask((cells, p, move, depth) => after(cells, p, move, depth));
   return {
     threats,
+    home,
     likely,
     // the shortest win for p, to move, within `depth` of their moves: { move, depth, on (the cells it leans on) }, or null
     wins: (cells, p, depth, most) => read(cells, p, depth, null, most),

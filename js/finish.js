@@ -77,9 +77,5 @@ export function createFinisher(n) {
     }
     return best;
   }
-  // The way home from an unstoppable chain: its links filled in one after another, as the cells would be played,
-  // the other side's first. null if there is no such chain.
-  const home = (cells, p) => (gaps(cells, p) < 0 ? null : links(cells, p).flatMap(([a, b]) => (Math.random() < 0.5 ? [a, b] : [b, a])));
-
-  return { finish, gaps, links, home };
+  return { finish, gaps, links };
 }

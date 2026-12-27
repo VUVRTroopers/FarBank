@@ -2,7 +2,7 @@
 // It keeps no board of its own: main.js plays the moves, and asks here what became of them.
 
 import { measure, still, GRADES } from './puzzles.js';
-import { createFinisher } from './finish.js';
+import { createReader } from './ahead.js';
 
 const keyOf = cells => cells.join('');
 
@@ -29,7 +29,11 @@ export class Solve {
 
   // Once nothing can stop the player's chain there is nothing left to find, where the puzzle was all about getting
   // there: the cells that finish it, to be played by both sides in turn. null while there is more to do.
-  home(cells) { return GRADES[this.q.grade].deep ? createFinisher(this.q.n).home(cells, this.q.toMove) : null; }
+  home(cells) {
+    const { n, grade, toMove } = this.q, way = GRADES[grade].deep ? (this.reader ||= createReader(n)).home(cells, toMove) : null;
+    if (way) this.left = 0;                      // now and then it is there a move sooner than could be proved
+    return way;
+  }
 
   // The look at a position with the player to move. `soon`: not needed yet, but it will be.
   at(cells, soon = false) {

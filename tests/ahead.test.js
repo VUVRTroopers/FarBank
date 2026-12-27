@@ -105,6 +105,21 @@ test('a chain one piece short is seen as finish.js sees it', () => {
   }
 });
 
+test('once nothing can stop it, the way home joins the banks', () => {
+  const rand = dice(11);
+  let homes = 0;
+  for (let k = 0; k < 6000 && homes < 60; k++) {
+    const n = 7, R = createReader(n), cells = scattered(n, 16 + k % 9, rand), p = 1 + k % 2;
+    if (winningPath(cells, n, 3 - p) || winningPath(cells, n, p) || R.threats(cells, p)[0]?.move !== -1) { if (k % 50 === 0 && !(R.threats(cells, p)[0]?.move === -1)) assert.equal(R.home(cells, p), null); continue; }
+    const before = cells.join(''), home = R.home(cells, p);
+    homes++;
+    assert.equal(cells.join(''), before);
+    home.forEach((c, i) => { assert.equal(cells[c], 0, `${c} is open`); cells[c] = i % 2 ? p : 3 - p; });
+    assert.ok(home.length % 2 === 0 && winningPath(cells, n, p), before);
+  }
+  assert.equal(homes, 60);
+});
+
 test('it stops where it is told to', () => {
   const R = createReader(11), cells = new Int8Array(121), t = performance.now();
   assert.equal(R.wins(cells, WOOD, 8, 300), null);
