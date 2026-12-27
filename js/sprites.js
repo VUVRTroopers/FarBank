@@ -260,6 +260,19 @@ const ICONS = {
     '............',
     '............',
     '............'],
+  puzzle: [
+    '............',
+    '....###.....',
+    '....###.....',
+    '.#########..',
+    '.#########..',
+    '.##########.',
+    '...#########',
+    '.##########.',
+    '.#########..',
+    '.#########..',
+    '.#########..',
+    '............'],
   sound: [
     '............',
     '....#.......',
@@ -774,6 +787,62 @@ export function pegArt(on, number) {
   }
   const face = WIDE[number] || NARROW[number[0]].map((row, y) => `${row}..${NARROW[number[1]][y]}`);
   face.forEach((row, y) => [...row].forEach((ch, x) => { if (ch === '#') px[(y + (h - face.length) / 2) * w + x + (w - row.length) / 2] = c.t; }));
+  return { w, h, px };
+}
+
+// ---- puzzles: Roman numerals, cut into a paving stone like the board's or into a peg ----------------
+
+const NUMERALS = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
+export const numeral = grade => NUMERALS[grade] || '';
+const CUT = {
+  I: ['##', '##', '##', '##', '##', '##', '##', '##'],
+  V: ['##..##', '##..##', '##..##', '##..##', '##..##', '.####.', '.####.', '..##..'],
+  X: ['##..##', '##..##', '.####.', '..##..', '..##..', '.####.', '##..##', '##..##'],
+};
+const NICK = { I: ['#', '#', '#', '#', '#'], V: ['#.#', '#.#', '#.#', '#.#', '.#.'], X: ['#.#', '#.#', '.#.', '#.#', '#.#'] };
+const spell = (face, grade) => face.I.map((_, y) => [...numeral(grade)].map(c => face[c][y]).join('.'));
+const SLAB = [2, 4, 6, 8, 10, 12, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 12, 10, 8, 6, 4, 2];
+export function numeralArt(grade) {
+  const h = SLAB.length, w = 26, px = new Array(w * h).fill(null), rows = spell(CUT, grade), gold = grade === 10;
+  const on = (x, y) => SLAB[y] !== undefined && Math.abs(x + 0.5 - w / 2) < SLAB[y];
+  const x0 = Math.round((w - rows[0].length) / 2), y0 = Math.round((h - rows.length) / 2), cut = (x, y) => rows[y - y0]?.[x - x0] === '#';
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (!on(x, y)) continue;
+    const rim = !N4.every(([a, b]) => on(x + a, y + b)), lip = !rim && !N4.every(([a, b]) => on(x + 2 * a, y + 2 * b)), lit = (x + 0.5 - w / 2) * 0.6 + (y + 0.5 - h / 2);
+    if (gold) {                // the last of them in dark slate, its numeral gilded
+      px[y * w + x] = rim ? '#15131a' : cut(x, y) ? (cut(x, y - 1) ? '#ffcf5e' : '#fff0b0') : cut(x, y - 1) || cut(x - 1, y) ? '#2a2c38' : lip ? (lit < 0 ? '#7d8396' : '#353846') : (x * 7 + y * 5 + (x * y) % 5) % 11 ? '#4d5264' : '#454959';
+      continue;
+    }
+    px[y * w + x] = rim ? '#24150c' : cut(x, y) ? (cut(x, y - 1) && cut(x - 1, y) ? '#5a3820' : '#3a2413')
+      : cut(x, y - 1) || cut(x - 1, y) ? '#fbf1d8' : lip ? (lit < 0 ? '#efe2c2' : '#a08b66') : (x * 7 + y * 5 + (x * y) % 5) % 11 ? '#cdbf9f' : '#bfae8b';
+  }
+  return { w, h, px };
+}
+export function numeralPeg(on, grade) {
+  const c = PEG[on ? 'on' : 'off'], cut = [2, 4, 6, 7, 7, 7, 7, 7, 7, 7, 6, 4, 2], w = 14, h = cut.length, px = new Array(w * h).fill(null), rows = spell(NICK, grade);
+  const seal = (x, y) => cut[y] !== undefined && Math.abs(x + 0.5 - 7) < cut[y];
+  const x0 = Math.ceil((w - rows[0].length) / 2);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (!seal(x, y)) continue;
+    const rim = !N4.every(([a, b]) => seal(x + a, y + b)), lit = (x + 0.5 - 7) * 0.6 + (y + 0.5 - h / 2);
+    px[y * w + x] = rim ? c.k : rows[y - 4]?.[x - x0] === '#' ? c.t : N4.every(([a, b]) => seal(x + 2 * a, y + 2 * b)) ? c.M : lit < -0.6 ? c.L : lit > 0.6 ? c.D : c.M;
+  }
+  return { w, h, px };
+}
+
+// A move to find in a puzzle: a hollow in the plank, filled once it is found. 'best' in gold, 'strong' in
+// silver, 'late' (found after a miss or a nudge) in plain wood, and 'shown' keeps its hollow round a stud.
+const PIP = {
+  open: ['#24150c', '#3b2414', '#3b2414', '#4a2e1a'], best: ['#24150c', '#fff0b0', '#ffc94a', '#c98a1e'], strong: ['#24150c', '#ffffff', '#c9d3da', '#8795a0'],
+  late: ['#24150c', '#dca46c', '#b07a48', '#7a4f2c'], shown: ['#24150c', '#3b2414', '#3b2414', '#4a2e1a'],
+};
+export function pipArt(state) {
+  const cut = [1, 3, 4, 4, 4, 4, 4, 3, 1], w = 8, h = cut.length, [k, L, M, D] = PIP[state], px = [];
+  const on = (x, y) => cut[y] !== undefined && Math.abs(x + 0.5 - 4) < cut[y];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const rim = !N4.every(([a, b]) => on(x + a, y + b)), lit = (x + 0.5 - 4) * 0.6 + (y + 0.5 - h / 2);
+    px.push(!on(x, y) ? null : rim ? k : state === 'shown' && Math.abs(x - 3.5) < 1 && Math.abs(y - 4) < 1.5 ? '#dca46c' : lit < -1.4 ? L : lit > 1.6 ? D : M);
+  }
   return { w, h, px };
 }
 

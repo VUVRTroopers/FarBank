@@ -142,7 +142,7 @@ export const SLIPS = {
 };
 
 // ---- how the coach puts it ----------------------------------------------------------------------
-// {why} is one of the lines under WHY.
+// {why} is one of the lines under WHY. These have {here} and {why} to use, and no others but where noted.
 export const SAY = {
   hint: ['Try {here}. {why}'],
   hintOpening: ['Try {here}.'],
@@ -153,6 +153,16 @@ export const SAY = {
   praise: ['Nice find. {why}', 'Well spotted. {why}'],
   better: ['The stronger spot was {here}. {why}'],         // in a slip note
   takenBack: ['The stronger spot is {here}. {why}'],       // after "take back and show me"
+  // in a puzzle, once a move is found
+  found: ['That\'s the strongest. {why}', 'Spot on. {why}', 'Nothing beats it. {why}'],
+  foundStrong: ['Strong! {here} is stronger still. {why}', 'A good one. The strongest is {here}. {why}'],
+  // and when it isn't the one: {reply} is how {them} would answer it (only those two here)
+  notThat: ['Not that one: {them} answers at {reply}.', '{Them} has {reply} against that. Look again.', 'There\'s better: that lets {them} in at {reply}.'],
+  // the same, where {reply} would give the puzzle away: it is the very cell to find
+  notYet: ['Not that one. Look again.', 'There\'s a stronger move here. Look again.', 'Good try, but there\'s better.'],
+  oneOfThese: ['It\'s one of these.'],
+  // on the card at the end, for the first move of the puzzle
+  key: ['{here} was the key. {why}'],
   slipped: ['Building on {here} let your chances slip'],   // a slip note's heading
   slippedBadly: ['Building on {here} cost you dearly'],
 };

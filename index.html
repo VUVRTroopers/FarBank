@@ -27,7 +27,7 @@
 <meta property="og:image:alt" content="FarBank: a hex board spanning a river gorge at golden hour, red timber decks and blue stone towers racing across it, with a log cabin, pines and a campfire on the banks.">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preload" href="fonts/pixelify-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=9dd44a7fe2">
+<link rel="stylesheet" href="style.css?v=b817dcdee4">
 </head>
 <body>
 <div id="safe-probe" class="safe-probe" aria-hidden="true"></div>
@@ -50,6 +50,7 @@
     <div id="odds" class="odds" hidden aria-hidden="true" title="Each side's chances, as the coach sees them">
       <span id="odds-wood" class="odds-pct wood">50%</span><span class="odds-track"><i id="odds-fill"></i></span><span id="odds-stone" class="odds-pct stone">50%</span>
     </div>
+    <div id="goal" class="odds goal" role="img" hidden></div>
   </div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
@@ -94,6 +95,21 @@
       <button id="res-leave" class="wbtn" type="button" hidden>Leave</button>
     </div>
   </div>
+  <div id="solved" class="result solved" hidden>
+    <div class="result-head">
+      <canvas id="solved-portrait" class="portrait" aria-hidden="true"></canvas>
+      <div class="solved-says">
+        <p id="solved-title" class="result-title">Solved!</p>
+        <p id="solved-sub" class="result-sub"></p>
+      </div>
+      <div id="solved-goal" class="solved-goal" role="img"></div>
+    </div>
+    <div class="result-actions">
+      <button id="pz-next" class="wbtn primary" type="button" data-icon="puzzle">Next puzzle</button>
+      <button id="pz-again" class="wbtn" type="button" title="The same puzzle again">Again</button>
+      <button id="pz-harder" class="wbtn" type="button" title="A step up">Harder</button>
+    </div>
+  </div>
   <div id="crest-tip" class="crest-tip" role="tooltip" hidden></div>
 
   <div id="wait" class="result wait" hidden>
@@ -126,6 +142,7 @@
     <button id="act-swap" class="wbtn tool" type="button" data-icon="swap" title="Claim the opening (S)"><span>Swap</span></button>
     <button id="act-undo" class="wbtn tool" type="button" data-icon="undo" title="Take back (U)"><span>Undo</span></button>
     <button id="act-hint" class="wbtn tool" type="button" data-icon="hint" title="Ask for a hint (H)"><span>Hint</span></button>
+    <button id="act-skip" class="wbtn tool" type="button" data-icon="next" title="Another puzzle (N)" hidden><span>Skip</span></button>
     <button id="act-heat" class="wbtn tool" type="button" data-icon="heat" title="Show where the strong moves are (G)" aria-pressed="false" hidden><span>Spots</span></button>
     <button id="act-build" class="wbtn tool primary" type="button" data-icon="play" title="Build on the chosen column (Enter)" hidden><span>Build</span></button>
     <button id="act-resign" class="wbtn tool" type="button" data-icon="flag" title="Resign"><span>Resign</span></button>
@@ -174,6 +191,7 @@
         <label title="Two players taking turns on this device"><input type="radio" name="mode" value="local" aria-label="Two players on this device"><span><i data-pic="duo"></i>2 players</span></label>
         <label title="Play someone on another device"><input type="radio" name="mode" value="online" aria-label="Online, against someone on another device"><span><i data-pic="globe"></i>Online</span></label>
         <label title="Watch two computers play each other"><input type="radio" name="mode" value="watch" aria-label="Watch two computers play each other"><span><i data-pic="eye"></i>Watch</span></label>
+        <label title="Find the strongest moves"><input type="radio" name="mode" value="puzzle" aria-label="Puzzles: find the strongest moves"><span><i data-pic="puzzle"></i>Puzzles</span></label>
       </div>
     </fieldset>
     <section id="f-online" class="lobby" hidden aria-labelledby="lobby-title">
@@ -231,6 +249,25 @@
         </div>
       </div>
     </fieldset>
+    <fieldset class="rail" id="f-grade" data-rail="grade" hidden>
+      <legend class="sr-only">Difficulty</legend>
+      <div class="rail-in">
+        <span class="rail-face" aria-hidden="true"><canvas class="rail-pic"></canvas></span>
+        <span class="rail-says" aria-hidden="true"><span class="rail-name">Puzzle</span><b class="rail-value"></b></span>
+        <div class="opts">
+          <label title="Puzzle I"><input type="radio" name="grade" value="1" aria-label="Puzzle 1 of 10"><span></span></label>
+          <label title="Puzzle II"><input type="radio" name="grade" value="2" aria-label="Puzzle 2 of 10"><span></span></label>
+          <label title="Puzzle III"><input type="radio" name="grade" value="3" checked aria-label="Puzzle 3 of 10"><span></span></label>
+          <label title="Puzzle IV"><input type="radio" name="grade" value="4" aria-label="Puzzle 4 of 10"><span></span></label>
+          <label title="Puzzle V"><input type="radio" name="grade" value="5" aria-label="Puzzle 5 of 10"><span></span></label>
+          <label title="Puzzle VI"><input type="radio" name="grade" value="6" aria-label="Puzzle 6 of 10"><span></span></label>
+          <label title="Puzzle VII"><input type="radio" name="grade" value="7" aria-label="Puzzle 7 of 10"><span></span></label>
+          <label title="Puzzle VIII"><input type="radio" name="grade" value="8" aria-label="Puzzle 8 of 10"><span></span></label>
+          <label title="Puzzle IX"><input type="radio" name="grade" value="9" aria-label="Puzzle 9 of 10"><span></span></label>
+          <label title="Puzzle X"><input type="radio" name="grade" value="10" aria-label="Puzzle 10 of 10"><span></span></label>
+        </div>
+      </div>
+    </fieldset>
     <fieldset class="rail" id="f-size" data-rail="size">
       <legend class="sr-only">Board</legend>
       <div class="rail-in">
@@ -257,7 +294,7 @@
         </div>
       </div>
     </fieldset>
-    <div class="toggles">
+    <div class="toggles" id="f-extras">
       <label class="toggle" id="f-coach" title="Shows your chances as you play, explains a move that throws them away, and can mark the strong spots. Wins with the coach on, a hint or a take-back earn no crest."><input type="checkbox" name="coach" id="opt-coach"><span><i data-pic="hint"></i><span><b>Coach</b><small>Tips as you play. No crest.</small></span></span></label>
       <label class="toggle" title="After the Woodsman's first build, the Mason may claim it."><input type="checkbox" name="swap" id="opt-swap" checked><span><i data-pic="swap"></i><span><b>Swap rule</b><small>Evens out going first.</small></span></span></label>
     </div>
@@ -402,64 +439,68 @@
 <script type="importmap">
 {
   "imports": {
-    "./js/ai-worker.js": "./js/ai-worker.js?v=9dd44a7fe2",
-    "./js/ai.js": "./js/ai.js?v=9dd44a7fe2",
-    "./js/analysis.js": "./js/analysis.js?v=9dd44a7fe2",
-    "./js/audio.js": "./js/audio.js?v=9dd44a7fe2",
-    "./js/birds.js": "./js/birds.js?v=9dd44a7fe2",
-    "./js/board.js": "./js/board.js?v=9dd44a7fe2",
-    "./js/bow.js": "./js/bow.js?v=9dd44a7fe2",
-    "./js/brain.js": "./js/brain.js?v=9dd44a7fe2",
-    "./js/characters.js": "./js/characters.js?v=9dd44a7fe2",
-    "./js/coach-weights.js": "./js/coach-weights.js?v=9dd44a7fe2",
-    "./js/coach-words.js": "./js/coach-words.js?v=9dd44a7fe2",
-    "./js/coach.js": "./js/coach.js?v=9dd44a7fe2",
-    "./js/controls.js": "./js/controls.js?v=9dd44a7fe2",
-    "./js/cranes.js": "./js/cranes.js?v=9dd44a7fe2",
-    "./js/fauna.js": "./js/fauna.js?v=9dd44a7fe2",
-    "./js/finish.js": "./js/finish.js?v=9dd44a7fe2",
-    "./js/firebase-config.js": "./js/firebase-config.js?v=9dd44a7fe2",
-    "./js/firebase-room.js": "./js/firebase-room.js?v=9dd44a7fe2",
-    "./js/fx.js": "./js/fx.js?v=9dd44a7fe2",
-    "./js/geo.js": "./js/geo.js?v=9dd44a7fe2",
-    "./js/gorge.js": "./js/gorge.js?v=9dd44a7fe2",
-    "./js/growth.js": "./js/growth.js?v=9dd44a7fe2",
-    "./js/hex.js": "./js/hex.js?v=9dd44a7fe2",
-    "./js/hurry.js": "./js/hurry.js?v=9dd44a7fe2",
-    "./js/judge-weights.js": "./js/judge-weights.js?v=9dd44a7fe2",
-    "./js/judge.js": "./js/judge.js?v=9dd44a7fe2",
-    "./js/keeper.js": "./js/keeper.js?v=9dd44a7fe2",
-    "./js/levels.js": "./js/levels.js?v=9dd44a7fe2",
-    "./js/main.js": "./js/main.js?v=9dd44a7fe2",
-    "./js/marks.js": "./js/marks.js?v=9dd44a7fe2",
-    "./js/netplay.js": "./js/netplay.js?v=9dd44a7fe2",
-    "./js/online.js": "./js/online.js?v=9dd44a7fe2",
-    "./js/orders.js": "./js/orders.js?v=9dd44a7fe2",
-    "./js/pebble.js": "./js/pebble.js?v=9dd44a7fe2",
-    "./js/pixel.js": "./js/pixel.js?v=9dd44a7fe2",
-    "./js/props.js": "./js/props.js?v=9dd44a7fe2",
-    "./js/raise.js": "./js/raise.js?v=9dd44a7fe2",
-    "./js/reasons.js": "./js/reasons.js?v=9dd44a7fe2",
-    "./js/record.js": "./js/record.js?v=9dd44a7fe2",
-    "./js/reedplan.js": "./js/reedplan.js?v=9dd44a7fe2",
-    "./js/reeds.js": "./js/reeds.js?v=9dd44a7fe2",
-    "./js/runners.js": "./js/runners.js?v=9dd44a7fe2",
-    "./js/safely.js": "./js/safely.js?v=9dd44a7fe2",
-    "./js/sightings.js": "./js/sightings.js?v=9dd44a7fe2",
-    "./js/sprites.js": "./js/sprites.js?v=9dd44a7fe2",
-    "./js/stage.js": "./js/stage.js?v=9dd44a7fe2",
-    "./js/structures.js": "./js/structures.js?v=9dd44a7fe2",
-    "./js/taps.js": "./js/taps.js?v=9dd44a7fe2",
-    "./js/textures.js": "./js/textures.js?v=9dd44a7fe2",
-    "./js/three.js": "./js/three.js?v=9dd44a7fe2",
-    "./js/timber.js": "./js/timber.js?v=9dd44a7fe2",
-    "./js/tunes.js": "./js/tunes.js?v=9dd44a7fe2",
-    "./js/wildlife.js": "./js/wildlife.js?v=9dd44a7fe2",
-    "./js/world.js": "./js/world.js?v=9dd44a7fe2"
+    "./js/ai-worker.js": "./js/ai-worker.js?v=b817dcdee4",
+    "./js/ai.js": "./js/ai.js?v=b817dcdee4",
+    "./js/analysis.js": "./js/analysis.js?v=b817dcdee4",
+    "./js/audio.js": "./js/audio.js?v=b817dcdee4",
+    "./js/birds.js": "./js/birds.js?v=b817dcdee4",
+    "./js/board.js": "./js/board.js?v=b817dcdee4",
+    "./js/bow.js": "./js/bow.js?v=b817dcdee4",
+    "./js/brain.js": "./js/brain.js?v=b817dcdee4",
+    "./js/characters.js": "./js/characters.js?v=b817dcdee4",
+    "./js/coach-weights.js": "./js/coach-weights.js?v=b817dcdee4",
+    "./js/coach-words.js": "./js/coach-words.js?v=b817dcdee4",
+    "./js/coach.js": "./js/coach.js?v=b817dcdee4",
+    "./js/controls.js": "./js/controls.js?v=b817dcdee4",
+    "./js/cranes.js": "./js/cranes.js?v=b817dcdee4",
+    "./js/fauna.js": "./js/fauna.js?v=b817dcdee4",
+    "./js/finish.js": "./js/finish.js?v=b817dcdee4",
+    "./js/firebase-config.js": "./js/firebase-config.js?v=b817dcdee4",
+    "./js/firebase-room.js": "./js/firebase-room.js?v=b817dcdee4",
+    "./js/fx.js": "./js/fx.js?v=b817dcdee4",
+    "./js/geo.js": "./js/geo.js?v=b817dcdee4",
+    "./js/gorge.js": "./js/gorge.js?v=b817dcdee4",
+    "./js/growth.js": "./js/growth.js?v=b817dcdee4",
+    "./js/hex.js": "./js/hex.js?v=b817dcdee4",
+    "./js/hurry.js": "./js/hurry.js?v=b817dcdee4",
+    "./js/judge-weights.js": "./js/judge-weights.js?v=b817dcdee4",
+    "./js/judge.js": "./js/judge.js?v=b817dcdee4",
+    "./js/keeper.js": "./js/keeper.js?v=b817dcdee4",
+    "./js/levels.js": "./js/levels.js?v=b817dcdee4",
+    "./js/main.js": "./js/main.js?v=b817dcdee4",
+    "./js/marks.js": "./js/marks.js?v=b817dcdee4",
+    "./js/netplay.js": "./js/netplay.js?v=b817dcdee4",
+    "./js/online.js": "./js/online.js?v=b817dcdee4",
+    "./js/orders.js": "./js/orders.js?v=b817dcdee4",
+    "./js/pebble.js": "./js/pebble.js?v=b817dcdee4",
+    "./js/pixel.js": "./js/pixel.js?v=b817dcdee4",
+    "./js/props.js": "./js/props.js?v=b817dcdee4",
+    "./js/puzzle-worker.js": "./js/puzzle-worker.js?v=b817dcdee4",
+    "./js/puzzles.js": "./js/puzzles.js?v=b817dcdee4",
+    "./js/raise.js": "./js/raise.js?v=b817dcdee4",
+    "./js/reasons.js": "./js/reasons.js?v=b817dcdee4",
+    "./js/record.js": "./js/record.js?v=b817dcdee4",
+    "./js/reedplan.js": "./js/reedplan.js?v=b817dcdee4",
+    "./js/reeds.js": "./js/reeds.js?v=b817dcdee4",
+    "./js/runners.js": "./js/runners.js?v=b817dcdee4",
+    "./js/safely.js": "./js/safely.js?v=b817dcdee4",
+    "./js/setter.js": "./js/setter.js?v=b817dcdee4",
+    "./js/sightings.js": "./js/sightings.js?v=b817dcdee4",
+    "./js/solve.js": "./js/solve.js?v=b817dcdee4",
+    "./js/sprites.js": "./js/sprites.js?v=b817dcdee4",
+    "./js/stage.js": "./js/stage.js?v=b817dcdee4",
+    "./js/structures.js": "./js/structures.js?v=b817dcdee4",
+    "./js/taps.js": "./js/taps.js?v=b817dcdee4",
+    "./js/textures.js": "./js/textures.js?v=b817dcdee4",
+    "./js/three.js": "./js/three.js?v=b817dcdee4",
+    "./js/timber.js": "./js/timber.js?v=b817dcdee4",
+    "./js/tunes.js": "./js/tunes.js?v=b817dcdee4",
+    "./js/wildlife.js": "./js/wildlife.js?v=b817dcdee4",
+    "./js/world.js": "./js/world.js?v=b817dcdee4"
   }
 }
 </script>
-<script type="module" src="js/main.js?v=9dd44a7fe2"></script>
+<script type="module" src="js/main.js?v=b817dcdee4"></script>
 <!-- stamp: end -->
 </body>
 </html>

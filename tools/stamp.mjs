@@ -61,9 +61,9 @@ export function stamped(html, v, root = ROOT) {
   return out.replace(/href="style\.css(\?v=[0-9a-f]*)?"/, `href="style.css?v=${v}"`);
 }
 
-// The modules a worker reaches through relative imports from ai.js: those load without the stamp.
+// The modules the workers reach through relative imports from ai.js and puzzles.js: those load without the stamp.
 export function unstamped(root = ROOT) {
-  const seen = new Set(), todo = ['ai.js'];
+  const seen = new Set(), todo = ['ai.js', 'puzzles.js'];
   while (todo.length) {
     const src = readFileSync(join(root, 'js', todo.pop()), 'utf8');
     for (const m of src.matchAll(/^\s*(?:import|export)\b[^'"]*?from\s*['"]\.\/([\w-]+\.js)['"]/gm)) {

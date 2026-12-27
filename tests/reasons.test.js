@@ -96,7 +96,7 @@ test('every line the coach has only uses { } it can fill in', () => {
     const known = new Set([...always, ...(extra[part][name] || '').split(' ')]);
     for (const line of lines) for (const [, w] of line.matchAll(/\{(.*?)\}/g)) assert.ok(known.has(w[0].toLowerCase() + w.slice(1)), `${part}.${name}: {${w}} in "${line}"`);
   }
-  for (const [name, lines] of Object.entries(SAY)) for (const line of lines) for (const [, w] of line.matchAll(/\{(.*?)\}/g)) assert.ok(['here', 'why'].includes(w.toLowerCase()), `SAY.${name}: {${w}}`);
+  for (const [name, lines] of Object.entries(SAY)) for (const line of lines) for (const [, w] of line.matchAll(/\{(.*?)\}/g)) assert.ok((name === 'notThat' ? ['them', 'reply'] : ['here', 'why']).includes(w.toLowerCase()), `SAY.${name}: {${w}}`);
   for (const k of ['bridge', 'save', 'edge', 'far', 'wasted', 'rim']) assert.equal(typeof TIPS[k], 'string');
 });
 

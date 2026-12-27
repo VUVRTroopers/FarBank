@@ -34,6 +34,15 @@ export const TUNES = {
     { name: 'Fair Trade', level: 0.81, beat: 0.08, lead: '0@0 7@1 12@2.6 7@3.6 12@4.6', low: '-12@0 -5@2.6', cross: true },
     { name: 'Round the Post', level: 0.86, beat: 0.066, lead: '7@0 9@1 7@2 5@3 7@4 12@5.4', cross: true },
   ],
+  // A puzzle solved: a click of something falling into place, and a nod.
+  solved: [
+    { name: 'There It Is', level: 1.0, beat: 0.09, lead: '4@0 7@1 12@2.2 16@4', low: '0@4' },
+    { name: 'The Penny Drops', level: 0.95, beat: 0.085, wood: '0', lead: '12@1.2 7@2.2 9@3.2 12@4.6', low: '-12@1.2 0@4.6' },
+    { name: 'Fits Like a Peg', level: 0.85, beat: 0.1, wood: '0 1', lead: '7@2 12@3.4', strum: '-12,-5,0,4@3.4' },
+    { name: 'Keyhole', level: 0.9, beat: 0.08, stone: '0', lead: '0@1 4@2 2@3 7@4 12@5.6', low: '-5@4 -12@5.6' },
+    { name: 'Clear as Day', level: 0.8, beat: 0.11, lead: '7@0 11@1 12@2 16@3.4', strum: '-5,-1,2@0 -12,-5,0,4@3.4' },
+    { name: 'Well Spotted', level: 0.95, beat: 0.095, lead: '9@0 7@1 12@2 14@3 16@4.4', low: '-7@0 -12@2' },
+  ],
   // The bridge is built: reels, jigs and camp calls, with a bit of hammering.
   wood: [
     { name: 'The Bridge', beat: 1, lead: '0@0 4@0.14 7@0.28 12@0.42 11@0.56 12@0.66 16@0.82 19@1', double: true, strum: '-10,-3,2@1.25 -5,2,7@1.55' },

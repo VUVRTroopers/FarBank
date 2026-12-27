@@ -51,6 +51,14 @@ export function createFinisher(n) {
     }
   }
 
+  // The links of p's unstoppable chain that are still to be filled, as pairs of empty cells: whichever of
+  // a pair is taken, the other one joins them. None if there is no such chain.
+  function links(cells, p) {
+    const out = [];
+    if (gaps(cells, p) >= 0) for (let j = FAR; j >= 0; j = from[j]) if (gapA[j] >= 0) out.push([gapA[j], gapB[j]]);
+    return out;
+  }
+
   // The move for p, to play now, that leaves the shortest unstoppable chain, how many links that leaves,
   // and every move that leaves such a chain: { move, left, sure }, or null.
   function finish(position, p) {
@@ -68,5 +76,5 @@ export function createFinisher(n) {
     }
     return best;
   }
-  return { finish, gaps };
+  return { finish, gaps, links };
 }

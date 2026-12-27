@@ -5,7 +5,7 @@ import { Stage, PIXEL_TARGETS } from './stage.js';
 import { Sound } from './audio.js';
 import { Brain } from './brain.js';
 import { HexGame, WOOD, STONE, EMPTY, cellName, other } from './hex.js';
-import { drawPortrait, drawEmblem, icon, mark, mug, markArt, paintArt } from './sprites.js';
+import { drawPortrait, drawEmblem, icon, mark, mug, markArt, paintArt, numeral, numeralPeg, pipArt } from './sprites.js';
 import { initControls, showControls } from './controls.js';
 import { TOP, levelName, readLevel } from './levels.js';
 import { award, markFor, standing, tierOf, describe, rankLine, loadMark, saveMark, readMark, SIZES } from './marks.js';
@@ -22,6 +22,9 @@ import { SAY } from './coach-words.js';
 import { sightings } from './sightings.js';
 import { safely, stumbled, stumbles } from './safely.js';
 import { Hurry, urgency } from './hurry.js';
+import { GRADES } from './puzzles.js';
+import { Setter } from './setter.js';
+import { Solve } from './solve.js';
 
 const $ = id => document.getElementById(id);
 const STORE_KEY = 'farbank.v1';
@@ -34,7 +37,7 @@ const PACE = { slow: { ms: 2600, label: 'Slow' }, normal: { ms: 1200, label: 'No
 const PACES = ['slow', 'normal', 'fast'];
 const DEFAULT_SETTINGS = { sound: true, ambience: true, volume: 0.8, light: 'passing', pixel: 'medium', confirm: 'touch', motion: 'system', coords: false, pace: 'normal' };
 // level: the computer's skill against you, or the Mason's when two computers play; levelw: the Woodsman's then.
-const DEFAULT_SETUP = { mode: 'cpu', side: 'wood', level: 4, levelw: TOP, n: 11, clock: 0, swap: true, coach: false };
+const DEFAULT_SETUP = { mode: 'cpu', side: 'wood', level: 4, levelw: TOP, n: 11, clock: 0, swap: true, coach: false, grade: 3 };
 // A position to show behind the title menu before the first game.
 const SAMPLE = 'f6 e7 g5 f7 h4 c8 g4 d7 e5 d6 c5 c6 i3 g8';
 
@@ -42,6 +45,7 @@ const sound = new Sound();
 const brain = new Brain();
 const online = new Online();
 const coach = new Coach();
+const setter = new Setter();
 let stage = null;
 let myMark = loadMark();   // this player's crests, by board (see marks.js)
 
@@ -74,6 +78,7 @@ const app = {
   instantEnd: false,
   starting: false,       // a new game is being set up on the board
   startTok: 0,     // a finished game picked up after a reload: no second celebration
+  puzzle: null,          // the puzzle being solved (see solve.js)
   net: { clockAt: 0, clockSaved: 0, awaySince: 0, claimTold: false, asked: null },
   // the coach (games against the computer with the Coach on): the study of the position in front of the
   // player, the judging of their last move, what it made of each of their moves (by ply), the note on
@@ -99,6 +104,7 @@ const watching = () => (app.used ? app.used.mode : app.setup.mode) === 'watch';
 const recorded = () => !!app.used && app.used.mode === 'record';
 const spectating = () => !!app.used && app.used.mode === 'spectate';
 const lookingOn = () => recorded() || spectating();
+const puzzling = () => !!app.used && app.used.mode === 'puzzle';
 // Who sits on side p there: the name the record or the platform gives them, or ''.
 const nameThere = p => (recorded() ? app.used.names[p] : spectating() && online.look && online.look.now ? online.nameOf(online.look.now.by[p]) : '');
 const sideName = p => nameThere(p) || NAME[p];
@@ -134,7 +140,7 @@ function snapshot() {
 // This player's own unfinished game, as it is kept; null if there is none on the board.
 function myGame() {
   const g = app.game;
-  if (!g || app.phase !== 'play' || !app.used || onlineGame() || lookingOn()) return null;
+  if (!g || app.phase !== 'play' || !app.used || onlineGame() || lookingOn() || puzzling()) return null;
   return { game: g.toJSON(), seats: { ...app.seats }, used: { ...app.used }, clock: app.clock ? { ...app.clock } : null, elapsed: Date.now() - app.started, aided: [...app.aided] };
 }
 function save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(snapshot())); } catch { /* private mode or full: play on */ } }
@@ -222,9 +228,11 @@ function bindSettings() {
 
 // ---- the menu --------------------------------------------------------------------------------
 
+const readGrade = v => (GRADES[Number(v)] ? Number(v) : DEFAULT_SETUP.grade);
+
 function syncSetupForm() {
   const s = app.setup, f = $('setup-form');
-  for (const [name, value] of Object.entries({ mode: s.mode, side: s.side, level: s.level, levelw: s.levelw, n: String(s.n), clock: String(s.clock) })) {
+  for (const [name, value] of Object.entries({ mode: s.mode, side: s.side, level: s.level, levelw: s.levelw, grade: s.grade, n: String(s.n), clock: String(s.clock) })) {
     const el = f.querySelector(`input[name=${name}][value="${value}"]`);
     if (el) el.checked = true;
   }
@@ -237,10 +245,11 @@ function readSetupForm() {
   const f = $('setup-form');
   const val = name => f.querySelector(`input[name=${name}]:checked`)?.value;
   return {
-    mode: ['local', 'watch', 'online'].includes(val('mode')) ? val('mode') : 'cpu',
+    mode: ['local', 'watch', 'online', 'puzzle'].includes(val('mode')) ? val('mode') : 'cpu',
     side: ['wood', 'stone', 'random'].includes(val('side')) ? val('side') : 'wood',
     level: readLevel(val('level')),
     levelw: readLevel(val('levelw'), TOP),
+    grade: readGrade(val('grade')),
     n: [7, 9, 11, 13].includes(Number(val('n'))) ? Number(val('n')) : 11,
     clock: [0, 5, 10, 20].includes(Number(val('clock'))) ? Number(val('clock')) : 0,
     swap: $('opt-swap').checked,
@@ -252,25 +261,31 @@ function readSetupForm() {
 // Two computers: the seats give way to the Woodsman's skill, the computer's skill becomes the Mason's,
 // and there is no clock (each computer keeps to its own thinking time).
 // Online: the open games appear above the settings, which become the ones to host with.
+// Puzzles: only a board and how hard. One is made ready while the menu is still open.
 function setupFormState() {
-  const { mode, side } = readSetupForm(), local = mode === 'local', watch = mode === 'watch', net = mode === 'online';
-  $('f-side').hidden = watch;
+  const { mode, side } = readSetupForm(), local = mode === 'local', watch = mode === 'watch', net = mode === 'online', puzzle = mode === 'puzzle';
+  $('f-side').hidden = watch || puzzle;
   $('f-level-wood').hidden = !watch;
   $('f-side').disabled = local;
-  $('f-level').disabled = $('f-level').hidden = net || local;
+  $('f-level').disabled = $('f-level').hidden = net || local || puzzle;
   $('f-level-legend').textContent = $('f-level-name').textContent = watch ? 'Mason' : 'Computer';
   $('f-level-name').dataset.who = watch ? 'stone' : '';
-  $('f-clock').disabled = $('f-clock').hidden = watch;
+  $('f-clock').disabled = $('f-clock').hidden = watch || puzzle;
+  $('f-grade').hidden = !puzzle;
+  $('f-extras').hidden = puzzle;
   $('f-coach').hidden = mode !== 'cpu';
   $('f-online').hidden = $('host-head').hidden = !net;
   const them = net ? 'Anyone' : 'Computer';
   showControls($('setup-form'), local ? { seats: { wood: 'Player 1', stone: 'Player 2' }, yours: 'both' }
     : side === 'random' ? { seats: { wood: 'You?', stone: 'You?' }, yours: 'either' }
     : { seats: { wood: side === 'wood' ? 'You' : them, stone: side === 'stone' ? 'You' : them }, yours: side });
-  $('menu-start').textContent = watch ? 'Start watching' : net ? 'Host a game' : 'New game';
+  $('menu-start').textContent = watch ? 'Start watching' : net ? 'Host a game' : puzzle ? 'New puzzle' : 'New game';
   $('menu-start').disabled = net && !online.usable;
   if (net) { online.connect(); renderLobby(); }
+  clearTimeout(readyTimer);
+  if (puzzle) readyTimer = setTimeout(() => { const s = readSetupForm(); if (s.mode === 'puzzle') setter.prepare(s.n, s.grade).catch(() => {}); }, 500);
 }
+let readyTimer = 0;      // waits for the choice of puzzle to settle
 
 // The open games, as rows to join. Rebuilt only when what it shows changes, so a click is never lost
 // to a redraw.
@@ -330,8 +345,8 @@ function openMenu() {
   const inGame = (app.phase === 'play' && app.game) || app.phase === 'over' || !!online.m;
   const cont = $('menu-continue');
   cont.hidden = !(inGame || app.saved || online.offered);
-  cont.textContent = inGame ? 'Back to the game' : app.saved ? 'Continue game' : 'Continue online game';
-  $('menu-saved').hidden = !(inGame && lookingOn() && app.saved);      // a game of their own, put aside to look at this one
+  cont.textContent = inGame ? (puzzling() && !online.m ? 'Back to the puzzle' : 'Back to the game') : app.saved ? 'Continue game' : 'Continue online game';
+  $('menu-saved').hidden = !(inGame && (lookingOn() || puzzling()) && app.saved);      // a game of their own, put aside for this one
   clearPending();
   if (!$('menu').open) letMenuDown();
 }
@@ -399,9 +414,9 @@ function bindMenu() {
     app.setup = readSetupForm();
     const net = app.setup.mode === 'online';
     if (net && !online.usable) return;
-    const start = () => { closeMenu(); if (net) hostOnline(app.setup); else newGame(app.setup); };
+    const start = () => { closeMenu(); if (net) hostOnline(app.setup); else if (app.setup.mode === 'puzzle') newPuzzle(app.setup.n, app.setup.grade); else newGame(app.setup); };
     if (inOnlineGame()) leaveFirst(() => { leaveOnline(true); start(); });
-    else if (app.phase === 'play' && app.game && app.game.moves.length > 0 && !watching() && !onlineGame() && !lookingOn()) {   // a watched game is no one's to lose
+    else if (app.phase === 'play' && app.game && app.game.moves.length > 0 && app.setup.mode !== 'puzzle' && !watching() && !onlineGame() && !lookingOn() && !puzzling()) {   // a watched game is no one's to lose, and one's own is kept through a puzzle
       ask({ title: 'Start a new game?', text: 'The game in progress will be abandoned.', ok: 'New game', danger: false }, start);
     } else { leaveOnline(false); start(); }
   });
@@ -541,6 +556,7 @@ function seatsFor(setup) {
   if (setup.mode === 'local') return { side: 0, seats: { [WOOD]: 'human', [STONE]: 'human' } };
   if (setup.mode === 'watch') return { side: 0, seats: { [WOOD]: 'cpu', [STONE]: 'cpu' } };
   if (setup.mode === 'record' || setup.mode === 'spectate') return { side: 0, seats: { [WOOD]: 'remote', [STONE]: 'remote' } };
+  if (setup.mode === 'puzzle') return { side: 0, seats: { [WOOD]: 'human', [STONE]: 'human' } };      // seated once the puzzle is there
   const side = setup.side === 'random' ? (Math.random() < 0.5 ? WOOD : STONE) : setup.side === 'stone' ? STONE : WOOD;
   return { side, seats: { [side]: 'human', [other(side)]: 'cpu' } };
 }
@@ -585,8 +601,8 @@ async function newGame(setup, opts = {}) {
 }
 
 async function setUpGame(setup, opts) {
-  const startTok = app.startTok, keep = setup.mode === 'record' || setup.mode === 'spectate';
-  const saved = keep ? myGame() || app.saved : null;   // someone else's game leaves this player's own to come back to
+  const startTok = app.startTok, keep = setup.mode === 'record' || setup.mode === 'spectate' || setup.mode === 'puzzle';
+  const saved = keep ? myGame() || app.saved : null;   // someone else's game, or a puzzle, leaves this player's own to come back to
   app.token++;
   brain.cancel();
   resetCoach();
@@ -606,13 +622,14 @@ async function setUpGame(setup, opts) {
   app.seats = seats;
   app.used = { ...setup, human: side };
   app.aided = new Set(); app.newMark = null;
+  app.puzzle = null; showGoal();
   app.saved = saved;
   $('hud').classList.add('aside');                 // the sign and toolbar stay away until there is a turn to show
   showHud();
   await putUpBoard(setup.n, opts.game);
   if (menuLeaving()) await sleep(240);             // let the menu clear the board before anything happens on it
   if (app.startTok !== startTok) return;
-  const g = app.game = opts.game || new HexGame({ n: setup.n, swap: setup.swap });
+  let g = app.game = opts.game || new HexGame({ n: setup.n, swap: setup.swap });
   const board = stage.board;
   board.clearVictory();
   // Clear the old pieces off the board with a quick flourish, timed on the board's own clock and spread
@@ -632,6 +649,10 @@ async function setUpGame(setup, opts) {
   stage.cast.wood.goHome(); stage.cast.stone.goHome();
   board.setHint(-1);
   updateCards();
+  if (opts.puzzle) {
+    g = await layPuzzle(opts.puzzle, () => app.startTok === startTok);
+    if (!g) return;
+  }
   // Someone else's game goes up at speed, in the order it was played, with the day passing over it.
   const pieces = opts.assemble && !reducedMotion() ? piecesOf(g) : [];
   if (pieces.length) {
@@ -649,9 +670,10 @@ async function setUpGame(setup, opts) {
   app.cursor = -1;
   updateLight();
   updateCards(); updateLedger(); renderClocks(true);
+  if (opts.puzzle) { announce(puzzleWords()); showGoal(); }
   if (!opts.resumed && !pieces.length) sound.play('start');
   const you = vsCpu() || net ? ` You are the ${NAME[side]}.` : watching() ? ` The ${levelName(levelOf(WOOD))} Woodsman plays the ${levelName(levelOf(STONE))} Mason.` : '';
-  announce(`${opts.resumed ? 'Game resumed' : net ? 'New game online' : spectating() ? `Watching ${sideName(WOOD)} play ${sideName(STONE)}` : 'New game'} on ${g.n} by ${g.n}.${you}`);
+  if (!opts.puzzle) announce(`${opts.resumed ? 'Game resumed' : net ? 'New game online' : spectating() ? `Watching ${sideName(WOOD)} play ${sideName(STONE)}` : 'New game'} on ${g.n} by ${g.n}.${you}`);
   if (net && g.over) app.instantEnd = true;
   save();
   app.starting = false;
@@ -729,6 +751,7 @@ function pickUp(g, saved, standing = false) {
 function humanCanAct() {
   const g = app.game;
   if (onlineGame() && (online.phase !== 'playing' || online.asking)) return false;
+  if (app.puzzle && app.puzzle.busy) return false;
   return !!g && app.phase === 'play' && !g.over && app.review < 0 && app.seats[g.toMove] === 'human' && !app.thinking && !anyDialogOpen();
 }
 
@@ -737,6 +760,7 @@ function turnSign() {
   if (!g || app.phase !== 'play') return;
   const p = g.toMove;
   if (watching() && app.watchPaused) setSign('Paused', null, { swing: false });
+  else if (puzzling()) setSign(!app.puzzle ? '' : app.puzzle.q.toEnd ? 'Find the way across' : 'Find the strongest move', KIND[p], { swing: false });
   else if (onlineGame()) {
     if (online.status !== 'ready') setSign(online.status === 'unavailable' ? 'Can\'t reach the online game' : 'Connecting…', null, { swing: false });
     else if (!online.connected) setSign(online.wasConnected ? 'Reconnecting…' : 'Connecting…', null, { swing: false });
@@ -773,6 +797,7 @@ function nextTurn() {
     btn.classList.remove('pulse'); void btn.offsetWidth; btn.classList.add('pulse');
     toast(vsCpu() || onlineGame() ? 'You may claim the Woodsman\'s opening with Swap, or build anywhere.' : 'Mason: build, or claim the opening with Swap.', 4200);
   }
+  if (app.puzzle) app.puzzle.ponder(g.cells).then(() => { if (app.game === g) showGoal(); }, () => {});
   if (app.cursor >= 0 && document.activeElement === $('view')) showCursor();
   else refreshHover();
 }
@@ -818,6 +843,7 @@ function drawMove(fn) {
 }
 
 function playMove(cell) {
+  if (puzzling()) { solveMove(cell); return true; }
   const g = app.game, p = g.toMove, ply = g.moves.length, lastQ = g.lastCell;
   // the coach judges the player's builds (not an opening made under the swap rule)
   const before = coachOn() && app.seats[p] === 'human' && !(ply === 0 && g.swapRule) ? posOf(g) : null;
@@ -1138,7 +1164,8 @@ function bindKeys() {
     else if (k === 'h') hint();
     else if (k === 'g') toggleHeat();
     else if (k === 's') { if (humanCanAct() && app.game.canSwap()) doSwap(); }
-    else if (k === 'm') toggleLedger();
+    else if (k === 'n' && puzzling() && app.phase === 'play') skipPuzzle();
+    else if (k === 'm') { if (!puzzling()) toggleLedger(); }
     else if (k === 'c') toggleCoords();
     else if (k === '+' || k === '=') zoomStep(ZOOM_STEP);
     else if (k === '-' || k === '_') zoomStep(1 / ZOOM_STEP);
@@ -1152,7 +1179,7 @@ function bindKeys() {
 
 function canUndo() {
   const g = app.game;
-  if (!g || !g.moves.length || app.review >= 0 || app.celebrating || watching() || lookingOn()) return false;
+  if (!g || !g.moves.length || app.review >= 0 || app.celebrating || watching() || lookingOn() || puzzling()) return false;
   if (onlineGame()) return app.phase === 'play' && !g.over && online.phase === 'playing' && g.moves.some(m => m.player === online.seat);
   if (app.phase !== 'play' && app.phase !== 'over') return false;
   if (!vsCpu()) return true;
@@ -1436,6 +1463,7 @@ function drawHeat(sum) {
 }
 
 async function hint() {
+  if (puzzling()) { puzzleHint(); return; }
   if (!humanCanAct() || app.hinting || onlineGame()) return;
   const g = app.game, ply = g.moves.length, p = g.toMove;
   const live = () => app.game === g && g.moves.length === ply && app.phase === 'play';
@@ -1597,9 +1625,12 @@ function updateTools() {
   $('act-resign').disabled = !play || app.celebrating || watching() || lookingOn() || (vsCpu() || onlineGame() ? !humanSide() : false) || (onlineGame() && online.phase !== 'playing');
   $('act-moves').disabled = !g;
   $('act-build').hidden = app.pending < 0;
+  $('act-moves').hidden = puzzling();
+  $('act-skip').hidden = !puzzling();
+  $('act-skip').disabled = !play;
   // two computers: Pause and Pace stand in for the player's own tools
   const watch = watching() || lookingOn();
-  for (const id of ['act-swap', 'act-undo', 'act-hint', 'act-resign']) $(id).hidden = watch;
+  for (const id of ['act-swap', 'act-undo', 'act-hint', 'act-resign']) $(id).hidden = watch || puzzling();
   $('act-pause').hidden = $('act-speed').hidden = !watching();
   // online: no hints, Undo asks the other player, and a game they walked away from can be claimed
   const net = onlineGame();
@@ -1667,6 +1698,10 @@ function bindTools() {
   click('act-undo', () => undo());
   click('act-hint', () => hint());
   click('act-heat', () => toggleHeat());
+  click('act-skip', () => { sound.play('click'); skipPuzzle(); });
+  click('pz-next', () => { sound.play('click'); newPuzzle(app.used.n, app.used.grade); });
+  click('pz-again', () => { sound.play('click'); newPuzzle(app.used.n, app.used.grade, app.puzzle.q); });
+  click('pz-harder', () => { sound.play('click'); const grade = app.used.grade + 1; app.setup = { ...app.setup, grade }; newPuzzle(app.used.n, grade); });
   click('cn-again', () => { sound.play('click'); noteBack(false); });
   click('cn-show', () => { sound.play('click'); noteBack(true); });
   click('cn-keep', () => { sound.play('click'); hideNote(); });
@@ -2148,7 +2183,7 @@ function tickLookClock() {
 // the link, by the menu's folder, by dropping the file on the page or by pasting either, it goes up on
 // the board and can be stepped through as if it had just been played.
 
-const canKeep = () => app.phase === 'over' && !app.celebrating && !!app.game && app.game.moves.length > 0;
+const canKeep = () => app.phase === 'over' && !puzzling() && !app.celebrating && !!app.game && app.game.moves.length > 0;
 
 // Names go along only where players choose the ones they go by (Firebase); a computer goes by its skill.
 function recordNames() {
@@ -2290,6 +2325,242 @@ function linkedRecord() {
   const rec = fromLink(location.href);
   try { history.replaceState(null, '', location.pathname + location.search); } catch { /* a sandboxed page: leave it */ }
   return rec;
+}
+
+// ---- puzzles ---------------------------------------------------------------------------------
+// A position with a strongest move to find (puzzles.js makes them, setter.js keeps the next one ready and
+// solve.js judges what is tried). It goes up like a saved game. The player builds; if that is one of the
+// strongest moves a hollow on the goal under the sign fills, and the other side answers. If it isn't, the
+// other side shows why not, and both pieces come off again.
+
+function newPuzzle(n, grade, again = null) {
+  const setup = { ...DEFAULT_SETUP, mode: 'puzzle', n, grade, swap: false, clock: 0 };
+  return newGame(setup, { puzzle: again ? Promise.resolve(again) : setter.take(n, grade), assemble: true });
+}
+
+function skipPuzzle() { if (puzzling()) newPuzzle(app.used.n, app.used.grade); }
+
+// The puzzle's position as a game in progress, once there is one (`on`: still wanted?).
+async function layPuzzle(coming, on) {
+  let q = null;
+  const slow = setTimeout(() => { if (on()) { setSign('Setting a puzzle…', null, { swing: false }); hudBack(); } }, 250);
+  try { q = await coming; } catch (err) { console.warn('FarBank: no puzzle', err); }
+  clearTimeout(slow);
+  if (!on()) return null;
+  const S = q && new Solve(q, setter), g = q && new HexGame({ n: q.n, swap: false });
+  if (!q || !q.moves.every(c => g.play(c))) {
+    app.used = null; app.game = null; app.phase = 'idle';
+    toast('No puzzle this time. Try again?');
+    openMenu();
+    return null;
+  }
+  setter.prepare(q.n, q.grade).catch(() => {});        // the one after this
+  app.puzzle = S;
+  app.seats = { [q.toMove]: 'human', [other(q.toMove)]: 'remote' };
+  app.used.human = q.toMove;
+  app.game = g;
+  updateCards();
+  return g;
+}
+
+const puzzleWords = () => {
+  const { q } = app.puzzle;
+  return `Puzzle ${q.grade} of 10 on ${q.n} by ${q.n}. You are the ${NAME[q.toMove]}. ${q.toEnd ? `Find the way across: ${countMoves(q.find)} at best.` : `Find the strongest move, ${countMoves(q.find)} in a row.`}`;
+};
+
+// The goal, on its plank under the sign: the puzzle's numeral, a hollow for each move to find, and a flag
+// where it is played out to the win.
+function paintGoal(box, { u = 2, live = true } = {}) {
+  const S = app.puzzle, open = live ? Math.max(S.left, S.q.toEnd ? 0 : S.q.find - S.marks.length) : 0;
+  const states = [...S.marks, ...new Array(Math.max(0, open)).fill('open')];
+  const small = states.length > 7 ? u * 0.75 : u, had = Number(box.dataset.marks) || 0;
+  box.textContent = '';
+  const add = (art, unit, cls) => { const c = document.createElement('canvas'); c.className = cls; paintArt(c, art, unit); box.appendChild(c); };
+  add(numeralPeg(true, S.q.grade), u, 'numeral');
+  states.forEach((st, k) => add(pipArt(st), small, `pip${live && k === S.marks.length ? ' now' : ''}${live && k < S.marks.length && k >= had ? ' fresh' : ''}`));
+  if (S.q.toEnd) box.insertAdjacentHTML('beforeend', icon('flag'));
+  box.dataset.marks = S.marks.length;
+  const count = m => S.marks.filter(x => x === m).length;
+  box.setAttribute('aria-label', `Puzzle ${S.q.grade} of 10: ${S.marks.length} found, ${open} to go${count('strong') ? `, ${count('strong')} strong rather than strongest` : ''}.`);
+}
+function showGoal() {
+  const el = $('goal'), on = !!app.puzzle && app.phase !== 'over';
+  if (on) paintGoal(el, { u: innerWidth <= 760 ? 1.75 : 2 }); else el.dataset.marks = 0;
+  if (el.hidden !== on) return;
+  el.hidden = !on;
+  $('hud').classList.toggle('solving', on);
+  measureAndLayout(true);
+}
+
+// The player builds in a puzzle.
+async function solveMove(cell) {
+  const g = app.game, S = app.puzzle, p = g.toMove, cells = Int8Array.from(g.cells), lastQ = g.lastCell;
+  if (!S || S.busy || !g.play(cell)) return;
+  const live = () => app.game === g && app.puzzle === S;
+  const beat = ms => sleep(reducedMotion() ? ms * 0.7 : ms);
+  S.busy = true;
+  clearPending(); setHeat(false);
+  $('toast').classList.remove('show');
+  drawMove(board => {
+    board.setHint(-1);
+    board.place(cell, p, { fast: reducedMotion() });
+    board.setLastMove(cell);
+    if (app.cursor === cell) board.setHover(-1, p, false);
+  });
+  updateTools(); updateLight();
+  let v = null;
+  const slow = setTimeout(() => { if (live()) setSign('Let\'s see…', KIND[p], { swing: false }); }, 700);
+  try { [v] = await Promise.all([S.judge(cells, cell), beat(420)]); }
+  catch (err) { stumbled('Judging a move', err); }
+  clearTimeout(slow);
+  if (!live()) return;
+  const n = g.n;
+  if (!v) { takeOff(1); toast('Couldn\'t judge that one. Try again.'); return; }
+
+  if (v.verdict === 'weak') {
+    S.missed();
+    sound.play('missed', { on: KIND[p] });
+    const slip = critique(cells, n, p, cell, v.best, lastQ), telling = slip && slip.kind !== 'cut' ? slip.text : '';
+    const names = { them: `the ${NAME[other(p)]}`, reply: v.reply >= 0 ? cellName(n, v.reply) : '' };
+    const shows = v.reply >= 0 && !v.tells && !g.over;
+    coachSays(telling || (shows ? fill(SAY.notThat, names, cell) : fill(SAY.notYet, {}, cell)));
+    await beat(500);
+    if (!live()) return;
+    const answered = shows && answerMove(v.reply);
+    await beat(answered ? 1300 : 700);
+    if (live()) takeOff(answered ? 2 : 1);
+    return;
+  }
+
+  const mark = S.found(v.verdict), k = S.marks.length - 1;
+  sound.play('found', { k, mark });
+  if (!reducedMotion()) glitter(cell, mark);
+  showGoal();
+  // say why, unless it only had to be filled in
+  const best = explain(cells, n, p, v.best), plain = ['save', 'join', 'win'].includes(explain(cells, n, p, cell).kind) && S.q.toEnd && k > 0;
+  if (k === 0) S.key = { here: cellName(n, v.best), why: best.text };
+  if (g.over || S.done) { solved(g); return; }
+  if (v.verdict === 'best' ? !plain : true) {
+    coachSays(v.verdict === 'best' ? fill(SAY.found, { why: explain(cells, n, p, cell).text }, cell + k) : fill(SAY.foundStrong, { here: cellName(n, v.best), why: best.text }, cell + k));
+  }
+  await beat(750);
+  if (!live()) return;
+  answerMove(v.reply);
+  // played to the win, a move that was only strong can turn out to have let it slip
+  if (S.q.toEnd && v.verdict === 'strong') {
+    const now = await S.at(g.cells).catch(() => null);
+    if (!live()) return;
+    if (now && now.value < 0.5) {
+      await S.unfound(cells, cell);
+      if (!live()) return;
+      sound.play('missed', { on: KIND[p] });
+      coachSays(fill(v.tells ? SAY.notYet : SAY.notThat, { them: `the ${NAME[other(p)]}`, reply: cellName(n, v.reply) }, cell));
+      await beat(1300);
+      if (live()) { takeOff(2); showGoal(); }
+      return;
+    }
+  }
+  await beat(260);
+  if (!live()) return;
+  S.busy = false;
+  sound.play('turn');
+  nextTurn();
+}
+
+// The other side's answer goes on the board.
+function answerMove(cell) {
+  const g = app.game, q = g.toMove;
+  if (!g.play(cell)) return false;
+  drawMove(board => {
+    board.place(cell, q, { fast: reducedMotion() });
+    board.setLastMove(cell);
+    stage.ensureVisible(...board.cellPos(cell), 70);
+  });
+  announce(`${NAME[q]} builds on ${cellName(g.n, cell)}.`);
+  updateCards(); updateLight();
+  return true;
+}
+
+// The last k pieces come off again, and it is the player's turn as before.
+function takeOff(k) {
+  const g = app.game;
+  for (; k > 0; k--) { const m = g.undo(); if (m) stage.board.remove(m.cell, { fast: true }); }
+  stage.board.setLastMove(g.lastCell);
+  app.puzzle.busy = false;
+  updateLight();
+  nextTurn();
+}
+
+// A ring of small sparks round a piece: gold for the strongest move, silver for a strong one.
+function glitter(cell, mark) {
+  const [x, y, z] = stage.board.cellPos(cell), cols = mark === 'best' ? [0xffe9a0, 0xffc94a, 0xfff6dc] : mark === 'strong' ? [0xffffff, 0xc9d3da, 0xe6edf2] : [0xe0b080, 0xb07a48, 0xe8d0b0];
+  for (let k = 0; k < 14; k++) {
+    const a = (k / 14) * Math.PI * 2;
+    stage.fx.emit(x + Math.cos(a) * 0.4, y + 0.35, z + Math.sin(a) * 0.4, { vx: Math.cos(a) * 0.7, vy: 1.1 + Math.random() * 0.5, vz: Math.sin(a) * 0.7, color: cols[k % 3], size: 2, life: 0.7, drag: 2, gravity: 2.2, shrink: 1 });
+  }
+}
+
+// First a few places to look, one of them the answer; asked again, the answer itself.
+async function puzzleHint() {
+  const g = app.game, S = app.puzzle;
+  if (!S || !humanCanAct() || app.hinting) return;
+  const cells = Int8Array.from(g.cells), live = () => app.game === g && app.puzzle === S && !S.busy && g.cells.every((c, i) => c === cells[i]);
+  app.hinting = true;
+  updateTools();
+  try {
+    if (S.trouble !== 'nudged' || !stage.board.heatSpots) {
+      const picks = await S.nudge(cells);
+      if (!live()) return;
+      if (picks.length > 1 && S.trouble !== 'shown') {
+        S.trouble = 'nudged';
+        stage.board.setHeat(picks.map(cell => ({ cell, t: 0.7 })));
+        coachSays(fill(SAY.oneOfThese, {}));
+        announce(`One of these: ${picks.map(c => cellName(g.n, c)).join(', ')}.`);
+        sound.play('hint');
+        return;
+      }
+    }
+    const { best } = await S.at(cells);
+    if (!live()) return;
+    S.trouble = 'shown';
+    setHeat(false);
+    stage.board.setHint(best);
+    stage.ensureVisible(...stage.board.cellPos(best), 70);
+    coachSays(fill(SAY.hint, { here: cellName(g.n, best), why: explain(cells, g.n, g.toMove, best).text }));
+    sound.play('hint');
+  } catch { toast('No hint this time.'); }
+  finally { app.hinting = false; updateTools(); }
+}
+
+// Every move found. Where that wins the game the way across lights up from bank to bank.
+async function solved(g) {
+  const S = app.puzzle, { q } = S, live = () => app.game === g && app.puzzle === S;
+  app.phase = 'over';
+  app.ended = Date.now();
+  clearPending();
+  stage.board.setHover(-1, WOOD, false);
+  updateCards(); updateTools();
+  if (S.clean && q.grade < 10) setter.prepare(q.n, q.grade).then(() => { if (live()) setter.prepare(q.n, q.grade + 1).catch(() => {}); }, () => {});
+  await sleep(reducedMotion() ? 150 : 450);
+  if (!live()) return;
+  if (g.over) { stage.resetZoom(); lightWin(g, !reducedMotion()); }
+  else stage.cast.get(KIND[q.toMove]).cheer();
+  sound.play('solved');
+  await sleep(reducedMotion() ? 200 : g.over ? 1100 : 700);
+  if (!live()) return;
+  showGoal();
+  drawPortrait($('solved-portrait'), KIND[q.toMove], { flush: true });
+  $('solved-title').textContent = S.clean ? 'Solved!' : 'Solved';
+  $('solved-title').className = `result-title ${KIND[q.toMove]}`;
+  $('solved-sub').textContent = fill(SAY.key, S.key);
+  paintGoal($('solved-goal'), { live: false });
+  $('pz-harder').hidden = !S.clean || q.grade >= 10;
+  $('pz-harder').textContent = `Try ${numeral(q.grade + 1)}`;
+  $('solved').hidden = false;
+  $('hud').classList.add('ended');
+  measureAndLayout(true);
+  announce(`Solved. ${$('solved-sub').textContent}`);
+  if (!anyDialogOpen()) $('pz-next').focus({ preventScroll: true });
 }
 
 // ---- the ledger and review -------------------------------------------------------------------
@@ -2781,8 +3052,9 @@ function sparkle(b, glintOnly) {
 }
 
 function hideResult() {
-  if ($('result').hidden) return;
-  $('result').hidden = true;
+  const card = [$('result'), $('solved')].find(el => !el.hidden);
+  if (!card) return;
+  card.hidden = true;
   $('hud').classList.remove('ended');
   measureAndLayout(true);
 }
@@ -2809,7 +3081,7 @@ function updateCards() {
     const cpuSeat = (vsCpu() || watching()) && seat === 'cpu';
     const net = onlineGame(), remote = net && seat === 'remote', away = remote && online.phase === 'playing' && online.away;
     const there = lookingOn() ? nameThere(p) : '', gone = spectating() && !!online.look && !!online.look.now && online.look.now.away[p] && app.phase === 'play';
-    card.querySelector('.name').textContent = (vsCpu() || net) && seat === 'human' ? 'You' : remote ? oppName() : there || NAME[p];
+    card.querySelector('.name').textContent = (vsCpu() || net || app.puzzle) && seat === 'human' ? 'You' : remote ? oppName() : there || NAME[p];
     card.querySelector('.role').textContent = spectating() ? `${NAME[p]}${gone ? ' · away' : ''}` : there ? `${NAME[p]} · ${p === WOOD ? 'bank to bank' : 'falls to falls'}` : cpuSeat ? `Computer · ${levelName(levelOf(p)).replace(' ', '\u00a0')}` : remote ? (online.phase !== 'playing' ? `${NAME[p]} · waiting for a player` : away ? `${NAME[p]} · away` : `${NAME[p]} · online`) : vsCpu() || net ? `${NAME[p]} · ${GOAL[p].toLowerCase()}` : GOAL[p];
     card.setAttribute('aria-label', `${NAME[p]}${there ? `, ${there}${gone ? ', away' : ''}` : cpuSeat ? `, computer, ${levelName(levelOf(p))}` : remote ? `, ${oppName()}, online${away ? ', away' : ''}` : vsCpu() || net ? ', you' : ''}`);
     card.classList.toggle('away', away || gone);
@@ -2904,8 +3176,8 @@ function showHud() {
 // Where an element rests when nothing is moving it: its layout box, ignoring transforms. The sign and the
 // toolbar slide away when a game ends and slide back when the next begins; measured mid-slide, the board
 // would be framed into space the sign is about to take back.
-// The turn sign, with the coach's bar hung under it when that is showing.
-const signBox = () => restingBox($('odds').hidden ? $('sign') : $('odds'));
+// The turn sign, with the coach's bar or a puzzle's goal hung under it when that is showing.
+const signBox = () => restingBox([$('odds'), $('goal')].find(el => !el.hidden) || $('sign'));
 
 function restingBox(el) {
   let top = 0, left = 0;
@@ -2946,7 +3218,7 @@ function measureAndLayout(smooth = false, ifChanged = false) {
     // space up to the bar (or the player cards, where they sit above the board's middle). The card
     // is measured at its resting place, ignoring its rise-in animation.
     // The waiting card stands in the same place, with the sign and toolbar put away.
-    const result = !$('result').hidden ? $('result') : !$('wait').hidden ? $('wait') : null;
+    const result = [$('result'), $('solved'), $('wait')].find(el => !el.hidden);
     if (result) {
       let top = r(hud.querySelector('.bar')).bottom;
       for (const c of [$('card-1'), $('card-2')]) {
@@ -3003,6 +3275,7 @@ async function boot(data) {
   if (stored && stored.setup) app.setup = { ...DEFAULT_SETUP, ...stored.setup };
   app.setup.level = readLevel(app.setup.level);
   app.setup.levelw = readLevel(app.setup.levelw, TOP);
+  app.setup.grade = readGrade(app.setup.grade);
   if (!PACE[app.settings.pace]) app.settings.pace = 'normal';
   if (![7, 9, 11, 13].includes(app.setup.n)) app.setup.n = 11;
   const current = stored && stored.current && HexGame.fromJSON(stored.current.game);
@@ -3054,7 +3327,7 @@ async function boot(data) {
   matchMedia('(prefers-reduced-motion: reduce)').addEventListener?.('change', applySettings);
   window.claude?.hot?.snapshot?.(() => snapshot());
   registerOffline();
-  window.__farbank = { app, stage, sound, brain, online, coach, stumbles };   // a handle for debugging from the console
+  window.__farbank = { app, stage, sound, brain, online, coach, setter, stumbles };   // a handle for debugging from the console
 
   // first frame, then lift the curtain
   requestAnimationFrame(frame);
@@ -3113,7 +3386,7 @@ function updateAges() {
   // reload; and a game counts towards the rare sights once it has run to ten moves
   const seed = gameSeed(g);
   wild.setSeed(seed);
-  if (seed != null && g.moves.length >= 10 && !recorded()) sightings.countGame(seed);
+  if (seed != null && g.moves.length >= 10 && !recorded() && !puzzling()) sightings.countGame(seed);
   const born = new Int32Array(g.n * g.n).fill(-1);
   g.moves.slice(0, k).forEach((m, j) => {
     if (m.kind === 'swap') { born[m.from] = -1; born[m.to] = j; } else born[m.cell] = j;

@@ -18,7 +18,7 @@ test('every kind has several tunes, each with its own name', () => {
 });
 
 test('every tune is well formed: notes in order, in range, and over in good time', () => {
-  const longest = { start: 0.6, swap: 0.6, wood: 1.7, stone: 1.7, lose: 1.5 };   // when the last note may sound
+  const longest = { start: 0.6, swap: 0.6, solved: 0.6, wood: 1.7, stone: 1.7, lose: 1.5 };   // when the last note may sound
   each((t, kind) => {
     let last = 0, first = Infinity;
     for (const p of PARTS) {

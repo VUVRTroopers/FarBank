@@ -206,6 +206,18 @@ button, input, select { font: inherit; color: inherit; }
 .odds-track { position: relative; width: 132px; height: 10px; background: var(--blue); box-shadow: 0 0 0 2px var(--timber-0), inset 0 -2px 0 var(--blue-d); overflow: hidden; }
 #odds-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 50%; background: var(--red); box-shadow: inset 0 -2px 0 var(--red-d), 2px 0 0 var(--cream); transition: width 0.7s cubic-bezier(.3, .8, .3, 1); }
 
+/* a puzzle's goal, on a plank like it: the puzzle's numeral, and a hollow for each move to find; a flag at
+   the end when it is played out to the win */
+.goal { gap: 6px; padding: 5px 11px 5px 7px; }
+.goal canvas, .solved-goal canvas { display: block; image-rendering: pixelated; }
+.goal .numeral { margin-right: 4px; }
+.goal .px-icon { width: 18px; height: 18px; margin-left: 2px; color: var(--gold); filter: none; }
+.pip.now { animation: pip-now 1.6s steps(4) infinite; }
+@keyframes pip-now { 50% { filter: brightness(1.7); } }
+.pip.fresh { animation: pip-in 0.4s cubic-bezier(.2, 1.8, .4, 1); }
+@keyframes pip-in { from { transform: scale(2.2); filter: brightness(1.6); } }
+.reduced .pip { animation: none; }
+
 .toast {
   position: absolute; left: 50%; top: calc(var(--bar-h) + 76px); transform: translateX(-50%);
   width: max-content; max-width: min(92vw, 520px); padding: 8px 16px; text-align: center;
@@ -214,7 +226,7 @@ button, input, select { font: inherit; color: inherit; }
   clip-path: var(--notch);
   opacity: 0; transition: opacity 0.25s;
 }
-.hud.coached .toast { top: calc(var(--bar-h) + 106px); }   /* below the coach's bar */
+.hud:is(.coached, .solving) .toast { top: calc(var(--bar-h) + 110px); }   /* below the coach's bar or the puzzle's goal */
 .toast.show { opacity: 1; }
 .toast:empty { display: none; }
 
@@ -341,6 +353,13 @@ button, input, select { font: inherit; color: inherit; }
 .result-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
 .result-actions .wbtn { flex: 1 1 auto; }
 .keep { display: flex; gap: 8px; margin-left: auto; flex: none; }
+.solved .result-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px 14px; }     /* the reason runs on under the goal */
+.solved-says { display: contents; }
+.solved .portrait { grid-row: 1 / span 2; align-self: start; }
+.solved .result-sub { grid-column: 2 / -1; }
+.solved-goal { grid-area: 1 / 3; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 5px; max-width: 230px; }
+.solved-goal .numeral { margin-right: 5px; }
+.solved .wbtn .px-icon { width: 20px; height: 20px; margin-right: 8px; }
 
 /* ---- the coach's note after a slip: it takes the toolbar's place until answered ------------------ */
 .coach-note {
@@ -514,7 +533,7 @@ fieldset.seg:disabled { opacity: 0.45; }
 .menu .px-icon { filter: none; }
 
 /* what to play: four tabs in one plank */
-.tabs .opts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: var(--parch-2); box-shadow: inset 0 0 0 2px var(--parch-3); }
+.tabs .opts { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); background: var(--parch-2); box-shadow: inset 0 0 0 2px var(--parch-3); }
 .tabs label > span { display: grid; justify-items: center; gap: 3px; padding: 9px 2px 8px; font-size: 16px; line-height: 1.1; white-space: nowrap; color: var(--ink-soft); }
 .tabs label > span i { display: block; height: 24px; }
 .tabs label:hover > span { color: var(--ink); background: rgba(255, 246, 222, 0.5); }
@@ -638,7 +657,7 @@ fieldset.seg:disabled { opacity: 0.45; }
   .sign { margin-top: 10px; font-size: 16px; padding: 6px 14px; min-height: 36px; }
   .sign::before, .sign::after { top: -13px; height: 10px; }
   .toast { top: calc(var(--bar-h) + 120px); }
-  .hud.coached .toast { top: calc(var(--bar-h) + 148px); }
+  .hud:is(.coached, .solving) .toast { top: calc(var(--bar-h) + 152px); }
   .tools { bottom: 8px; gap: 6px; padding: 6px; max-width: calc(100% - 12px); }
   .zoom { left: 8px; bottom: 80px; }
   .wbtn.tool { width: 46px; min-height: 46px; padding: 4px; }
@@ -721,6 +740,7 @@ fieldset.seg:disabled { opacity: 0.45; }
   .card.crested .name { margin-bottom: 7px; }
   .clock { font-size: 16px; padding: 1px 4px; }
   .toast, .hud.coached .toast { top: calc(var(--bar-h) + 24px); }
+  .hud.solving .toast { top: calc(var(--bar-h) + 36px); }
   .odds { margin-top: 4px; }
   .odds::before, .odds::after { display: none; }
   /* the note becomes words on the left, buttons on the right */
@@ -762,6 +782,7 @@ fieldset.seg:disabled { opacity: 0.45; }
   .rail-in { grid-template-columns: 80px 114px minmax(0, 1fr); gap: 0 6px; min-height: 0; }
   .rail-value { font-size: 18px; }
   .rail[data-rail=skill] .rail-value { font-size: 15px; }
+  .rail[data-rail=grade] .rail-in { grid-template-columns: 80px 62px minmax(0, 1fr); }     /* ten numerals want the room */
   .seat .portrait-frame { width: 40px; height: 40px; padding: 3px; }
   .seat > span { gap: 8px; padding: 4px 4px 4px 5px; }
   .seat-who b { font-size: 17px; }

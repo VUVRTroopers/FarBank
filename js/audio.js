@@ -16,6 +16,7 @@ const HOME = 2;
 const PLAYED = {
   start: { lead: 0.2, bright: 0.6, low: 0.13, strum: 0.13, pad: 0 },
   swap: { lead: 0.2, bright: 0.7, low: 0.15, strum: 0.13, pad: 0 },
+  solved: { lead: 0.22, bright: 0.65, low: 0.14, strum: 0.13, pad: 0 },
   wood: { lead: 0.3, bright: 0.7, low: 0.2, strum: 0.16, pad: 0.03 },
   stone: { lead: 0.3, bright: 0.7, low: 0.22, strum: 0.16, pad: 0.03 },
   lose: { lead: 0.22, bright: 0.4, low: 0.15, strum: 0.12, pad: 0.02 },
@@ -496,6 +497,19 @@ export class Sound {
         this.pluck(t + 0.02, HOME - 12, { gain: 0.11, bright: 0.35, pan: pan * 0.5, key: this.key });
         break;
       }
+      case 'found': {   // a puzzle's move found: two notes on the strings, a step up for each one found
+        const up = [0, 2, 4, 7, 9, 12][Math.min(5, opts.k || 0)], strong = opts.mark === 'best' ? 1 : 0.8;
+        this.pluck(t, up + HOME, { gain: 0.17 * strong, bright: 0.55, key: this.key });
+        this.pluck(t + 0.09, up + HOME + (opts.mark === 'best' ? 7 : 5), { gain: 0.17 * strong, bright: 0.6, key: this.key });
+        if (opts.mark === 'best') this.pluck(t + 0.18, up + HOME + 12, { gain: 0.1, bright: 0.7, key: this.key });
+        break;
+      }
+      case 'missed':    // and one that isn't it: a dull knock, and another lower down
+        this.tapAt(t, opts.on !== 'stone', 0.82, 1.9, 0); this.tapAt(t + 0.15, opts.on !== 'stone', 0.66, 1.9, 0);
+        break;
+      case 'solved':
+        this.tune('solved', t);
+        break;
       case 'lose':
         this.tune('lose', t);
         break;

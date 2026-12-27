@@ -1,16 +1,18 @@
 // The menu's controls. Underneath they are plain radio buttons, so the arrow keys, screen readers and
 // the form itself treat them as such; here they get their looks and their feel:
 //  - rails: a row of pegs to slide along (or tap), beside a picture that changes with them. Skill, a
-//    climb of ten, shows the crest there is to win, Board a small board that grows, Clock a dial that fills.
+//    climb of ten, shows the crest there is to win, Board a small board that grows, Clock a dial that
+//    fills, Grade (of puzzles, ten as well) a paving stone with its numeral cut into it.
 //  - seats: the two players' cards, to sit down at one, with a die between them for either.
 
-import { drawPortrait, icon, markArt, pegArt, studArt, paintArt } from './sprites.js';
+import { drawPortrait, icon, markArt, pegArt, studArt, numeral, numeralArt, numeralPeg, paintArt } from './sprites.js';
 import { levelName } from './levels.js';
 
 const SIZES = [7, 9, 11, 13];
 const rails = [];
 let calm = () => false, tick = () => {}, sizeNow = 2;
 
+const tight = () => innerWidth <= 760 || innerHeight <= 520;        // little room between ten pegs
 const clamp01 = v => Math.min(1, Math.max(0, v));
 
 // Run `draw` with a number going from where it last stood to `to`; at once if motion is reduced.
@@ -88,6 +90,11 @@ const KINDS = {
     pic: (rail, v) => paintArt(rail.pic, markArt({ level: Number(v), size: sizeNow }), 2),
     peg: (canvas, v, on) => paintArt(canvas, on ? markArt({ level: Number(v), size: sizeNow }, true) : studArt(Number(v)), on ? 2.5 : 1.5),
   },
+  grade: {
+    value: v => numeral(Number(v)),
+    pic: (rail, v) => paintArt(rail.pic, numeralArt(Number(v)), 2),
+    peg: (canvas, v, on) => paintArt(canvas, numeralPeg(on, Number(v)), !on ? 1.5 : tight() ? 2 : 2.5),
+  },
   size: {
     value: v => `${v}×${v}`,
     pic: (rail, v) => glide(rail, Number(v), n => drawBoard(rail.pic, n)),
@@ -130,7 +137,7 @@ function makeRail(field) {
 
 function showRail(rail) {
   const at = rail.inputs.findIndex(i => i.checked), v = rail.inputs[at].value;
-  const key = `${v}|${rail.kind === KINDS.skill ? sizeNow : ''}|${window.devicePixelRatio || 1}`;
+  const key = `${v}|${rail.kind === KINDS.skill ? sizeNow : ''}|${window.devicePixelRatio || 1}|${tight()}`;
   if (key === rail.key) return;
   const moved = rail.key && rail.key.split('|')[0] !== v;
   rail.key = key;
@@ -153,7 +160,7 @@ export function initControls(form, { reduced, sound }) {
   form.querySelectorAll('.seat .portrait').forEach(c => drawPortrait(c, c.dataset.who));
   form.querySelectorAll('[data-pic]').forEach(el => { el.innerHTML = icon(el.dataset.pic); });
   form.querySelectorAll('.rail').forEach(field => rails.push(makeRail(field)));
-  addEventListener('resize', () => rails.forEach(showRail));       // a new pixel ratio redraws
+  addEventListener('resize', () => rails.forEach(showRail));       // a new pixel ratio, or more room, redraws
 }
 
 // Bring the looks up to date with what is chosen. `seats` says who sits at each side, { wood, stone }.

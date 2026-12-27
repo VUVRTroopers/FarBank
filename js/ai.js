@@ -373,8 +373,9 @@ export function createSearcher(n) {
   // With `study`, it is the coach's look at a position rather than a move to play: no opening book or
   // swap, and the result is a study (see summary) that can be read at any time and cut short with stop().
   // The levels that use the judge are given it here (from judge.js), or null to do without.
+  // `prove: false` leaves a study to what the search itself makes of a position, however plain the win.
   const of = v => (typeof v === 'function' ? v(n) : v);       // a level's figure for this board
-  function start({ cells, toMove, level = 6, swapAllowed = false, swapRule = false, study = false, judge: given = null }) {
+  function start({ cells, toMove, level = 6, swapAllowed = false, swapRule = false, study = false, prove = true, judge: given = null }) {
     const L = LEVELS[level] || LEVELS[6];
     root.set(blank);
     rootToMove = toMove;
@@ -402,9 +403,9 @@ export function createSearcher(n) {
     const threats = winningCells(cells, 3 - toMove);
     if (!study && threats.length === 1 && !(L.misses && rand() < L.misses)) return finish({ move: threats[0], reason: 'block' });
     // A win that can be proved is played out by the shortest way, with nothing left to think about.
-    const home = study || L.closes ? finisher.finish(cells, toMove) : null;
+    const home = (study ? prove : L.closes) ? finisher.finish(cells, toMove) : null;
     if (!study && home) return finish({ move: home.move, reason: 'finish', winrate: 1 });
-    const beaten = study && !home && finisher.gaps(cells, 3 - toMove) >= 0;
+    const beaten = study && prove && !home && finisher.gaps(cells, 3 - toMove) >= 0;
 
     judge = L.judge && n >= L.judge.from ? given : null;
     expandAt = !judge ? EXPAND_AT : judge.slow ? JUDGE_AT_SLOW : JUDGE_AT;
@@ -416,6 +417,7 @@ export function createSearcher(n) {
     if (study) {
       job.summary = () => settle(summary(job.iterations, threats), home, beaten);
       job.stop = () => { if (!job.done) finish(job.summary()); return job; };
+      job.leader = leader;
     }
     const t0 = now(), step = judge ? 4 : 64;
     job.run = budgetMs => {
@@ -444,6 +446,14 @@ export function createSearcher(n) {
   function worth(s) {
     const q = slotN[s] > 0 ? slotW[s] / slotN[s] : 0.5;
     return judge && slotJN[s] > 0 ? VERDICT * slotJW[s] / slotJN[s] + (1 - VERDICT) * q : q;
+  }
+
+  // The move with the most attention so far.
+  function leader() {
+    const start = nodeStart[0], end = start + nodeCount[0];
+    let best = start;
+    for (let s = start; s < end; s++) if (slotN[s] > slotN[best]) best = s;
+    return unpad[slotMove[best]];
   }
 
   function pick(L, iterations, threats) {

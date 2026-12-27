@@ -64,6 +64,13 @@ That's the whole rulebook. The depth is in shapes like the one Hex players call 
   - **Spots:** lights up the strong moves, brightest for the best.
   - **Where it turned:** after the game, your three biggest swings, each a tap away in the review.
   - **Hints:** they come from a search as strong as the Master's, with or without the coach, and say why ("it bridges to your deck on d6", "it blocks the Mason from a distance").
+- **Puzzles**, made fresh as you ask for them and hardly ever the same twice. Pick a board and a grade from I to X:
+  - **I to V** are won positions to play out to the end, from the last bridge or two up to a dozen moves deep.
+  - **VI to X** ask for the strongest move, two to four in a row, with fewer and fewer pieces to go by. By X there's hardly anything on the board.
+  - **Gold, silver:** where a second or third move is nearly as strong as the strongest, it counts too, in silver instead of gold. The harder the grade, the less slack there is.
+  - **Told why:** each move found comes with the reason it's strong. A wrong one shows you how it would be answered, then comes off again. Stuck? The first hint lights a few cells to choose from, the second shows the one.
+
+  Every puzzle comes out of a game the computer plays against itself, and is checked by searching on from each likely move before you see it.
 - **Crests:** beat the computer with no coach, no hints and no take-backs, and you earn a small pixel crest. The metal is the trade of the toughest computer you've beaten: wood for an Apprentice, copper over crossed tools for a Journeyman, silver on a sprig of pine for a Foreman, gold in a full wreath for the Master. One, two or three gems tell the step, and their colour is the biggest board you did it on: amber for 7×7, emerald for 9×9, aquamarine for 11×11, amethyst for 13×13. Hover it for your best win on each board. It sits on your card and travels with you online, so your opponent can see it. The computer wears one too: the crest you'd earn by beating it on that board. It's kept in your browser, purely for show.
 - **A board that keeps up with the game:**
   - the Woodsman's six-sided decks join with plank gangways and the Mason's towers with stone walls, and tight clusters fuse into platforms and ramparts;
@@ -139,6 +146,7 @@ npm run stamp
 | what the Master has learned | `tools/judge/` (see [Teaching the Master](#teaching-the-master)) |
 | the coach's words: hints, notes and tips | `js/coach-words.js` (only phrases, made to be edited) |
 | how the coach finds the reason for a move | `js/reasons.js` |
+| what makes a puzzle easy or hard, grade by grade | `js/puzzles.js` (`GRADES` at the top) |
 | the birds, or the squirrels and marmots, that visit the board | `js/birds.js`, `js/runners.js` |
 | how moss, lichen and creepers spread over the pieces | `js/growth.js` |
 | the creatures on the banks and the river | `js/fauna.js` |
@@ -170,6 +178,9 @@ npm run stamp
 - `js/coach.js`: the coach's own search, in a second worker, so studying your position never slows the computer's reply.
 - `js/reasons.js`: finds the reason for a move: bridges, cuts and their answers, edge links, blocks.
 - `js/coach-words.js`: what the coach says about each of them.
+- `js/puzzles.js`, `js/puzzle-worker.js`: makes the puzzles and weighs the moves tried in them, in a worker of its own.
+- `js/setter.js`: keeps the next puzzle of a kind ready, and remembers which have been played.
+- `js/solve.js`: a puzzle being solved: what has been found, and how.
 - `js/analysis.js`: reads the board after each move (neighbour masks, groups, chains, threats) for the scenery. Nothing in it affects the rules.
 - `js/stage.js`: the scene, camera, zoom and pan.
 - `js/world.js`, `js/props.js`: the gorge, river, falls, cabin, camps and lighting.
@@ -193,7 +204,7 @@ npm run stamp
 - `js/geo.js`, `js/textures.js`, `js/sprites.js`: geometry helpers, pixel textures, and the portraits, icons and emblem.
 - `js/three.js`: loads three.js from jsDelivr, falling back to unpkg.
 - `js/audio.js`: sound effects, music and ambience (the stream is a soft, slowly breathing hush of shaped noise, drawn fresh as it plays, so it is never a recording or a loop).
-- `js/tunes.js`: the songbook, 36 short tunes written as `note@beat`. Each game picks its own key, and no tune comes back until at least half the others of its kind have played. Add a line to add a tune.
+- `js/tunes.js`: the songbook, 42 short tunes written as `note@beat`. Each game picks its own key, and no tune comes back until at least half the others of its kind have played. Add a line to add a tune.
 - `js/online.js`, `js/netplay.js`: online play (the lobby, the match, looking on at other people's, and the protocol under them).
 - `js/record.js`: games as SGF files and as links, written and read.
 - `js/firebase-room.js`, `js/firebase-config.js`, `firebase/database.rules.json`: online play over Firebase.
