@@ -19,7 +19,7 @@ const WARMER = 0.075, CALMER = 0.2;      // the most the heat may change in one 
 const VOICES = {
   lead: { gain: 0.2, pan: -0.08, bright: 0.45 }, under: { gain: 0.2, pan: 0.12, bright: 0.35 },
   bass: { gain: 0.17, pan: 0, bright: 0.35 }, pick: { gain: 0.115, pan: 0.2, bright: 0.35 }, brush: { gain: 0.05, pan: 0.32, bright: 0.45 },
-  wood: { gain: 0.15, pan: -0.45 }, stone: { gain: 0.1, pan: 0.45 },
+  wood: { gain: 0.075, pan: -0.45 }, stone: { gain: 0.055, pan: 0.45 },
   knock: { gain: 0.3, pan: -0.38 }, clack: { gain: 0.3, pan: 0.38 },
 };
 // Tuned bars: the parts of their ring as [times the note, loudness, seconds to fade], and the length kept.
@@ -102,7 +102,7 @@ export class Music {
       if (c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = v.pan; into[by].connect(p).connect(tone); } else into[by].connect(tone);
     }
     this.heat = Math.min(this.heat, 0.25, this.goal());      // whatever went before, it opens quietly
-    this.show = { key: this.S.key, out, tone, into, next: t, part: null, then: { ...BREATH, bars: 1 }, bar: 0, grid: [] };
+    this.show = { key: this.S.key, out, tone, into, next: t, part: null, then: { ...BREATH, bars: 1 }, bar: 0, grid: [], held: {} };
   }
 
   goal() { let h = 0; try { h = Number(this.mood()) || 0; } catch { /* it stays quiet */ } return Math.min(1, Math.max(0, h)); }
@@ -147,6 +147,12 @@ export class Music {
     else { const at = 2 * Math.floor(n / 2), string = this.string(at, VOICES[by].bright); src.buffer = string.buf; src.playbackRate.value = string.tune * 2 ** (up + (n - at) / 12); }
     g.gain.value = v;
     src.connect(g).connect(to);
+    // the melody and the bass are each one line: a note gives way when the next one is played
+    if (by === 'lead' || by === 'bass') {
+      const was = s.held[by];
+      if (was) was.gain.setTargetAtTime(0, t, by === 'bass' ? 0.12 : 0.22);
+      s.held[by] = g;
+    }
     src.start(t);
     this.sent.push({ t, src });
   }

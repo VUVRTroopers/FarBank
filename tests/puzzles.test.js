@@ -160,3 +160,10 @@ test('the marks tell how each move was found', async () => {
   assert.equal(T.trouble, 'nudged');
   T.trouble = 'shown'; T.missed(); assert.equal(T.found('best'), 'shown');
 });
+
+test('the menu names the ten stages of the trail as the game does', async () => {
+  const { readFileSync } = await import('node:fs'), html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const names = GRADES.slice(1).map(g => g.name);
+  assert.equal(names.length, 10); assert.equal(new Set(names).size, 10);
+  names.forEach((name, k) => assert.ok(html.includes(`${name}, ${k + 1} of 10`), name));
+});

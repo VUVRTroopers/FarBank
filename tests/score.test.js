@@ -66,9 +66,12 @@ test('the music fills out with the game, a little at a time', () => {
 test('the accompaniment keeps out of the melody\'s way', () => {
   bars((p, b) => {
     const notes = arrange(p, b, 1), lead = notes.filter(e => e.by === 'lead');
-    for (const e of notes.filter(e => e.by === 'pick')) {
+    for (const e of notes.filter(e => /pick|brush/.test(e.by))) {
       const under = lead.filter(l => l.at <= e.at).pop();
-      assert.ok(!under || Math.abs(under.n - e.n) > 2, `${p.name} bar ${b}: ${e.n} against ${under && under.n} at ${e.at}`);
+      if (under) for (const n of [e.n].flat()) {
+        const apart = Math.abs(under.n - n), close = e.by === 'pick' ? apart <= 2 : apart === 1;
+        assert.ok(!close && ![1, 11].includes(apart % 12), `${p.name} bar ${b}: ${e.by} ${n} against ${under.n} at ${e.at}`);
+      }
     }
   });
 });

@@ -5,7 +5,7 @@ import { Stage, PIXEL_TARGETS } from './stage.js';
 import { Sound } from './audio.js';
 import { Brain } from './brain.js';
 import { HexGame, WOOD, STONE, EMPTY, cellName, other } from './hex.js';
-import { drawPortrait, drawEmblem, icon, mark, mug, markArt, paintArt, numeralPeg, pipArt } from './sprites.js';
+import { drawPortrait, drawEmblem, icon, mark, mug, markArt, paintArt, climbArt, pipArt } from './sprites.js';
 import { initControls, showControls } from './controls.js';
 import { TOP, levelName, readLevel } from './levels.js';
 import { award, markFor, standing, tierOf, describe, rankLine, loadMark, saveMark, readMark, SIZES } from './marks.js';
@@ -2391,7 +2391,7 @@ const puzzleWords = () => {
   return `Training, ${GRADES[q.grade].name}, ${q.grade} of 10, on ${q.n} by ${q.n}. You are the ${NAME[q.toMove]}. ${q.toEnd ? `Find the way across: ${countMoves(q.find)} at best.` : `Find the strongest move, ${countMoves(q.find)} in a row.`}`;
 };
 
-// The goal, on its plank under the sign: the puzzle's numeral, a hollow for each move to find, and a flag
+// The goal, on its plank under the sign: how far up the trail it is, a hollow for each move to find, and a flag
 // where it is played out to the win.
 function paintGoal(box, { u = 2, live = true } = {}) {
   const S = app.puzzle, open = live ? Math.max(S.left, S.q.toEnd ? 0 : S.q.find - S.marks.length) : 0;
@@ -2399,7 +2399,7 @@ function paintGoal(box, { u = 2, live = true } = {}) {
   const small = states.length > 7 ? u * 0.75 : u, had = Number(box.dataset.marks) || 0;
   box.textContent = '';
   const add = (art, unit, cls) => { const c = document.createElement('canvas'); c.className = cls; paintArt(c, art, unit); box.appendChild(c); };
-  add(numeralPeg(true, S.q.grade), u, 'numeral');
+  add(climbArt(S.q.grade), u / 2, 'climb');
   states.forEach((st, k) => add(pipArt(st), small, `pip${live && k === S.marks.length ? ' now' : ''}${live && k < S.marks.length && k >= had ? ' fresh' : ''}`));
   if (S.q.toEnd) box.insertAdjacentHTML('beforeend', icon('flag'));
   box.dataset.marks = S.marks.length;

@@ -98,7 +98,8 @@ export function arrange(part, bar, heat, then = 'I') {
   const add = (at, n, by, v) => { if (v > 0.02) out.push({ at, n, by, v }); };
   // the melody note sounding at a beat, and whether an inner note would rub against it there
   const sung = at => { let n = null; for (const [t, m] of tune) if (t <= at) n = m; return n; };
-  const rubs = (at, n) => { const m = sung(at); return m !== null && Math.abs(m - n) <= 2; };
+  const grates = (at, n) => { const m = sung(at); return m !== null && [1, 11].includes(Math.abs(m - n) % 12); };
+  const rubs = (at, n) => { const m = sung(at); return grates(at, n) || (m !== null && Math.abs(m - n) <= 2); };
 
   tune.forEach(([at, n]) => {
     const strong = at % 2 === 0;
@@ -122,14 +123,14 @@ export function arrange(part, bar, heat, then = 'I') {
     const n = chord.in[k];
     if (!rubs(at, n)) add(at, n, 'pick', (at % 1 ? 0.8 : 0.95) * lift(heat, from));
   }
-  for (const at of [1, 3]) add(at, chord.in, 'brush', 0.5 * lift(heat, 0.62, 0.28));
+  for (const at of [1, 3]) add(at, chord.in.filter(n => !grates(at, n)), 'brush', 0.5 * lift(heat, 0.62, 0.28));
 
   // the two sides answer the melody, and later work away underneath it: timber quick and low, stone slow and high
   for (const [at, n] of wood[bar]) add(at, n, 'wood', 0.8 * lift(heat, 0.12, 0.25));
   for (const [at, n] of stone[bar]) add(at, n, 'stone', 0.8 * lift(heat, 0.2, 0.25));
   const free = (list, at) => !list[bar].some(([t]) => Math.abs(t - at) < 0.5);
   for (const [at, k, from] of [[0, 1, 0.44], [1.5, 2, 0.44], [3, 1, 0.44], [0.5, 2, 0.7], [1, 1, 0.7], [2, 2, 0.7], [2.5, 1, 0.7], [3.5, 2, 0.7]]) {
-    if (free(wood, at)) add(at, chord.in[k], 'wood', (from > 0.5 ? 0.42 : 0.62) * lift(heat, from, 0.25));
+    if (free(wood, at) && !grates(at, chord.in[k])) add(at, chord.in[k], 'wood', (from > 0.5 ? 0.38 : 0.55) * lift(heat, from, 0.25));
   }
   const bell = chord.in.map(x => x + 12).find(x => x >= 7 && x <= TOP && !rubs(0, x));
   if (bell !== undefined && bar % 2 === 0) add(0, bell, 'stone', 0.42 * lift(heat, 0.38, 0.25));

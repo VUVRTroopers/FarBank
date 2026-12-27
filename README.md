@@ -22,7 +22,7 @@ The Woodsman wants a bridge from the near bank to the far one. The Mason wants a
 
 Someone always gets across. Hex is a game that can't end in a draw.
 
-FarBank is about 16,000 lines of plain JavaScript, with no build step and no game assets: every model, texture, portrait and sound is made by code when the page loads. The only pictures are the icons and the link preview in `brand/`.
+FarBank is about 23,000 lines of plain JavaScript, with no build step and no game assets: every model, texture, portrait and sound is made by code when the page loads. The only pictures are the icons and the link preview in `brand/`.
 
 <p align="center">
   <img src="docs/screenshots/victory.gif" alt="The last deck goes down, a wave of light runs along the winning chain from bank to bank, and the result card slides up: the Woodsman wins." width="800">
@@ -64,14 +64,15 @@ That's the whole rulebook. The depth is in shapes like the one Hex players call 
   - **Spots:** lights up the strong moves, brightest for the best.
   - **Where it turned:** after the game, your three biggest swings, each a tap away in the review.
   - **Hints:** they come from a search as strong as the Master's, with or without the coach, and say why ("it bridges to your deck on d6", "it blocks the Mason from a distance").
-- **Puzzles**, made fresh as you ask for them and hardly ever the same twice. Pick a board and a grade from I to X:
-  - **I and II** finish off a chain: the last bridge or two, played out link by link.
-  - **III to VIII** are about seeing ahead. There's a way to win, but it takes two moves to set up at III, three at IV and V, four at VI and VII, and four or five at VIII. Once nothing can stop you, the rest of the way builds itself. From V on a single move wins and every other throws it away, and it's one a quick look tends to miss.
-  - **IX and X** ask for the strongest move, two to four in a row, with next to nothing on the board.
-  - **Gold, silver:** where a second or third move is nearly as strong as the strongest, it counts too, in silver instead of gold. The harder the grade, the less slack there is.
+- **Training**: positions to solve, made fresh as you ask for them and hardly ever the same twice. Pick a board and how far up the trail to climb. There are ten stages, and the higher you stand, the further ahead you have to see:
+  - **Riverbank and Stepping Stones** finish off a chain: the last bridge or two, played out link by link.
+  - **Footpath to Lookout** are about seeing ahead. There's a way to win, but it takes two moves to set up on the Footpath, three on the Hillside and the Switchback, four on the Ledge and the Ridge, and four or five at the Lookout. Once nothing can stop you, the rest of the way builds itself. From the Switchback on a single move wins and every other throws it away, and it's one a quick look tends to miss.
+  - **High Pass and Summit** ask for the strongest move, two to four in a row, with next to nothing on the board.
+  - **Gold, silver:** where a second or third move is nearly as strong as the strongest, it counts too, in silver instead of gold. The higher the stage, the less slack there is.
   - **Told why:** each move found comes with the reason it's strong. A wrong one shows you how it would be answered, then comes off again. Stuck? The first hint lights a few cells to choose from, the second shows the one.
 
-  Every puzzle starts from a game the computer plays against itself. From III to VIII it's then worked on like a chess composer would, shifting and lifting a piece at a time, until the win is as deep as the grade asks and nothing else works. The win is proved, and the likely wrong moves are searched, before you see it.
+  Every position starts from a game the computer plays against itself. From the Footpath to the Lookout it's then worked on like a chess composer would, shifting and lifting a piece at a time, until the win is as deep as the stage asks and nothing else works. The win is proved, and the likely wrong moves are searched, before you see it.
+- **Music that follows the game:** a calm tune on plucked strings with a melody of its own, *The Crossing*, quiet on the menu and in the opening. As the two sides close in on each other it fills out a little with every bar: the bass begins to walk, and bars of timber and stone answer the tune from either side. The winning move turns it towards home, the run up the winning chain and the closing tune take it there, and then it's quiet again. It has its own switch in the settings, apart from the sound effects and the river.
 - **Crests:** beat the computer with no coach, no hints and no take-backs, and you earn a small pixel crest. The metal is the trade of the toughest computer you've beaten: wood for an Apprentice, copper over crossed tools for a Journeyman, silver on a sprig of pine for a Foreman, gold in a full wreath for the Master. One, two or three gems tell the step, and their colour is the biggest board you did it on: amber for 7×7, emerald for 9×9, aquamarine for 11×11, amethyst for 13×13. Hover it for your best win on each board. It sits on your card and travels with you online, so your opponent can see it. The computer wears one too: the crest you'd earn by beating it on that board. It's kept in your browser, purely for show.
 - **A board that keeps up with the game:**
   - the Woodsman's six-sided decks join with plank gangways and the Mason's towers with stone walls, and tight clusters fuse into platforms and ramparts;
@@ -147,7 +148,7 @@ npm run stamp
 | what the Master has learned | `tools/judge/` (see [Teaching the Master](#teaching-the-master)) |
 | the coach's words: hints, notes and tips | `js/coach-words.js` (only phrases, made to be edited) |
 | how the coach finds the reason for a move | `js/reasons.js` |
-| what makes a puzzle easy or hard, grade by grade | `js/puzzles.js` (`GRADES` at the top) |
+| the ten stages of Training: their names, and what makes each one harder | `js/puzzles.js` (`GRADES` at the top) |
 | the birds, or the squirrels and marmots, that visit the board | `js/birds.js`, `js/runners.js` |
 | how moss, lichen and creepers spread over the pieces | `js/growth.js` |
 | the creatures on the banks and the river | `js/fauna.js` |
@@ -161,6 +162,8 @@ npm run stamp
 | how a new size of board goes up: its pace and patterns | `js/raise.js`, `js/orders.js` |
 | the sounds (all synthesised with Web Audio) | `js/audio.js` |
 | the tunes that open, swap, win and lose a game | `js/tunes.js` |
+| the music: its melodies and chords, and what joins in as a game warms up | `js/score.js` |
+| how loud the music is, and how its instruments sound | `js/music.js` (`LEVEL` and `VOICES` at the top) |
 | the rules, board sizes and swap rule | `js/hex.js` |
 | the menu's rails, seats and pictures | `js/controls.js` |
 | the ten levels' names | `js/levels.js` |
@@ -179,10 +182,10 @@ npm run stamp
 - `js/coach.js`: the coach's own search, in a second worker, so studying your position never slows the computer's reply.
 - `js/reasons.js`: finds the reason for a move: bridges, cuts and their answers, edge links, blocks.
 - `js/coach-words.js`: what the coach says about each of them.
-- `js/ahead.js`: reads ahead to prove wins that take several moves to bring about; the puzzles are made with it.
-- `js/puzzles.js`, `js/puzzle-worker.js`: makes the puzzles and weighs the moves tried in them, in a worker of its own.
-- `js/setter.js`: keeps the next puzzle of a kind ready, and remembers which have been played.
-- `js/solve.js`: a puzzle being solved: what has been found, and how.
+- `js/ahead.js`: reads ahead to prove wins that take several moves to bring about; Training's positions are made with it.
+- `js/puzzles.js`, `js/puzzle-worker.js`: makes Training's positions and weighs the moves tried in them, in a worker of its own.
+- `js/setter.js`: keeps the next position of a kind ready, and remembers which have been played.
+- `js/solve.js`: a position being solved: what has been found, and how.
 - `js/analysis.js`: reads the board after each move (neighbour masks, groups, chains, threats) for the scenery. Nothing in it affects the rules.
 - `js/stage.js`: the scene, camera, zoom and pan.
 - `js/world.js`, `js/props.js`: the gorge, river, falls, cabin, camps and lighting.
@@ -205,8 +208,11 @@ npm run stamp
 - `js/pixel.js`: the pixel-art pipeline (low-resolution render, outlines, colour grade, hard-edged upscale).
 - `js/geo.js`, `js/textures.js`, `js/sprites.js`: geometry helpers, pixel textures, and the portraits, icons and emblem.
 - `js/three.js`: loads three.js from jsDelivr, falling back to unpkg.
-- `js/audio.js`: sound effects, music and ambience (the stream is a soft, slowly breathing hush of shaped noise, drawn fresh as it plays, so it is never a recording or a loop).
+- `js/audio.js`: sound effects, tunes and ambience (the stream is a soft, slowly breathing hush of shaped noise, drawn fresh as it plays, so it is never a recording or a loop).
 - `js/tunes.js`: the songbook, 42 short tunes written as `note@beat`. Each game picks its own key, and no tune comes back until at least half the others of its kind have played. Add a line to add a tune.
+- `js/score.js`: the music as it is written: eight parts of eight bars, their chords, and which notes are played at each heat, from a quiet opening to the end of a close game.
+- `js/music.js`: plays it, a bar at a time, about a second ahead. It asks `gameHeat` in `js/main.js` how near the end the game is, fades out for a new game and leads into the closing tune.
+- `js/strings.js`: the plucked string that the tunes and the music are both played on.
 - `js/online.js`, `js/netplay.js`: online play (the lobby, the match, looking on at other people's, and the protocol under them).
 - `js/record.js`: games as SGF files and as links, written and read.
 - `js/firebase-room.js`, `js/firebase-config.js`, `firebase/database.rules.json`: online play over Firebase.
