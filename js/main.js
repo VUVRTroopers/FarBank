@@ -622,7 +622,7 @@ async function setUpGame(setup, opts) {
   app.seats = seats;
   app.used = { ...setup, human: side };
   app.aided = new Set(); app.newMark = null;
-  app.puzzle = null; showGoal();
+  dropPuzzle();
   app.saved = saved;
   $('hud').classList.add('aside');                 // the sign and toolbar stay away until there is a turn to show
   showHud();
@@ -698,6 +698,7 @@ function resume(saved) {
   if (!$('ledger').hidden) toggleLedger(false);
   brain.cancel();
   resetCoach();
+  dropPuzzle();
   app.seats = { [WOOD]: saved.seats?.[WOOD] === 'cpu' ? 'cpu' : 'human', [STONE]: saved.seats?.[STONE] === 'cpu' ? 'cpu' : 'human' };
   app.used = { ...DEFAULT_SETUP, ...saved.used };
   // help already used in this game still counts; a game saved before crests existed may have had some
@@ -1781,6 +1782,7 @@ async function showWaiting() {
   exitReview(false);
   hideResult();
   if (!$('ledger').hidden) toggleLedger(false);
+  dropPuzzle();
   const seat = online.seat;
   app.seats = { [seat]: 'human', [other(seat)]: 'remote' };
   app.used = { ...DEFAULT_SETUP, mode: 'online', n: s.n, swap: s.swap, clock: s.clock, side: KIND[seat], human: seat };
@@ -2392,6 +2394,14 @@ function showGoal() {
   measureAndLayout(true);
 }
 
+// Whatever comes after a puzzle, nothing of it stays: not its goal, its hints or its last words, nor its hold
+// on the board while a move is being judged.
+function dropPuzzle() {
+  if (app.puzzle) { stage.board.setHint(-1); $('toast').classList.remove('show'); }
+  app.puzzle = null;
+  showGoal();
+}
+
 // The player builds in a puzzle.
 async function solveMove(cell) {
   const g = app.game, S = app.puzzle, p = g.toMove, cells = Int8Array.from(g.cells), lastQ = g.lastCell;
@@ -2514,8 +2524,8 @@ async function puzzleHint() {
     stage.ensureVisible(...stage.board.cellPos(best), 70);
     coachSays(fill(SAY.hint, { here: cellName(g.n, best), why: explain(cells, g.n, g.toMove, best).text }));
     sound.play('hint');
-  } catch { toast('No hint this time.'); }
-  finally { app.hinting = false; updateTools(); }
+  } catch { if (app.puzzle === S) toast('No hint this time.'); }
+  finally { if (app.puzzle === S) { app.hinting = false; updateTools(); } }
 }
 
 // Every move found. Where that wins the game the way across lights up from bank to bank.
