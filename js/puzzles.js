@@ -22,6 +22,7 @@ import { createReader } from './ahead.js';
 import { HexGame, WOOD, STONE, EMPTY } from './hex.js';
 import { explain } from './reasons.js';
 
+// name: how the menu calls it, as stages of a trail up the gorge: the higher you stand, the further you see.
 // to: how many moves from the win. Or deep: how many moves before nothing can stop it. Or full: how much of
 // the board is taken, and find: moves to find.
 // fits: how many moves may count as right. near: how far short of the strongest one of them may fall, in
@@ -31,16 +32,16 @@ import { explain } from './reasons.js';
 // unseen: the answer should not be the first move that comes to mind.
 const REFLEX = ['save', 'win', 'stop'], SMALL = [...REFLEX, 'join'];     // needing no thought, and hardly any
 export const GRADES = [null,
-  { to: [1, 2], fits: 5, near: 1, beyond: [] },
-  { to: [2, 4], fits: 3, near: 1, beyond: REFLEX },
-  { deep: [2, 2], fits: 2, near: 1, beyond: SMALL, hidden: 1 },
-  { deep: [3, 3], fits: 2, near: 1, beyond: SMALL, hidden: 1 },
-  { deep: [3, 3], fits: 1, near: 0, beyond: SMALL, hidden: 0.5 },
-  { deep: [4, 4], fits: 1, near: 0, beyond: SMALL, hidden: 0.7 },
-  { deep: [4, 5], fits: 1, near: 0, beyond: SMALL, hidden: 0.3 },
-  { deep: [5, 8], fits: 1, near: 0, beyond: SMALL, hidden: 0.5 },
-  { full: [0.07, 0.15], find: [2, 3], fits: 2, near: 0.08, beyond: SMALL, hidden: 0.4 },
-  { full: [0.04, 0.1], find: [3, 4], fits: 2, near: 0.07, beyond: SMALL, hidden: 0.4, unseen: true },
+  { name: 'Riverbank', to: [1, 2], fits: 5, near: 1, beyond: [] },
+  { name: 'Stepping Stones', to: [2, 4], fits: 3, near: 1, beyond: REFLEX },
+  { name: 'Footpath', deep: [2, 2], fits: 2, near: 1, beyond: SMALL, hidden: 1 },
+  { name: 'Hillside', deep: [3, 3], fits: 2, near: 1, beyond: SMALL, hidden: 1 },
+  { name: 'Switchback', deep: [3, 3], fits: 1, near: 0, beyond: SMALL, hidden: 0.5 },
+  { name: 'Ledge', deep: [4, 4], fits: 1, near: 0, beyond: SMALL, hidden: 0.7 },
+  { name: 'Ridge', deep: [4, 5], fits: 1, near: 0, beyond: SMALL, hidden: 0.3 },
+  { name: 'Lookout', deep: [5, 8], fits: 1, near: 0, beyond: SMALL, hidden: 0.5 },
+  { name: 'High Pass', full: [0.07, 0.15], find: [2, 3], fits: 2, near: 0.08, beyond: SMALL, hidden: 0.4 },
+  { name: 'Summit', full: [0.04, 0.1], find: [3, 4], fits: 2, near: 0.07, beyond: SMALL, hidden: 0.4, unseen: true },
 ];
 const SAME = 0.02;             // a move this close to the strongest is as strong
 const CLEAR = 0.05;            // and in a puzzle those that count stand out from the rest by this much

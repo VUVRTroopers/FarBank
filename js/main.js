@@ -5,7 +5,7 @@ import { Stage, PIXEL_TARGETS } from './stage.js';
 import { Sound } from './audio.js';
 import { Brain } from './brain.js';
 import { HexGame, WOOD, STONE, EMPTY, cellName, other } from './hex.js';
-import { drawPortrait, drawEmblem, icon, mark, mug, markArt, paintArt, numeral, numeralPeg, pipArt } from './sprites.js';
+import { drawPortrait, drawEmblem, icon, mark, mug, markArt, paintArt, numeralPeg, pipArt } from './sprites.js';
 import { initControls, showControls } from './controls.js';
 import { TOP, levelName, readLevel } from './levels.js';
 import { award, markFor, standing, tierOf, describe, rankLine, loadMark, saveMark, readMark, SIZES } from './marks.js';
@@ -35,13 +35,14 @@ const MIN_THINK = 750;     // ms: even a quick reply waits this long, so moves d
 // Watching two computers: the least time from one move to the next at each pace (a long search takes longer).
 const PACE = { slow: { ms: 2600, label: 'Slow' }, normal: { ms: 1200, label: 'Normal' }, fast: { ms: 350, label: 'Fast' } };
 const PACES = ['slow', 'normal', 'fast'];
-const DEFAULT_SETTINGS = { sound: true, ambience: true, volume: 0.8, light: 'passing', pixel: 'medium', confirm: 'touch', motion: 'system', coords: false, pace: 'normal' };
+const DEFAULT_SETTINGS = { sound: true, music: true, ambience: true, volume: 0.8, light: 'passing', pixel: 'medium', confirm: 'touch', motion: 'system', coords: false, pace: 'normal' };
 // level: the computer's skill against you, or the Mason's when two computers play; levelw: the Woodsman's then.
 const DEFAULT_SETUP = { mode: 'cpu', side: 'wood', level: 4, levelw: TOP, n: 11, clock: 0, swap: true, coach: false, grade: 3 };
 // A position to show behind the title menu before the first game.
 const SAMPLE = 'f6 e7 g5 f7 h4 c8 g4 d7 e5 d6 c5 c6 i3 g8';
 
 const sound = new Sound();
+sound.music.mood = gameHeat;
 const brain = new Brain();
 const online = new Online();
 const coach = new Coach();
@@ -150,6 +151,7 @@ function save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(snapshot(
 function applySettings() {
   const s = app.settings;
   sound.setEnabled(s.sound);
+  sound.setMusic(s.music);
   sound.setAmbience(s.ambience);
   sound.setVolume(s.volume);
   const root = document.documentElement;
@@ -188,6 +190,20 @@ function dayInfo(g, k) {
   return { progress, sides: c.sides[k] };
 }
 
+// How near its end the game is, 0 to 1, for the music under it (music.js asks before every bar): quiet with no
+// game on or the menu down, then with the day. It settles a little when nobody has built for a while, and a
+// clock about to run out warms it.
+const paced = { game: null, k: -1, at: 0 };
+function gameHeat() {
+  const g = app.game;
+  if (!g || app.phase !== 'play' || app.starting || $('menu').open) return 0;
+  if (app.puzzle) return 0.1 + 0.4 * app.puzzle.marks.length / Math.max(1, app.puzzle.q.find);
+  const k = g.moves.length, now = performance.now();
+  if (paced.game !== g || paced.k !== k) { paced.game = g; paced.k = k; paced.at = now; }
+  const idle = clamp((now - paced.at - 45000) / 90000, 0, 1), left = app.clock ? app.clock[g.toMove] / 60000 : 1;
+  return Math.max(dayInfo(g, k).progress * (1 - 0.35 * idle), left < 1 ? 0.6 + 0.35 * (1 - left) : 0);
+}
+
 function updateLight(instant = false, g = app.game) {
   if (!stage) return;
   const k = g ? (app.review >= 0 ? app.review : g.moves.length) : 0;
@@ -205,6 +221,7 @@ function updateLight(instant = false, g = app.game) {
 function syncSettingsForm() {
   const s = app.settings;
   $('set-sound').checked = s.sound;
+  $('set-music').checked = s.music;
   $('set-ambience').checked = s.ambience;
   $('set-volume').value = String(s.volume);
   $('set-coords').checked = s.coords;
@@ -218,6 +235,7 @@ function bindSettings() {
   const s = app.settings;
   const set = (key, value) => { s[key] = value; applySettings(); save(); };
   $('set-sound').addEventListener('change', e => { set('sound', e.target.checked); if (e.target.checked) sound.play('click'); });
+  $('set-music').addEventListener('change', e => set('music', e.target.checked));
   $('set-ambience').addEventListener('change', e => set('ambience', e.target.checked));
   $('set-volume').addEventListener('input', e => set('volume', Number(e.target.value)));
   $('set-coords').addEventListener('change', e => set('coords', e.target.checked));
@@ -279,7 +297,7 @@ function setupFormState() {
   showControls($('setup-form'), local ? { seats: { wood: 'Player 1', stone: 'Player 2' }, yours: 'both' }
     : side === 'random' ? { seats: { wood: 'You?', stone: 'You?' }, yours: 'either' }
     : { seats: { wood: side === 'wood' ? 'You' : them, stone: side === 'stone' ? 'You' : them }, yours: side });
-  $('menu-start').textContent = watch ? 'Start watching' : net ? 'Host a game' : puzzle ? 'New puzzle' : 'New game';
+  $('menu-start').textContent = watch ? 'Start watching' : net ? 'Host a game' : puzzle ? 'Start training' : 'New game';
   $('menu-start').disabled = net && !online.usable;
   if (net) { online.connect(); renderLobby(); }
   clearTimeout(readyTimer);
@@ -345,7 +363,7 @@ function openMenu() {
   const inGame = (app.phase === 'play' && app.game) || app.phase === 'over' || !!online.m;
   const cont = $('menu-continue');
   cont.hidden = !(inGame || app.saved || online.offered);
-  cont.textContent = inGame ? (puzzling() && !online.m ? 'Back to the puzzle' : 'Back to the game') : app.saved ? 'Continue game' : 'Continue online game';
+  cont.textContent = inGame ? (puzzling() && !online.m ? 'Back to training' : 'Back to the game') : app.saved ? 'Continue game' : 'Continue online game';
   $('menu-saved').hidden = !(inGame && (lookingOn() || puzzling()) && app.saved);      // a game of their own, put aside for this one
   clearPending();
   if (!$('menu').open) letMenuDown();
@@ -604,6 +622,7 @@ async function setUpGame(setup, opts) {
   const startTok = app.startTok, keep = setup.mode === 'record' || setup.mode === 'spectate' || setup.mode === 'puzzle';
   const saved = keep ? myGame() || app.saved : null;   // someone else's game, or a puzzle, leaves this player's own to come back to
   app.token++;
+  if (!opts.resumed && !opts.assemble && setup.mode !== 'record') sound.music.rest(4.5);   // a new game has its own opening tune, and its own key
   brain.cancel();
   resetCoach();
   if (app.cancelCelebration) app.cancelCelebration();
@@ -894,6 +913,8 @@ function afterMove() {
   if (app.game.over) {
     app.phase = 'over';
     updateCards(); updateTools();
+    // the music turns for home; the run up the chain and the closing tune take it from there
+    if (reducedMotion()) sound.music.rest(6, 'soft', { fade: 0.12 }); else sound.music.rest(6.5, 'turn');
     setTimeout(() => endGame(), reducedMotion() ? 200 : 750);
   } else nextTurn();
 }
@@ -2345,14 +2366,14 @@ function skipPuzzle() { if (puzzling()) newPuzzle(app.used.n, app.used.grade); }
 // The puzzle's position as a game in progress, once there is one (`on`: still wanted?).
 async function layPuzzle(coming, on) {
   let q = null;
-  const slow = setTimeout(() => { if (on()) { setSign('Setting a puzzle…', null, { swing: false }); hudBack(); } }, 250);
+  const slow = setTimeout(() => { if (on()) { setSign('Setting up…', null, { swing: false }); hudBack(); } }, 250);
   try { q = await coming; } catch (err) { console.warn('FarBank: no puzzle', err); }
   clearTimeout(slow);
   if (!on()) return null;
   const S = q && new Solve(q, setter), g = q && new HexGame({ n: q.n, swap: false });
   if (!q || !q.moves.every(c => g.play(c))) {
     app.used = null; app.game = null; app.phase = 'idle';
-    toast('No puzzle this time. Try again?');
+    toast('Nothing came up this time. Try again?');
     openMenu();
     return null;
   }
@@ -2367,7 +2388,7 @@ async function layPuzzle(coming, on) {
 
 const puzzleWords = () => {
   const { q } = app.puzzle;
-  return `Puzzle ${q.grade} of 10 on ${q.n} by ${q.n}. You are the ${NAME[q.toMove]}. ${q.toEnd ? `Find the way across: ${countMoves(q.find)} at best.` : `Find the strongest move, ${countMoves(q.find)} in a row.`}`;
+  return `Training, ${GRADES[q.grade].name}, ${q.grade} of 10, on ${q.n} by ${q.n}. You are the ${NAME[q.toMove]}. ${q.toEnd ? `Find the way across: ${countMoves(q.find)} at best.` : `Find the strongest move, ${countMoves(q.find)} in a row.`}`;
 };
 
 // The goal, on its plank under the sign: the puzzle's numeral, a hollow for each move to find, and a flag
@@ -2383,7 +2404,7 @@ function paintGoal(box, { u = 2, live = true } = {}) {
   if (S.q.toEnd) box.insertAdjacentHTML('beforeend', icon('flag'));
   box.dataset.marks = S.marks.length;
   const count = m => S.marks.filter(x => x === m).length;
-  box.setAttribute('aria-label', `Puzzle ${S.q.grade} of 10: ${S.marks.length} found, ${open} to go${count('strong') ? `, ${count('strong')} strong rather than strongest` : ''}.`);
+  box.setAttribute('aria-label', `${GRADES[S.q.grade].name}, ${S.q.grade} of 10: ${S.marks.length} found, ${open} to go${count('strong') ? `, ${count('strong')} strong rather than strongest` : ''}.`);
 }
 function showGoal() {
   const el = $('goal'), on = !!app.puzzle && app.phase !== 'over';
@@ -2556,6 +2577,7 @@ async function solved(g) {
   stage.board.setHover(-1, WOOD, false);
   updateCards(); updateTools();
   if (S.clean && q.grade < 10) setter.prepare(q.n, q.grade).then(() => { if (live()) setter.prepare(q.n, q.grade + 1).catch(() => {}); }, () => {});
+  if (g.over) sound.music.rest(4, reducedMotion() ? 'soft' : 'turn', { fade: 0.12, land: 0.45 });
   await sleep(reducedMotion() ? 150 : 450);
   if (!live()) return;
   if (g.over) { stage.resetZoom(); lightWin(g, !reducedMotion()); }
@@ -2570,7 +2592,7 @@ async function solved(g) {
   $('solved-sub').textContent = fill(SAY.key, S.key);
   paintGoal($('solved-goal'), { live: false });
   $('pz-harder').hidden = !S.clean || q.grade >= 10;
-  $('pz-harder').textContent = `Try ${numeral(q.grade + 1)}`;
+  $('pz-harder').textContent = `Try ${GRADES[q.grade + 1].name}`;
   $('solved').hidden = false;
   $('hud').classList.add('ended');
   measureAndLayout(true);
@@ -2723,6 +2745,7 @@ async function endGame() {
   save();
   setSign(headline(g), KIND[w], { win: true });
   const youLost = (vsCpu() || onlineGame()) && app.seats[w] !== 'human';
+  if (sound.music.show) sound.music.rest(5, 'soft', { fade: 0.15 });      // resigned, or out of time: it makes way at once
   announce(`${headline(g)} The ${NAME[w]} wins${g.reason === 'connect' ? ` in ${countMoves(g.moves.length)}` : ''}.`);
   const shown = celebrate(w, g.reason === 'connect' ? g.path : null, youLost);
   if (app.instantEnd && app.skipCelebration) app.skipCelebration();   // picked up after a reload: it was seen already
@@ -3286,7 +3309,11 @@ function showSample(n) {
 
 async function boot(data) {
   const stored = data && data.v === 1 ? data : loadLocal();
-  if (stored && stored.settings) app.settings = { ...DEFAULT_SETTINGS, ...stored.settings };
+  if (stored && stored.settings) {
+    app.settings = { ...DEFAULT_SETTINGS, ...stored.settings };
+    // from before there was music, when 'Sound effects' off silenced everything: it stays silent
+    if (stored.settings.music === undefined && !app.settings.sound) app.settings.music = app.settings.ambience = false;
+  }
   if (stored && stored.setup) app.setup = { ...DEFAULT_SETUP, ...stored.setup };
   app.setup.level = readLevel(app.setup.level);
   app.setup.levelw = readLevel(app.setup.levelw, TOP);

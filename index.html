@@ -27,7 +27,7 @@
 <meta property="og:image:alt" content="FarBank: a hex board spanning a river gorge at golden hour, red timber decks and blue stone towers racing across it, with a log cabin, pines and a campfire on the banks.">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preload" href="fonts/pixelify-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=04ddebbe58">
+<link rel="stylesheet" href="style.css?v=b2684685d3">
 </head>
 <body>
 <div id="safe-probe" class="safe-probe" aria-hidden="true"></div>
@@ -105,8 +105,8 @@
       <div id="solved-goal" class="solved-goal" role="img"></div>
     </div>
     <div class="result-actions">
-      <button id="pz-next" class="wbtn primary" type="button" data-icon="puzzle" aria-label="Next puzzle"><span>Next<span class="wide"> puzzle</span></span></button>
-      <button id="pz-again" class="wbtn" type="button" title="The same puzzle again">Again</button>
+      <button id="pz-next" class="wbtn primary" type="button" data-icon="puzzle"><span>Keep training</span></button>
+      <button id="pz-again" class="wbtn" type="button" title="The same position again">Again</button>
       <button id="pz-harder" class="wbtn" type="button" title="A step up">Harder</button>
     </div>
   </div>
@@ -142,7 +142,7 @@
     <button id="act-swap" class="wbtn tool" type="button" data-icon="swap" title="Claim the opening (S)"><span>Swap</span></button>
     <button id="act-undo" class="wbtn tool" type="button" data-icon="undo" title="Take back (U)"><span>Undo</span></button>
     <button id="act-hint" class="wbtn tool" type="button" data-icon="hint" title="Ask for a hint (H)"><span>Hint</span></button>
-    <button id="act-skip" class="wbtn tool" type="button" data-icon="next" title="Another puzzle (N)" hidden><span>Skip</span></button>
+    <button id="act-skip" class="wbtn tool" type="button" data-icon="next" title="Another position (N)" hidden><span>Skip</span></button>
     <button id="act-heat" class="wbtn tool" type="button" data-icon="heat" title="Show where the strong moves are (G)" aria-pressed="false" hidden><span>Spots</span></button>
     <button id="act-build" class="wbtn tool primary" type="button" data-icon="play" title="Build on the chosen column (Enter)" hidden><span>Build</span></button>
     <button id="act-resign" class="wbtn tool" type="button" data-icon="flag" title="Resign"><span>Resign</span></button>
@@ -191,7 +191,7 @@
         <label title="Two players taking turns on this device"><input type="radio" name="mode" value="local" aria-label="Two players on this device"><span><i data-pic="duo"></i>2 players</span></label>
         <label title="Play someone on another device"><input type="radio" name="mode" value="online" aria-label="Online, against someone on another device"><span><i data-pic="globe"></i>Online</span></label>
         <label title="Watch two computers play each other"><input type="radio" name="mode" value="watch" aria-label="Watch two computers play each other"><span><i data-pic="eye"></i>Watch</span></label>
-        <label title="Find the strongest moves"><input type="radio" name="mode" value="puzzle" aria-label="Puzzles: find the strongest moves"><span><i data-pic="puzzle"></i>Puzzles</span></label>
+        <label title="Find the strongest moves"><input type="radio" name="mode" value="puzzle" aria-label="Training: find the strongest moves"><span><i data-pic="puzzle"></i>Training</span></label>
       </div>
     </fieldset>
     <section id="f-online" class="lobby" hidden aria-labelledby="lobby-title">
@@ -253,18 +253,18 @@
       <legend class="sr-only">Difficulty</legend>
       <div class="rail-in">
         <span class="rail-face" aria-hidden="true"><canvas class="rail-pic"></canvas></span>
-        <span class="rail-says" aria-hidden="true"><span class="rail-name">Puzzle</span><b class="rail-value"></b></span>
+        <span class="rail-says" aria-hidden="true"><span class="rail-name">Trail</span><b class="rail-value"></b></span>
         <div class="opts">
-          <label title="Puzzle I"><input type="radio" name="grade" value="1" aria-label="Puzzle 1 of 10"><span></span></label>
-          <label title="Puzzle II"><input type="radio" name="grade" value="2" aria-label="Puzzle 2 of 10"><span></span></label>
-          <label title="Puzzle III"><input type="radio" name="grade" value="3" checked aria-label="Puzzle 3 of 10"><span></span></label>
-          <label title="Puzzle IV"><input type="radio" name="grade" value="4" aria-label="Puzzle 4 of 10"><span></span></label>
-          <label title="Puzzle V"><input type="radio" name="grade" value="5" aria-label="Puzzle 5 of 10"><span></span></label>
-          <label title="Puzzle VI"><input type="radio" name="grade" value="6" aria-label="Puzzle 6 of 10"><span></span></label>
-          <label title="Puzzle VII"><input type="radio" name="grade" value="7" aria-label="Puzzle 7 of 10"><span></span></label>
-          <label title="Puzzle VIII"><input type="radio" name="grade" value="8" aria-label="Puzzle 8 of 10"><span></span></label>
-          <label title="Puzzle IX"><input type="radio" name="grade" value="9" aria-label="Puzzle 9 of 10"><span></span></label>
-          <label title="Puzzle X"><input type="radio" name="grade" value="10" aria-label="Puzzle 10 of 10"><span></span></label>
+          <label title="Riverbank"><input type="radio" name="grade" value="1" aria-label="Riverbank, 1 of 10"><span></span></label>
+          <label title="Stepping Stones"><input type="radio" name="grade" value="2" aria-label="Stepping Stones, 2 of 10"><span></span></label>
+          <label title="Footpath"><input type="radio" name="grade" value="3" checked aria-label="Footpath, 3 of 10"><span></span></label>
+          <label title="Hillside"><input type="radio" name="grade" value="4" aria-label="Hillside, 4 of 10"><span></span></label>
+          <label title="Switchback"><input type="radio" name="grade" value="5" aria-label="Switchback, 5 of 10"><span></span></label>
+          <label title="Ledge"><input type="radio" name="grade" value="6" aria-label="Ledge, 6 of 10"><span></span></label>
+          <label title="Ridge"><input type="radio" name="grade" value="7" aria-label="Ridge, 7 of 10"><span></span></label>
+          <label title="Lookout"><input type="radio" name="grade" value="8" aria-label="Lookout, 8 of 10"><span></span></label>
+          <label title="High Pass"><input type="radio" name="grade" value="9" aria-label="High Pass, 9 of 10"><span></span></label>
+          <label title="Summit"><input type="radio" name="grade" value="10" aria-label="Summit, 10 of 10"><span></span></label>
         </div>
       </div>
     </fieldset>
@@ -320,6 +320,7 @@
 <dialog id="settings" class="sheet" aria-labelledby="settings-title">
   <form method="dialog">
     <div class="sheet-head"><h2 id="settings-title">Settings</h2><button class="wbtn sq small" value="close" aria-label="Close settings" data-icon="close"></button></div>
+    <label class="check"><input type="checkbox" id="set-music" checked><span>Music</span></label>
     <label class="check"><input type="checkbox" id="set-sound" checked><span>Sound effects</span></label>
     <label class="check"><input type="checkbox" id="set-ambience" checked><span>River, birds and campfire</span></label>
     <label class="range"><span>Volume</span><input type="range" id="set-volume" min="0" max="1" step="0.05" value="0.8"></label>
@@ -439,69 +440,72 @@
 <script type="importmap">
 {
   "imports": {
-    "./js/ahead.js": "./js/ahead.js?v=04ddebbe58",
-    "./js/ai-worker.js": "./js/ai-worker.js?v=04ddebbe58",
-    "./js/ai.js": "./js/ai.js?v=04ddebbe58",
-    "./js/analysis.js": "./js/analysis.js?v=04ddebbe58",
-    "./js/audio.js": "./js/audio.js?v=04ddebbe58",
-    "./js/birds.js": "./js/birds.js?v=04ddebbe58",
-    "./js/board.js": "./js/board.js?v=04ddebbe58",
-    "./js/bow.js": "./js/bow.js?v=04ddebbe58",
-    "./js/brain.js": "./js/brain.js?v=04ddebbe58",
-    "./js/characters.js": "./js/characters.js?v=04ddebbe58",
-    "./js/coach-weights.js": "./js/coach-weights.js?v=04ddebbe58",
-    "./js/coach-words.js": "./js/coach-words.js?v=04ddebbe58",
-    "./js/coach.js": "./js/coach.js?v=04ddebbe58",
-    "./js/controls.js": "./js/controls.js?v=04ddebbe58",
-    "./js/cranes.js": "./js/cranes.js?v=04ddebbe58",
-    "./js/fauna.js": "./js/fauna.js?v=04ddebbe58",
-    "./js/finish.js": "./js/finish.js?v=04ddebbe58",
-    "./js/firebase-config.js": "./js/firebase-config.js?v=04ddebbe58",
-    "./js/firebase-room.js": "./js/firebase-room.js?v=04ddebbe58",
-    "./js/fx.js": "./js/fx.js?v=04ddebbe58",
-    "./js/geo.js": "./js/geo.js?v=04ddebbe58",
-    "./js/gorge.js": "./js/gorge.js?v=04ddebbe58",
-    "./js/growth.js": "./js/growth.js?v=04ddebbe58",
-    "./js/hex.js": "./js/hex.js?v=04ddebbe58",
-    "./js/hurry.js": "./js/hurry.js?v=04ddebbe58",
-    "./js/judge-weights.js": "./js/judge-weights.js?v=04ddebbe58",
-    "./js/judge.js": "./js/judge.js?v=04ddebbe58",
-    "./js/keeper.js": "./js/keeper.js?v=04ddebbe58",
-    "./js/levels.js": "./js/levels.js?v=04ddebbe58",
-    "./js/main.js": "./js/main.js?v=04ddebbe58",
-    "./js/marks.js": "./js/marks.js?v=04ddebbe58",
-    "./js/netplay.js": "./js/netplay.js?v=04ddebbe58",
-    "./js/online.js": "./js/online.js?v=04ddebbe58",
-    "./js/orders.js": "./js/orders.js?v=04ddebbe58",
-    "./js/pebble.js": "./js/pebble.js?v=04ddebbe58",
-    "./js/pixel.js": "./js/pixel.js?v=04ddebbe58",
-    "./js/props.js": "./js/props.js?v=04ddebbe58",
-    "./js/puzzle-worker.js": "./js/puzzle-worker.js?v=04ddebbe58",
-    "./js/puzzles.js": "./js/puzzles.js?v=04ddebbe58",
-    "./js/raise.js": "./js/raise.js?v=04ddebbe58",
-    "./js/reasons.js": "./js/reasons.js?v=04ddebbe58",
-    "./js/record.js": "./js/record.js?v=04ddebbe58",
-    "./js/reedplan.js": "./js/reedplan.js?v=04ddebbe58",
-    "./js/reeds.js": "./js/reeds.js?v=04ddebbe58",
-    "./js/runners.js": "./js/runners.js?v=04ddebbe58",
-    "./js/safely.js": "./js/safely.js?v=04ddebbe58",
-    "./js/setter.js": "./js/setter.js?v=04ddebbe58",
-    "./js/sightings.js": "./js/sightings.js?v=04ddebbe58",
-    "./js/solve.js": "./js/solve.js?v=04ddebbe58",
-    "./js/sprites.js": "./js/sprites.js?v=04ddebbe58",
-    "./js/stage.js": "./js/stage.js?v=04ddebbe58",
-    "./js/structures.js": "./js/structures.js?v=04ddebbe58",
-    "./js/taps.js": "./js/taps.js?v=04ddebbe58",
-    "./js/textures.js": "./js/textures.js?v=04ddebbe58",
-    "./js/three.js": "./js/three.js?v=04ddebbe58",
-    "./js/timber.js": "./js/timber.js?v=04ddebbe58",
-    "./js/tunes.js": "./js/tunes.js?v=04ddebbe58",
-    "./js/wildlife.js": "./js/wildlife.js?v=04ddebbe58",
-    "./js/world.js": "./js/world.js?v=04ddebbe58"
+    "./js/ahead.js": "./js/ahead.js?v=b2684685d3",
+    "./js/ai-worker.js": "./js/ai-worker.js?v=b2684685d3",
+    "./js/ai.js": "./js/ai.js?v=b2684685d3",
+    "./js/analysis.js": "./js/analysis.js?v=b2684685d3",
+    "./js/audio.js": "./js/audio.js?v=b2684685d3",
+    "./js/birds.js": "./js/birds.js?v=b2684685d3",
+    "./js/board.js": "./js/board.js?v=b2684685d3",
+    "./js/bow.js": "./js/bow.js?v=b2684685d3",
+    "./js/brain.js": "./js/brain.js?v=b2684685d3",
+    "./js/characters.js": "./js/characters.js?v=b2684685d3",
+    "./js/coach-weights.js": "./js/coach-weights.js?v=b2684685d3",
+    "./js/coach-words.js": "./js/coach-words.js?v=b2684685d3",
+    "./js/coach.js": "./js/coach.js?v=b2684685d3",
+    "./js/controls.js": "./js/controls.js?v=b2684685d3",
+    "./js/cranes.js": "./js/cranes.js?v=b2684685d3",
+    "./js/fauna.js": "./js/fauna.js?v=b2684685d3",
+    "./js/finish.js": "./js/finish.js?v=b2684685d3",
+    "./js/firebase-config.js": "./js/firebase-config.js?v=b2684685d3",
+    "./js/firebase-room.js": "./js/firebase-room.js?v=b2684685d3",
+    "./js/fx.js": "./js/fx.js?v=b2684685d3",
+    "./js/geo.js": "./js/geo.js?v=b2684685d3",
+    "./js/gorge.js": "./js/gorge.js?v=b2684685d3",
+    "./js/growth.js": "./js/growth.js?v=b2684685d3",
+    "./js/hex.js": "./js/hex.js?v=b2684685d3",
+    "./js/hurry.js": "./js/hurry.js?v=b2684685d3",
+    "./js/judge-weights.js": "./js/judge-weights.js?v=b2684685d3",
+    "./js/judge.js": "./js/judge.js?v=b2684685d3",
+    "./js/keeper.js": "./js/keeper.js?v=b2684685d3",
+    "./js/levels.js": "./js/levels.js?v=b2684685d3",
+    "./js/main.js": "./js/main.js?v=b2684685d3",
+    "./js/marks.js": "./js/marks.js?v=b2684685d3",
+    "./js/music.js": "./js/music.js?v=b2684685d3",
+    "./js/netplay.js": "./js/netplay.js?v=b2684685d3",
+    "./js/online.js": "./js/online.js?v=b2684685d3",
+    "./js/orders.js": "./js/orders.js?v=b2684685d3",
+    "./js/pebble.js": "./js/pebble.js?v=b2684685d3",
+    "./js/pixel.js": "./js/pixel.js?v=b2684685d3",
+    "./js/props.js": "./js/props.js?v=b2684685d3",
+    "./js/puzzle-worker.js": "./js/puzzle-worker.js?v=b2684685d3",
+    "./js/puzzles.js": "./js/puzzles.js?v=b2684685d3",
+    "./js/raise.js": "./js/raise.js?v=b2684685d3",
+    "./js/reasons.js": "./js/reasons.js?v=b2684685d3",
+    "./js/record.js": "./js/record.js?v=b2684685d3",
+    "./js/reedplan.js": "./js/reedplan.js?v=b2684685d3",
+    "./js/reeds.js": "./js/reeds.js?v=b2684685d3",
+    "./js/runners.js": "./js/runners.js?v=b2684685d3",
+    "./js/safely.js": "./js/safely.js?v=b2684685d3",
+    "./js/score.js": "./js/score.js?v=b2684685d3",
+    "./js/setter.js": "./js/setter.js?v=b2684685d3",
+    "./js/sightings.js": "./js/sightings.js?v=b2684685d3",
+    "./js/solve.js": "./js/solve.js?v=b2684685d3",
+    "./js/sprites.js": "./js/sprites.js?v=b2684685d3",
+    "./js/stage.js": "./js/stage.js?v=b2684685d3",
+    "./js/strings.js": "./js/strings.js?v=b2684685d3",
+    "./js/structures.js": "./js/structures.js?v=b2684685d3",
+    "./js/taps.js": "./js/taps.js?v=b2684685d3",
+    "./js/textures.js": "./js/textures.js?v=b2684685d3",
+    "./js/three.js": "./js/three.js?v=b2684685d3",
+    "./js/timber.js": "./js/timber.js?v=b2684685d3",
+    "./js/tunes.js": "./js/tunes.js?v=b2684685d3",
+    "./js/wildlife.js": "./js/wildlife.js?v=b2684685d3",
+    "./js/world.js": "./js/world.js?v=b2684685d3"
   }
 }
 </script>
-<script type="module" src="js/main.js?v=04ddebbe58"></script>
+<script type="module" src="js/main.js?v=b2684685d3"></script>
 <!-- stamp: end -->
 </body>
 </html>

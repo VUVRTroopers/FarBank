@@ -2,10 +2,11 @@
 // the form itself treat them as such; here they get their looks and their feel:
 //  - rails: a row of pegs to slide along (or tap), beside a picture that changes with them. Skill, a
 //    climb of ten, shows the crest there is to win, Board a small board that grows, Clock a dial that
-//    fills, Grade (of puzzles, ten as well) a paving stone with its numeral cut into it.
+//    fills, Trail (how hard to train, ten as well) the way up the gorge, with a flag as far as it goes.
 //  - seats: the two players' cards, to sit down at one, with a die between them for either.
 
-import { drawPortrait, icon, markArt, pegArt, studArt, numeral, numeralArt, numeralPeg, paintArt } from './sprites.js';
+import { drawPortrait, icon, markArt, pegArt, studArt, climbArt, numeralPeg, paintArt } from './sprites.js';
+import { GRADES } from './puzzles.js';
 import { levelName } from './levels.js';
 
 const SIZES = [7, 9, 11, 13];
@@ -91,8 +92,8 @@ const KINDS = {
     peg: (canvas, v, on) => paintArt(canvas, on ? markArt({ level: Number(v), size: sizeNow }, true) : studArt(Number(v)), on ? 2.5 : 1.5),
   },
   grade: {
-    value: v => numeral(Number(v)),
-    pic: (rail, v) => paintArt(rail.pic, numeralArt(Number(v)), 2),
+    value: v => GRADES[v].name,
+    pic: (rail, v) => paintArt(rail.pic, climbArt(Number(v)), 2),
     peg: (canvas, v, on) => paintArt(canvas, numeralPeg(on, Number(v)), !on ? 1.5 : tight() ? 2 : 2.5),
   },
   size: {

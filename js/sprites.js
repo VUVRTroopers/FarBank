@@ -790,32 +790,36 @@ export function pegArt(on, number) {
   return { w, h, px };
 }
 
-// ---- puzzles: Roman numerals, cut into a paving stone like the board's or into a peg ----------------
+// ---- training: the trail up the gorge, and Roman numerals cut into its pegs --------------------------
 
 const NUMERALS = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
-export const numeral = grade => NUMERALS[grade] || '';
-const CUT = {
-  I: ['##', '##', '##', '##', '##', '##', '##', '##'],
-  V: ['##..##', '##..##', '##..##', '##..##', '##..##', '.####.', '.####.', '..##..'],
-  X: ['##..##', '##..##', '.####.', '..##..', '..##..', '.####.', '##..##', '##..##'],
-};
+const numeral = grade => NUMERALS[grade] || '';
 const NICK = { I: ['#', '#', '#', '#', '#'], V: ['#.#', '#.#', '#.#', '#.#', '.#.'], X: ['#.#', '#.#', '.#.', '#.#', '#.#'] };
 const spell = (face, grade) => face.I.map((_, y) => [...numeral(grade)].map(c => face[c][y]).join('.'));
-const SLAB = [2, 4, 6, 8, 10, 12, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 12, 10, 8, 6, 4, 2];
-export function numeralArt(grade) {
-  const h = SLAB.length, w = 26, px = new Array(w * h).fill(null), rows = spell(CUT, grade), gold = grade === 10;
-  const on = (x, y) => SLAB[y] !== undefined && Math.abs(x + 0.5 - w / 2) < SLAB[y];
-  const x0 = Math.round((w - rows[0].length) / 2), y0 = Math.round((h - rows.length) / 2), cut = (x, y) => rows[y - y0]?.[x - x0] === '#';
+
+// The trail: ten stops from the river to the summit, trodden as far as the one chosen, where a flag flies.
+const STOPS = [[4, 23], [11, 22], [18, 21], [25, 20], [23, 17], [17, 16], [11, 15], [14, 12], [20, 10], [17, 6]];
+export function climbArt(grade) {
+  const w = 32, h = 26, px = new Array(w * h).fill(null), set = (x, y, c) => { if (x >= 0 && y >= 0 && x < w && y < h) px[y * w + x] = c; };
+  // the hill, wider and wider down to the river, with a shoulder on its left
+  const CRAG = [0, 0, 1, 0, 0, -1, 0, 1, 1, 0, -1, 0, 0], jut = y => (y > 5 && y < 18 ? CRAG[y % CRAG.length] : 0);
+  const left = y => Math.round(16 - (y - 4) * 0.68) + jut(y), right = y => Math.round(18 + (y - 4) * 0.64) + jut(y + 4);
+  const hill = (x, y) => y >= 4 && y < 25 && x >= left(y) && x <= right(y);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    if (!on(x, y)) continue;
-    const rim = !N4.every(([a, b]) => on(x + a, y + b)), lip = !rim && !N4.every(([a, b]) => on(x + 2 * a, y + 2 * b)), lit = (x + 0.5 - w / 2) * 0.6 + (y + 0.5 - h / 2);
-    if (gold) {                // the last of them in dark slate, its numeral gilded
-      px[y * w + x] = rim ? '#15131a' : cut(x, y) ? (cut(x, y - 1) ? '#ffcf5e' : '#fff0b0') : cut(x, y - 1) || cut(x - 1, y) ? '#2a2c38' : lip ? (lit < 0 ? '#7d8396' : '#353846') : (x * 7 + y * 5 + (x * y) % 5) % 11 ? '#4d5264' : '#454959';
-      continue;
-    }
-    px[y * w + x] = rim ? '#24150c' : cut(x, y) ? (cut(x, y - 1) && cut(x - 1, y) ? '#5a3820' : '#3a2413')
-      : cut(x, y - 1) || cut(x - 1, y) ? '#fbf1d8' : lip ? (lit < 0 ? '#efe2c2' : '#a08b66') : (x * 7 + y * 5 + (x * y) % 5) % 11 ? '#cdbf9f' : '#bfae8b';
+    if (!hill(x, y)) continue;
+    const rim = !N4.every(([a, b]) => hill(x + a, y + b)), lit = (x - left(y)) / (right(y) - left(y)), speck = (x * 7 + y * 5 + (x * y) % 5) % 9 === 0;
+    const grass = y > 17 + ((x * 3) % 5 < 2 ? 1 : 0);
+    set(x, y, rim ? '#24150c' : y > 22 && x < 9 ? (speck ? '#7fd0d8' : '#3f97a8')
+      : grass ? (lit < 0.3 ? '#a3bd58' : lit < 0.7 ? '#86a544' : '#66853a') : lit < 0.34 ? (speck ? '#cdbf9f' : '#dccfae') : lit < 0.68 ? (speck ? '#a89878' : '#bfae8b') : speck ? '#8a7a5e' : '#9b8a69');
   }
+  // the way up: what is walked in white, the rest a dotted line
+  for (let k = 1; k < STOPS.length; k++) {
+    const [x0, y0] = STOPS[k - 1], [x1, y1] = STOPS[k], m = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)), walked = k < grade;
+    for (let i = 0; i <= m; i++) if (walked || i % 3 === 1) set(Math.round(x0 + (x1 - x0) * i / m), Math.round(y0 + (y1 - y0) * i / m), walked ? '#fff6dc' : '#5a4a34');
+  }
+  const [fx, fy] = STOPS[grade - 1], gold = grade === STOPS.length;
+  for (let i = 0; i < 7; i++) set(fx, fy - i, '#24150c');
+  for (let j = 0; j < 4; j++) for (let i = 1; i <= 6 - Math.abs(1.5 - j) * 1.4; i++) set(fx + i, fy - 6 + j, gold ? (j < 2 ? '#ffe08a' : '#f0a92e') : j < 2 ? '#e2573f' : '#a8301f');
   return { w, h, px };
 }
 export function numeralPeg(on, grade) {
