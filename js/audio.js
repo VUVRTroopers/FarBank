@@ -410,17 +410,17 @@ export class Sound {
       // A new size of board (raise.js). The old one goes into the river: a slow tumble going down...
       case 'drop-away': {
         const span = opts.span || 0.6;
-        this.tone(t, { freq: 120, to: 54, gain: 0.16, attack: 0.05, decay: span });
+        this.tone(t, { freq: 120, to: 54, gain: 0.1, attack: 0.05, decay: span });
         for (let i = 0; i < 7; i++) this.tapAt(t + 0.04 + (i + Math.random() * 0.6) / 7 * span * 0.8, i % 2 === 0, 1.15 - 0.07 * i, 0.5 + Math.random() * 0.2);
         break;
       }
       case 'lay-out':   // ...the ground shifts, far down...
-        this.tone(t, { freq: 46, to: 62, gain: 0.16, attack: (opts.span || 0.8) * 0.5, decay: 0.45 });
+        this.tone(t, { freq: 46, to: 62, gain: 0.07, attack: (opts.span || 0.8) * 0.5, decay: 0.45 });
         break;
       case 'pier': {    // ...the four corners are set down, each a step up from the last...
         const up = [1, 1.122, 1.26, 1.498][(opts.k || 0) % 4];
-        this.tone(t, { freq: 104 * up, to: 58 * up, gain: 0.34, decay: 0.2 });
-        this.hit(t, { type: 'lowpass', freq: 520, q: 0.7, gain: 0.2, decay: 0.12 });
+        this.tone(t, { freq: 104 * up, to: 58 * up, gain: 0.13, decay: 0.2 });
+        this.hit(t, { type: 'lowpass', freq: 520, q: 0.7, gain: 0.15, decay: 0.12 });
         this.hit(t, { freq: 1900 * up, q: 3, gain: 0.07, decay: 0.03 });
         break;
       }
@@ -433,8 +433,8 @@ export class Sound {
         break;
       }
       case 'board-stands':   // it all settles, as when a whole game goes up
-        this.tone(t, { freq: 104, to: 60, gain: 0.2, decay: 0.22 });
-        this.hit(t, { type: 'lowpass', freq: 480, q: 0.7, gain: 0.13, decay: 0.18 });
+        this.tone(t, { freq: 104, to: 60, gain: 0.13, decay: 0.22 });
+        this.hit(t, { type: 'lowpass', freq: 480, q: 0.7, gain: 0.11, decay: 0.18 });
         break;
       case 'hover':
         this.tone(t, { freq: 1400 + Math.random() * 100, type: 'sine', gain: 0.025, decay: 0.03 });
