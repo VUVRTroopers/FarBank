@@ -866,7 +866,7 @@ function drawMove(fn) {
 }
 
 function playMove(cell) {
-  if (puzzling()) { solveMove(cell); return true; }
+  if (puzzling()) { solveMove(cell).catch(trippedUp); return true; }
   const g = app.game, p = g.toMove, ply = g.moves.length, lastQ = g.lastCell;
   // the coach judges the player's builds (not an opening made under the swap rule)
   const before = coachOn() && app.seats[p] === 'human' && !(ply === 0 && g.swapRule) ? posOf(g) : null;
@@ -2474,11 +2474,11 @@ async function solveMove(cell) {
   // say why, unless it only had to be filled in
   const best = explain(cells, n, p, v.best), plain = ['save', 'join', 'win'].includes(explain(cells, n, p, cell).kind) && S.q.toEnd && k > 0;
   if (k === 0) S.key = { here: cellName(n, v.best), why: best.text };
-  if (g.over || S.done) { solved(g); return; }
+  if (g.over || S.done) return solved(g);
   if (rest) {
     coachSays(fill(SAY.home, { why: explain(cells, n, p, cell).text }, cell + k));
     await beat(900);
-    if (live() && await buildHome(g, rest, live)) solved(g);
+    if (live() && await buildHome(g, rest, live)) return solved(g);
     return;
   }
   if (v.verdict === 'best' ? !plain : true) {
@@ -2571,6 +2571,14 @@ async function puzzleHint() {
   finally { if (app.puzzle === S) { app.hinting = false; updateTools(); } }
 }
 
+// Something went wrong on the way through one. It must never leave the player waiting: they get another.
+function trippedUp(err) {
+  stumbled('Training', err);
+  if (!puzzling()) return;
+  toast('That one tripped up. Here\'s another.');
+  skipPuzzle();
+}
+
 // Every move found. Where that wins the game the way across lights up from bank to bank.
 async function solved(g) {
   const S = app.puzzle, { q } = S, live = () => app.game === g && app.puzzle === S;
@@ -2579,7 +2587,7 @@ async function solved(g) {
   clearPending();
   stage.board.setHover(-1, WOOD, false);
   updateCards(); updateTools();
-  if (S.clean && q.grade < 10) setter.prepare(q.n, q.grade).then(() => { if (live()) setter.prepare(q.n, q.grade + 1).catch(() => {}); }, () => {});
+  if (S.harder) setter.prepare(q.n, q.grade).then(() => { if (live()) setter.prepare(q.n, q.grade + 1).catch(() => {}); }, () => {});
   if (g.over && !reducedMotion()) sound.music.lead(0.53);
   await sleep(reducedMotion() ? 150 : 450);
   if (!live()) return;
@@ -2589,14 +2597,17 @@ async function solved(g) {
   await sleep(reducedMotion() ? 200 : g.over ? 1100 : 700);
   if (!live()) return;
   showGoal();
-  drawPortrait($('solved-portrait'), KIND[q.toMove], { flush: true });
-  $('solved-title').textContent = S.clean ? 'Solved!' : 'Solved';
-  $('solved-title').className = `result-title ${KIND[q.toMove]}`;
-  $('solved-sub').textContent = fill(SAY.key, S.key);
-  paintGoal($('solved-goal'), { live: false });
-  $('pz-harder').hidden = !S.clean || q.grade >= 10;
-  $('pz-harder').textContent = `Try ${GRADES[q.grade + 1].name}`;
-  $('solved').hidden = false;
+  safely('What the end card says', () => {
+    const { harder } = S;
+    $('pz-harder').hidden = !harder;
+    if (harder) $('pz-harder').textContent = `Try ${harder.name}`;
+    $('solved-title').textContent = S.clean ? 'Solved!' : 'Solved';
+    $('solved-title').className = `result-title ${KIND[q.toMove]}`;
+    drawPortrait($('solved-portrait'), KIND[q.toMove], { flush: true });
+    paintGoal($('solved-goal'), { live: false });
+    $('solved-sub').textContent = fill(SAY.key, S.key);
+  });
+  $('solved').hidden = false;                            // and it comes whatever happens: it is the way on
   $('hud').classList.add('ended');
   measureAndLayout(true);
   announce(`Solved. ${$('solved-sub').textContent}`);

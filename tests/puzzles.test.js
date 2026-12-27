@@ -161,6 +161,14 @@ test('the marks tell how each move was found', async () => {
   T.trouble = 'shown'; T.missed(); assert.equal(T.found('best'), 'shown');
 });
 
+test('a clean solve leads on to the next stage, and the Summit is the end of the trail', () => {
+  const at = (grade, ...marks) => { const S = new Solve({ ...made(), grade }, setter); S.marks.push(...marks); return S.harder; };
+  for (let k = 1; k < GRADES.length - 1; k++) assert.equal(at(k, 'best').name, GRADES[k + 1].name);
+  assert.equal(at(GRADES.length - 1, 'best', 'strong'), null);
+  assert.equal(at(GRADES.length - 1, 'weak'), null);
+  assert.equal(at(1, 'best', 'weak'), null);
+});
+
 test('the menu names the ten stages of the trail as the game does', async () => {
   const { readFileSync } = await import('node:fs'), html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const names = GRADES.slice(1).map(g => g.name);

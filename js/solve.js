@@ -25,6 +25,8 @@ export class Solve {
   }
 
   get clean() { return this.marks.every(m => m === 'best' || m === 'strong'); }
+  // The next stage up the trail, for one solved cleanly; null at the Summit, where there is none.
+  get harder() { return this.clean && GRADES[this.q.grade + 1] || null; }
   get done() { return !this.q.toEnd && this.left <= 0; }        // one played to the end is done when the game is won
 
   // Once nothing can stop the player's chain there is nothing left to find, where the puzzle was all about getting
