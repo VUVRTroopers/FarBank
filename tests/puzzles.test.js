@@ -51,6 +51,29 @@ test('one played to the end is won by the strongest moves, in as many as it says
   }
 });
 
+test('whatever counts on the way to a sure win gets closer to it', async () => {
+  for (const grade of [1, 3, 4]) {
+    const q = await P.make({ n: 7, grade }), g = position(q);
+    let left = q.look.left, moves = 0;
+    while (!g.over && moves < 20) {
+      const look = await P.look(7, g.cells, q.toMove, grade), right = look.moves.filter(m => measure(m.w, look) !== 'weak'), m = right[right.length - 1];
+      assert.ok(look.left > 0 && look.left <= left, `${look.left} to go, from ${left}`);
+      left = look.left; moves++;
+      g.play(m.move);
+      if (!g.over) g.play(m.reply);
+    }
+    assert.equal(g.winner, q.toMove);
+    assert.ok(moves <= q.find + 1, `${moves} moves where ${q.find} would do`);
+  }
+});
+
+test('a move that wins later is told from one that throws the win away', async () => {
+  const q = await P.make({ n: 7, grade: 1 }), S = new Solve(q, { look: (...a) => P.look(...a), attempt: (...a) => P.attempt(...a) });
+  const g = position(q), m = q.look.moves.find(x => x.move === q.look.best);
+  for (const x of q.look.moves) { const v = await S.judge(Int8Array.from(g.cells), x.move); assert.ok(!v.still || v.verdict === 'weak'); }
+  assert.equal((await S.judge(Int8Array.from(g.cells), m.move)).still, false);
+});
+
 test('one already known is not set again', async () => {
   const q = await P.make({ n: 7, grade: 1 }), next = await P.make({ n: 7, grade: 1, known: [q.key] });
   assert.notEqual(next.key, q.key);
@@ -76,11 +99,11 @@ const setter = { looked: 0, tried: 0, look() { this.looked++; return Promise.res
 test('a move is measured, and its answer kept back where it would tell', async () => {
   const S = new Solve(made(), setter), cells = S.start();
   assert.equal(cells[0], WOOD); assert.equal(cells[48], STONE);
-  assert.deepEqual(await S.judge(cells, 24), { verdict: 'best', reply: 30, best: 24, tells: false });
+  assert.deepEqual(await S.judge(cells, 24), { verdict: 'best', reply: 30, best: 24, tells: false, still: false });
   assert.equal((await S.judge(cells, 25)).verdict, 'strong');
-  assert.deepEqual(await S.judge(cells, 10), { verdict: 'weak', reply: 24, best: 24, tells: true });
-  assert.deepEqual(await S.judge(cells, 12), { verdict: 'weak', reply: 33, best: 24, tells: false });
-  assert.deepEqual(await S.judge(cells, 20), { verdict: 'weak', reply: 40, best: 24, tells: false });
+  assert.deepEqual(await S.judge(cells, 10), { verdict: 'weak', reply: 24, best: 24, tells: true, still: false });
+  assert.deepEqual(await S.judge(cells, 12), { verdict: 'weak', reply: 33, best: 24, tells: false, still: false });
+  assert.deepEqual(await S.judge(cells, 20), { verdict: 'weak', reply: 40, best: 24, tells: false, still: false });
   await S.judge(cells, 20);
   assert.equal(setter.tried, 1, 'one tried before is remembered');
 });

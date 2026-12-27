@@ -17,16 +17,16 @@ import { HexGame, WOOD, STONE, EMPTY } from './hex.js';
 import { explain } from './reasons.js';
 
 // to: how many moves from the win; or full: how much of the board is taken, and find: moves to find.
-// fits: how many moves may count as right. near: how far below the strongest one of them may be (as chances
-// of winning). beyond: the answer must be more than this (kinds of reason, see reasons.js).
+// fits: how many moves may count as right. near: how far short of the strongest one of them may fall, in
+// chances of winning; or, on the way to a sure win, how many moves longer it may take. beyond: the answer must be more than this (kinds of reason, see reasons.js).
 // unseen: the answer should not be the first move that comes to mind.
 const REFLEX = ['save', 'win', 'stop'], SMALL = [...REFLEX, 'join'];     // needing no thought, and hardly any
 export const GRADES = [null,
-  { to: [1, 2], fits: 5, near: 0.25, beyond: [] },
-  { to: [2, 3], fits: 4, near: 0.22, beyond: REFLEX },
-  { to: [3, 4], fits: 3, near: 0.18, beyond: REFLEX },
-  { to: [4, 5], fits: 2, near: 0.15, beyond: SMALL },
-  { to: [5, 12], fits: 2, near: 0.12, beyond: SMALL },
+  { to: [1, 2], fits: 5, near: 1, beyond: [] },
+  { to: [2, 3], fits: 4, near: 1, beyond: REFLEX },
+  { to: [3, 4], fits: 3, near: 1, beyond: REFLEX },
+  { to: [4, 5], fits: 2, near: 0, beyond: SMALL },
+  { to: [5, 12], fits: 2, near: 0, beyond: SMALL },
   { full: [0.2, 0.34], find: [2, 2], fits: 4, near: 0.14, beyond: SMALL },
   { full: [0.14, 0.26], find: [2, 3], fits: 3, near: 0.12, beyond: SMALL },
   { full: [0.1, 0.2], find: [2, 3], fits: 3, near: 0.1, beyond: SMALL },
@@ -35,6 +35,7 @@ export const GRADES = [null,
 ];
 const SAME = 0.02;             // a move this close to the strongest is as strong
 const CLEAR = 0.05;            // and in a puzzle those that count stand out from the rest by this much
+const LONGER = 0.88;           // what a move is worth, at most, that may still win but isn't on the short way
 const LOOK = 2400, AFTER = 800;   // positions looked at: before a move, and after each one tried,
 const SURER = 2800, AGAIN = 3;    // and after the leading ones, a second time, where there is no proof to go by
 const NOW = 2, SOON = 1;
@@ -51,8 +52,10 @@ export function lineIn(ws, near, fits, clear = CLEAR) {
   return line;
 }
 
-// How a move worth w measures up in a position that has been looked at: 'best', 'strong' or 'weak'.
+// How a move worth w measures up in a position that has been looked at: 'best', 'strong' or 'weak'. A weak
+// one can still win where the win is sure (`still`): there is only a shorter way.
 export const measure = (w, look) => (w >= look.value - SAME ? 'best' : w >= look.line ? 'strong' : 'weak');
+export const still = (w, look) => look.left > 0 && w >= LONGER - SAME && w < look.line;
 
 const hash = text => { let h = 5381; for (let i = 0; i < text.length; i++) h = Math.imul(h, 33) ^ text.charCodeAt(i); return (h >>> 0).toString(36); };
 export const puzzleKey = (n, cells) => n.toString(36) + hash(Array.from(cells).join(''));
@@ -134,18 +137,19 @@ export function createPuzzler({ judge = null, slice = 40 } = {}) {
     const moves = [], { near } = GRADES[grade], sorted = () => moves.sort((a, b) => b.w - a.w);
     const line = () => lineIn(sorted().map(m => m.w), near, most || 4);
     const won = move => { const after = Int8Array.from(cells); after[move] = p; return { move, w: 0.99, reply: answer(n, after, p, -1) }; };
-    if (home) moves.push(...home.sure.map(won));
+    // on the way to a sure win the moves are told apart by how long they leave it, and getting no closer won't do
+    const whole = home && F.gaps(cells, p) >= 0, worth = left => (left === home.left ? 0.99 : left <= home.left + near && !whole ? 0.94 : LONGER);
+    if (home) home.sure.forEach((move, k) => moves.push({ ...won(move), w: worth(home.lefts[k]) }));
     for (const move of new Set([...eyed, ...s.moves.map(m => m.move)])) {
       if (moves.length >= (home ? home.sure.length + 3 : TRIED)) break;
       if (moves.some(m => m.move === move)) continue;
       moves.push(await attempt(n, cells, p, move, rank));
       if (most && !home && moves.length > most && !line()) return null;
     }
-    if (home) {                // played to the end, whatever counts has to stay won; the strongest is the shortest way
-      const low = Math.max(0.85, 0.99 - near), ok = moves.filter(m => m.w >= low);
-      if (most && (ok.length > most || moves.some(m => m.w < low && m.w >= low - CLEAR))) return null;
+    if (home) {
+      for (const m of moves) if (!home.sure.includes(m.move)) m.w = Math.min(m.w, LONGER);
       sorted().sort((a, b) => (b.move === home.move) - (a.move === home.move));
-      return { value: 0.99, best: home.move, line: low, moves, left: home.left + 1 };
+      return { value: 0.99, best: home.move, line: 0.92, moves, left: home.left + 1 };
     }
     for (const m of sorted().slice(0, AGAIN)) Object.assign(m, await attempt(n, cells, p, m.move, rank, SURER));
     const at = line();
@@ -236,6 +240,7 @@ export function createPuzzler({ judge = null, slice = 40 } = {}) {
   // leading ones had, if it does well enough to be one of them.
   async function judgeMove(n, cells, p, move, look) {
     const m = await attempt(n, cells, p, move, NOW);
+    if (look.left && m.reply >= 0) return { ...m, w: Math.min(m.w, LONGER) };      // the sure ones are all known
     return measure(m.w, look) === 'weak' || m.reply < 0 ? m : attempt(n, cells, p, move, NOW, SURER);
   }
 

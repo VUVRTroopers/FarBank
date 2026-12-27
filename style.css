@@ -686,6 +686,9 @@ fieldset.seg:disabled { opacity: 0.45; }
 }
 /* the pegs go under what they say */
 @media (max-width: 560px) {
+  .solved .wide { display: none; }
+  .solved .result-actions { flex-wrap: nowrap; }
+  .solved .wbtn { padding-left: 12px; padding-right: 12px; }
   .rail-in { grid-template-columns: 84px minmax(0, 1fr); }
   .rail-face { grid-row: 1 / span 2; }
   .rail-says { display: flex; align-items: baseline; gap: 8px; padding-left: 12.5%; margin-left: -12px; }
@@ -739,6 +742,7 @@ fieldset.seg:disabled { opacity: 0.45; }
   .who .name { font-size: 15px; }
   .card.crested .name { margin-bottom: 7px; }
   .clock { font-size: 16px; padding: 1px 4px; }
+  .toast { max-width: calc(100% - 2 * min(210px, 26vw) - 44px); padding: 6px 12px; font-size: 14px; }     /* between the cards */
   .toast, .hud.coached .toast { top: calc(var(--bar-h) + 24px); }
   .hud.solving .toast { top: calc(var(--bar-h) + 36px); }
   .odds { margin-top: 4px; }

@@ -1,7 +1,7 @@
 // A puzzle being solved: which moves have been found, how each one tried measures up, and what comes back.
 // It keeps no board of its own: main.js plays the moves, and asks here what became of them.
 
-import { measure } from './puzzles.js';
+import { measure, still } from './puzzles.js';
 
 const keyOf = cells => cells.join('');
 
@@ -52,14 +52,15 @@ export class Solve {
     return look;
   }
 
-  // The player has built on `move`: { verdict: 'best' | 'strong' | 'weak', reply, best, tells }. `tells`: the
-  // reply is one of the very moves to find, so showing it would give the puzzle away.
+  // The player has built on `move`: { verdict: 'best' | 'strong' | 'weak', reply, best, tells, still }. `tells`:
+  // the reply is one of the very moves to find, so showing it would give the puzzle away. `still`: a weak move
+  // that wins as well, only later.
   async judge(cells, move) {
     const { n, toMove } = this.q, look = await this.at(cells);
     let m = look.moves.find(x => x.move === move);
     if (!m) { m = await this.setter.attempt(n, cells, toMove, move, look); look.moves.push(m); }
     const tells = look.moves.some(x => x.move === m.reply && measure(x.w, look) !== 'weak');
-    return { verdict: measure(m.w, look), reply: m.reply, best: look.best, tells };
+    return { verdict: measure(m.w, look), reply: m.reply, best: look.best, tells, still: still(m.w, look) };
   }
 
   found(verdict) {
@@ -70,15 +71,6 @@ export class Solve {
     return mark;
   }
   missed() { if (this.trouble !== 'shown') this.trouble = 'missed'; }
-
-  // A move let through that turns out, once it is answered, to have given the win away: not found after all.
-  async unfound(cells, move) {
-    this.marks.pop();
-    this.left++;
-    this.trouble = 'missed';
-    const look = await this.at(cells), m = look.moves.find(x => x.move === move);
-    if (m) m.w = 0;
-  }
 
   // Where to look, without giving it away: the strongest move among a few that aren't.
   async nudge(cells, k = 4) {

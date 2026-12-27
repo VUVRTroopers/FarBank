@@ -2422,8 +2422,8 @@ async function solveMove(cell) {
     sound.play('missed', { on: KIND[p] });
     const slip = critique(cells, n, p, cell, v.best, lastQ), telling = slip && slip.kind !== 'cut' ? slip.text : '';
     const names = { them: `the ${NAME[other(p)]}`, reply: v.reply >= 0 ? cellName(n, v.reply) : '' };
-    const shows = v.reply >= 0 && !v.tells && !g.over;
-    coachSays(telling || (shows ? fill(SAY.notThat, names, cell) : fill(SAY.notYet, {}, cell)));
+    const shows = v.reply >= 0 && !v.tells && !v.still && !g.over;
+    coachSays(telling || (v.still ? fill(SAY.longer, {}, cell) : shows ? fill(SAY.notThat, names, cell) : fill(SAY.notYet, {}, cell)));
     await beat(500);
     if (!live()) return;
     const answered = shows && answerMove(v.reply);
@@ -2446,20 +2446,6 @@ async function solveMove(cell) {
   await beat(750);
   if (!live()) return;
   answerMove(v.reply);
-  // played to the win, a move that was only strong can turn out to have let it slip
-  if (S.q.toEnd && v.verdict === 'strong') {
-    const now = await S.at(g.cells).catch(() => null);
-    if (!live()) return;
-    if (now && now.value < 0.5) {
-      await S.unfound(cells, cell);
-      if (!live()) return;
-      sound.play('missed', { on: KIND[p] });
-      coachSays(fill(v.tells ? SAY.notYet : SAY.notThat, { them: `the ${NAME[other(p)]}`, reply: cellName(n, v.reply) }, cell));
-      await beat(1300);
-      if (live()) { takeOff(2); showGoal(); }
-      return;
-    }
-  }
   await beat(260);
   if (!live()) return;
   S.busy = false;

@@ -160,6 +160,8 @@ export const SAY = {
   notThat: ['Not that one: {them} answers at {reply}.', '{Them} has {reply} against that. Look again.', 'There\'s better: that lets {them} in at {reply}.'],
   // the same, where {reply} would give the puzzle away: it is the very cell to find
   notYet: ['Not that one. Look again.', 'There\'s a stronger move here. Look again.', 'Good try, but there\'s better.'],
+  // and where it wins as well, only later
+  longer: ['You\'d still win from there, but there\'s a shorter way.', 'That keeps the win, but something gets you there sooner.'],
   oneOfThese: ['It\'s one of these.'],
   // on the card at the end, for the first move of the puzzle
   key: ['{here} was the key. {why}'],

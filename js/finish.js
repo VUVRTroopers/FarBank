@@ -60,19 +60,20 @@ export function createFinisher(n) {
   }
 
   // The move for p, to play now, that leaves the shortest unstoppable chain, how many links that leaves,
-  // and every move that leaves such a chain: { move, left, sure }, or null.
+  // and every move that leaves such a chain with, in `lefts`, how many links each would leave:
+  // { move, left, sure, lefts }, or null.
   function finish(position, p) {
     const cells = Int8Array.from(position);
     let best = null;
-    const sure = [];
+    const sure = [], lefts = [];
     for (let i = 0; i < S; i++) {
       if (cells[i] !== EMPTY) continue;
       cells[i] = p;
       const left = gaps(cells, p);
       cells[i] = EMPTY;
       if (left < 0) continue;
-      sure.push(i);
-      if (!best || left < best.left) best = { move: i, left, sure };
+      sure.push(i); lefts.push(left);
+      if (!best || left < best.left) best = { move: i, left, sure, lefts };
     }
     return best;
   }
