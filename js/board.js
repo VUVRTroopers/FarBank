@@ -14,6 +14,7 @@ import { Wildlife } from './wildlife.js';
 import { safely, stumbled, ForShow } from './safely.js';
 import * as Tm from './timber.js';
 import { assemblyPace } from './tunes.js';
+import { inRuns } from './raise.js';
 
 const FWD = [0, 1, 5];                  // DIRS indices that own a connector (the other three are opposites)
 const K = Tm.K;                         // overall piece scale
@@ -163,6 +164,8 @@ export class Board3D {
 
   build(n) {
     for (const o of [...this.root.children]) this.root.remove(o);
+    for (const m of [this.columns, this.heat, ...(this.borders || []).flatMap(b => b.whole)]) if (m) m.geometry.dispose();
+    this.heat = null; this.heatSpots = null;      // made to the board's size when the coach first asks for it
     this.tweens.clear();
     this.n = n;
     const L = this.layout = new Layout(n);
@@ -181,6 +184,8 @@ export class Board3D {
     const r0 = rng(n * 31);
     const colGeo = hexPrism(HEX_R * 0.955, 7, 1.6);
     const cols = this.columns = new THREE.InstancedMesh(colGeo, [this.mat.top, this.mat.side], N + skirt.length);
+    cols.frustumCulled = false;         // (they may be anywhere while the board goes up)
+    this.air = null;                    // each column's height, width and length while it falls into place, see fly()
     const o = new THREE.Object3D(), tint = new THREE.Color();
     this.colRot = new Float32Array(N + skirt.length);
     const tiles = this.pickTiles(n), tileAttr = new Float32Array((N + skirt.length) * 2);
@@ -243,6 +248,7 @@ export class Board3D {
     const outward = { near: [-0.5, SQ3 / 2], far: [0.5, -SQ3 / 2], up: [-0.5, -SQ3 / 2], down: [0.5, SQ3 / 2] };
     this.outward = outward;
     this.edgeMeshes = {};
+    this.borders = [];                  // how each border comes apart into lengths, for when it goes up (raise.js)
     const R = HEX_R;
     // At its two sharp corners (left and right) the borders run on past the cells to end inside a pier; at
     // the two wide ones they already reach it (see buildPiers).
@@ -268,7 +274,8 @@ export class Board3D {
       }
       // a dark bed under the boards (no glimpse of the gorge through the gaps), dropping away as a timber
       // crib face where the landing meets the river at either end
-      parts.push(part(box(len, 0.05, K.kerbIn - K.landIn), { color: 0x2b170d, at: [0, K.landTop - K.plankH - 0.025, (K.landIn + K.kerbIn) / 2] }));
+      const lengths = Math.round(len / 1.15), bed = len / lengths;
+      for (let s = 0; s < lengths; s++) parts.push(part(box(bed, 0.05, K.kerbIn - K.landIn), { color: 0x2b170d, at: [(s + 0.5) * bed - len / 2, K.landTop - K.plankH - 0.025, (K.landIn + K.kerbIn) / 2] }));
       for (const e of [-1, 1]) {
         for (let y = K.landTop - K.plankH, k = 0; y > -1.6; y -= 0.17, k++) {
           parts.push(part(box(0.1, 0.15, K.kerbIn - K.landIn), { color: k % 2 ? 0x4a2a17 : 0x553119, at: [e * (len / 2 - 0.05), y - 0.075, (K.landIn + K.kerbIn) / 2] }));
@@ -314,11 +321,13 @@ export class Board3D {
           parts.push(part(box(0.07, K.top - K.landTop + 0.01, 0.045), { color: 0x4a2a16, at: [-len / 2 + (s + f) * sl, (K.top + K.landTop) / 2, K.kerbIn - 0.022] }));
         }
       }
-      const m = add(merge(parts), this.mat.piece);
+      const { geo, runs } = inRuns(parts, len, lengths);
+      const m = add(geo, this.mat.piece);
       m.position.set(mid.x + sharp[side][0] * more / 2, 0, mid.z + sharp[side][1] * more / 2);
       // local x runs along the edge, v = (√3/2, 1/2); local +z points out of the board
       m.rotation.y = -Math.atan2(0.5, SQ3 / 2) + (side === 'far' ? Math.PI : 0);
       this.edgeMeshes[side] = [m];
+      this.borders.push({ player: WOOD, len, lengths, whole: [m], runs });
     }
     // Mason's ends: a crenellated parapet crowning a stone wall that rises sheer from the river. A paved
     // ledge, a step below the cells, runs from the wall in to the edge cells and fills the notches between
@@ -332,12 +341,16 @@ export class Board3D {
       const len = n + 0.3 + more;
       const inner = R * 0.48, wallIn = R, outer = R + PARAPET.depth;   // distances out from the edge cells' centres
       // the wall and its ledge, down below the water (uv in world units: the courses run on unbroken)
-      const ledge = worldBox(len, PARAPET.ledge + 7, outer - inner, [0, (PARAPET.ledge - 7) / 2, sgn * (inner + outer) / 2]);
-      const wall = worldBox(len, PARAPET.top - PARAPET.ledge, outer - wallIn, [0, (PARAPET.top + PARAPET.ledge) / 2, sgn * (wallIn + outer) / 2]);
+      const stretch = (a, b) => [        // the two of them from a to b along the border
+        worldBox(b - a, PARAPET.ledge + 7, outer - inner, [(a + b) / 2, (PARAPET.ledge - 7) / 2, sgn * (inner + outer) / 2]),
+        worldBox(b - a, PARAPET.top - PARAPET.ledge, outer - wallIn, [(a + b) / 2, (PARAPET.top + PARAPET.ledge) / 2, sgn * (wallIn + outer) / 2]),
+      ];
       const rotY = -Math.atan2(-0.5, SQ3 / 2);
-      const meshes = [ledge, wall].map(g => { const m = add(g, this.mat.masonry); m.position.set(mid.x, 0, mid.z); m.rotation.y = rotY; return m; });
+      const meshes = stretch(-len / 2, len / 2).map(g => { const m = add(g, this.mat.masonry); m.position.set(mid.x, 0, mid.z); m.rotation.y = rotY; return m; });
       const cz = sgn * (wallIn + outer) / 2;
-      const caps = [part(box(len + 0.08, 0.06, PARAPET.depth + 0.06), { color: 0x9fb0c8, at: [0, PARAPET.top + 0.03, cz] })];
+      const lengths = Math.round(len / 1.15), cl = (len + 0.08) / lengths;
+      const caps = [];
+      for (let s = 0; s < lengths; s++) caps.push(part(box(cl, 0.06, PARAPET.depth + 0.06), { color: 0x9fb0c8, at: [(s + 0.5) * cl - (len + 0.08) / 2, PARAPET.top + 0.03, cz] }));
       // merlons between the piers, evenly
       const m0 = (n - 1) / 2 + PIER.meets.wide - 0.24, m1 = (n - 1) / 2 + PIER.meets.sharp - 0.24, shift = sgn * more / 2;
       const merlons = Math.round((m0 + m1) / 0.75) + 1;
@@ -347,9 +360,11 @@ export class Board3D {
         caps.push(part(box(0.26, 0.11, PARAPET.depth), { color: k % 2 ? 0x8a9bb5 : 0x95a6bf, at: [x, PARAPET.top + 0.115, cz] }));
         stands.push([mid.x + x * Math.cos(rotY) + cz * Math.sin(rotY), PARAPET.top + 0.17, mid.z - x * Math.sin(rotY) + cz * Math.cos(rotY)]);
       }
-      const cap = add(merge(caps), this.mat.piece);
+      const { geo, runs } = inRuns(caps, len, lengths);
+      const cap = add(geo, this.mat.piece);
       cap.position.set(mid.x, 0, mid.z); cap.rotation.y = rotY;
       this.edgeMeshes[side] = [...meshes, cap];
+      this.borders.push({ player: STONE, len, lengths, whole: [cap, ...meshes], runs, stretch, top: PARAPET.top });
     }
     this.edgeLine = side => {
       const fixed = side === 'near' ? ['c', 0] : side === 'far' ? ['c', n - 1] : side === 'up' ? ['r', 0] : ['r', n - 1];
@@ -364,6 +379,7 @@ export class Board3D {
   buildPiers() {
     const L = this.layout, n = this.n, w = this.world;
     this.lanterns = [];
+    this.piers = [];
     for (const [p, o] of [[L.pos(0, 0), [-1, 0]], [L.pos(0, n - 1), [0, -1]], [L.pos(n - 1, n - 1), [1, 0]], [L.pos(n - 1, 0), [0, 1]]]) {
       const x = p.x + o[0] * PIER.sharp, z = p.z + o[1] * PIER.wide, circ = a => a * 2 / SQ3;
       const shaft = new THREE.Mesh(hexShaft(circ(PIER.a), PIER.top, 7), this.mat.masonry);
@@ -382,10 +398,12 @@ export class Board3D {
       const glass = new THREE.Mesh(w.geo.lanternGlass, this.mat.glass);
       post.add(glass);
       this.root.add(post);
+      this.piers.push({ x, z, top: PIER.top, shaft, crown: [crown, post] });
       const lp = new THREE.Vector3(0.29, 0.87, 0).applyEuler(post.rotation).add(post.position);
       const light = new THREE.PointLight(0xffb060, 0, 4.5, 2);
       light.position.copy(lp);
       w.addLamp(light, 2.2, 0.12, 'lantern');
+      this.piers[this.piers.length - 1].lamp = w.lamps[w.lamps.length - 1];
       this.lanterns.push({ post, light, glass });
     }
   }
@@ -511,7 +529,7 @@ export class Board3D {
 
   showLabels(on, unitsPerArtPixel) {
     for (const s of this.labels) {
-      s.visible = on;
+      s.visible = on && !this.air;
       const [w, h] = s.userData.px;
       s.scale.set(w * unitsPerArtPixel, h * unitsPerArtPixel, 1);
     }
@@ -579,6 +597,24 @@ export class Board3D {
       this.heat.setMatrixAt(k++, _o.matrix);
     }
     this.heat.instanceMatrix.needsUpdate = true;
+  }
+
+  // The columns come loose, for a board going up or coming down (raise.js): how high above its place each
+  // stands (y), how much of its width (w) and of its length (h) it has. Its top stays where it is as it
+  // grows longer. With `on` false they are all back in their places.
+  fly(on) {
+    const N = this.n * this.n;
+    this.air = on ? { y: new Float32Array(N), w: new Float32Array(N).fill(1), h: new Float32Array(N).fill(1) } : null;
+    for (let i = 0; i < N; i++) this.writeColumn(i);
+    this.columns.instanceMatrix.needsUpdate = true;
+  }
+
+  writeColumn(i) {
+    const p = this.layout.posOf(i), a = this.air;
+    _o.position.set(p.x, this.lift[i] + (a ? a.y[i] : 0), p.z); _o.rotation.set(0, this.colRot[i], 0);
+    if (a) _o.scale.set(a.w[i], a.h[i], a.w[i]); else _o.scale.set(1, 1, 1);
+    _o.updateMatrix();
+    this.columns.setMatrixAt(i, _o.matrix);
   }
 
   setLift(i, y) { this.liftTarget[i] = y; this.active.add(i); }
@@ -1019,9 +1055,7 @@ export class Board3D {
         if (Math.abs(this.liftTarget[i] - this.lift[i]) < 0.0005 && Math.abs(this.liftV[i]) < 0.005) {
           this.lift[i] = this.liftTarget[i]; this.liftV[i] = 0; this.active.delete(i);
         }
-        const p = this.layout.posOf(i);
-        _o.position.set(p.x, this.lift[i], p.z); _o.rotation.set(0, this.colRot[i], 0); _o.scale.set(1, 1, 1); _o.updateMatrix();
-        cols.setMatrixAt(i, _o.matrix);
+        this.writeColumn(i);
         const st = this.pieceState[i];
         if (st) {
           for (const q of st.parts) this.writePart(q, q.s ?? 1);

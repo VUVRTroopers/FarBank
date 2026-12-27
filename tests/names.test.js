@@ -95,7 +95,7 @@ export function unknown(src) {
   for (const m of s.matchAll(/(?<![\w$]|(?<!\.\.)\.)[A-Za-z_$][\w$]*/g)) {
     const w = m[0], end = m.index + w.length;
     if (WORDS.has(w) || known.has(w) || BROWSER.has(w) || w in globalThis) continue;
-    const before = s.slice(Math.max(0, m.index - 40), m.index), after = s.slice(end, end + 40);
+    const before = s.slice(Math.max(0, m.index - 200), m.index), after = s.slice(end, end + 40);
     if (/^\s*:(?!:)/.test(after) && /[{,]\s*$/.test(before)) continue;                             // a key of an object
     const open = /^\s*\(/.exec(after);
     if (open) { const e = closing(s, end + open[0].length - 1); if (/^\s*\{/.test(s.slice(e + 1, e + 6))) continue; }   // a method being made
@@ -114,5 +114,6 @@ test('every name a file uses is declared, imported or built in', () => {
 test('the check notices a forgotten import', () => {
   assert.deepEqual(unknown("import { plan } from './growth.js';\nconst c = FLOWER.seed; plan(c);"), ['FLOWER']);
   assert.deepEqual(unknown('const p = plan(1), b = `${new Birds(p)} FLOWER`; // FLOWER\n/* Runners */ b.moss();'), ['plan', 'Birds']);
+  assert.deepEqual(unknown(`const o = {\n  a: 1,${' '.repeat(60)}// lined up\n  b: 2,\n};\no.a = FLOWER;`), ['FLOWER']);
   assert.deepEqual(unknown("import * as T from './t.js';\nclass A { x = 1; go({ a, b = 2 }, ...rest) { for (const [k, v] of rest) T.f({ FLOWER: a + b, v }, k => k / 2); } }\nnew A();"), []);
 });

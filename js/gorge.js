@@ -120,6 +120,12 @@ export const GORGE = {
     S.hit(t, { type: 'lowpass', freq: 900, q: 0.6, gain: 0.05, attack: 0.003, decay: 0.06, dest });
     for (let i = 0, d = 0.16; i < int(1, 3); i++, d += rand(0.07, 0.13)) drop(S, t + d, hz(S, k + int(1, 4)), { gain: 0.022, len: 0.035, slap: 0, dest });
   },
+  // A piece of the old board going under (raise.js): one low round drop, a few a second at most.
+  'drop-in'(S, t, o) {
+    if (S.ctx.currentTime - (S.lastDropIn || 0) < 0.07) return;
+    S.lastDropIn = S.ctx.currentTime;
+    drop(S, t, hz(S, int(-7, -2)), { gain: 0.07, len: 0.085, rise: 0.7, slap: 0.25, dest: place(S, o) });
+  },
   // Anything small and alive going in: a frog, a fish.
   plop(S, t, o) {
     const dest = place(S, o);

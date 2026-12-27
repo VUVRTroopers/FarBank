@@ -68,7 +68,6 @@ const app = {
   skipCelebration: null,  // while the win plays out: jump to its end, or (new game) drop it
   cancelCelebration: null,
   saved: null,           // a game in progress found at start-up
-  fade: null,
   swapNudged: false,
   tapTold: false,
   signBottom: 0,         // where the turn sign rested when the board was last framed
@@ -183,9 +182,8 @@ function dayInfo(g, k) {
   return { progress, sides: c.sides[k] };
 }
 
-function updateLight(instant = false) {
+function updateLight(instant = false, g = app.game) {
   if (!stage) return;
-  const g = app.game;
   const k = g ? (app.review >= 0 ? app.review : g.moves.length) : 0;
   const info = g ? dayInfo(g, k) : null;
   if (app.settings.light === 'passing') stage.world.setTimePreset(timeAt(info ? info.progress : 0), instant);
@@ -547,19 +545,32 @@ function seatsFor(setup) {
   return { side, seats: { [side]: 'human', [other(side)]: 'cpu' } };
 }
 
-async function fadeRebuild(n) {
-  if (stage.n === n) return;
-  await fadeTo(1, 0.22);
-  stage.build(n);
-  measureAndLayout();
-  await fadeTo(0, 0.45);
+// Put up the board for a game of size n, if it isn't the one that stands: the old one drops away and the
+// new one falls into place (raise.js), under the light of the game to come (`g`; none for a new one).
+async function putUpBoard(n, g = null) {
+  if (stage.n === n && !stage.raising.busy) return;
+  const laid = () => updateLight(false, g);
+  if (reducedMotion() || document.hidden) { stage.raising.finish(); if (stage.n !== n) stage.build(n); measureAndLayout(); laid(); return; }
+  await stage.raising.to(n, { measure: () => measureAndLayout(), laid });
 }
 
-function fadeTo(v, dur) {
-  return new Promise(resolve => {
-    if (reducedMotion()) { stage.pr.post.uniforms.fade.value = v; resolve(); return; }
-    app.fade = { from: stage.pr.post.uniforms.fade.value, to: v, t: 0, dur, resolve };
-  });
+// A game's pieces go up at speed, in the order they were played, with the day passing over them. `on` says
+// whether it is still wanted. Resolves to false if it stopped being so on the way.
+async function putUpPieces(g, pieces, on) {
+  const board = stage.board;
+  board.sync(new Int8Array(g.size));
+  board.setLastMove(-1);
+  updateLight();
+  const span = clamp(pieces.length * 0.05, 0.4, 1.8);
+  setSign('', null, { swing: false });
+  hudBack();
+  sound.play('assemble', { pieces, span });
+  board.assemble(pieces, span);
+  while (on() && board.tweens.busy) {
+    setSign(countMoves(board.cells.reduce((k, c) => k + (c !== EMPTY), g.moves.length - pieces.length)), null, { swing: false });
+    await sleep(40);
+  }
+  return on();
 }
 
 async function newGame(setup, opts = {}) {
@@ -598,7 +609,7 @@ async function setUpGame(setup, opts) {
   app.saved = saved;
   $('hud').classList.add('aside');                 // the sign and toolbar stay away until there is a turn to show
   showHud();
-  await fadeRebuild(setup.n);
+  await putUpBoard(setup.n, opts.game);
   if (menuLeaving()) await sleep(240);             // let the menu clear the board before anything happens on it
   if (app.startTok !== startTok) return;
   const g = app.game = opts.game || new HexGame({ n: setup.n, swap: setup.swap });
@@ -624,19 +635,7 @@ async function setUpGame(setup, opts) {
   // Someone else's game goes up at speed, in the order it was played, with the day passing over it.
   const pieces = opts.assemble && !reducedMotion() ? piecesOf(g) : [];
   if (pieces.length) {
-    board.sync(new Int8Array(g.size));
-    board.setLastMove(-1);
-    updateLight();
-    const span = clamp(pieces.length * 0.05, 0.4, 1.8);
-    setSign('', null, { swing: false });
-    hudBack();
-    sound.play('assemble', { pieces, span });
-    board.assemble(pieces, span);
-    while (app.game === g && app.startTok === startTok && board.tweens.busy) {
-      setSign(countMoves(board.cells.reduce((k, c) => k + (c !== EMPTY), g.moves.length - pieces.length)), null, { swing: false });
-      await sleep(40);
-    }
-    if (app.game !== g || app.startTok !== startTok) return;
+    if (!await putUpPieces(g, pieces, () => app.game === g && app.startTok === startTok)) return;
   } else board.sync(g.cells);
   board.setLastMove(g.lastCell);
   app.clock = opts.clock !== undefined ? opts.clock : setup.clock > 0 && setup.mode !== 'watch' ? { [WOOD]: setup.clock * 60000, [STONE]: setup.clock * 60000 } : null;
@@ -682,14 +681,36 @@ function resume(saved) {
   // help already used in this game still counts; a game saved before crests existed may have had some
   app.aided = new Set(Array.isArray(saved.aided) ? saved.aided.filter(x => x === 'hint' || x === 'undo') : ['earlier']);
   app.newMark = null;
-  app.saved = null;
   app.watchPaused = false;
-  if (stage.n !== g.n) stage.build(g.n);
-  stage.resetZoom({ smooth: false });
+  const startTok = ++app.startTok;
+  if (stage.n === g.n && !stage.raising.busy) { app.starting = false; stage.resetZoom({ smooth: false }); pickUp(g, saved); return true; }
+  // on another size of board: that goes up first, then the pieces, as they were played
+  app.saved = saved;                               // still there to come back to, if this is cut short
+  app.starting = true;
+  const on = () => app.startTok === startTok;
+  stage.resetZoom();
+  $('hud').classList.add('aside');
+  showHud();
+  (async () => {
+    await putUpBoard(g.n, g);
+    if (!on()) return;
+    app.game = g;
+    updateCards();
+    const pieces = reducedMotion() ? [] : piecesOf(g);
+    if (pieces.length && !await putUpPieces(g, pieces, on)) return;
+    app.starting = false;
+    hudBack();
+    pickUp(g, saved, pieces.length > 0);
+  })();
+  return true;
+}
+
+// A saved game goes on, on its own board: its clocks, its light and whoever's turn it was.
+function pickUp(g, saved, standing = false) {
+  app.saved = null;
   showHud();
   app.game = g;
-  stage.board.clearVictory();
-  stage.board.sync(g.cells);
+  if (!standing) { stage.board.clearVictory(); stage.board.sync(g.cells); }
   stage.board.setLastMove(g.lastCell);
   stage.cast.wood.goHome(); stage.cast.stone.goHome();
   const c = saved.clock;
@@ -697,11 +718,10 @@ function resume(saved) {
   app.clock = c && Number.isFinite(c[WOOD]) && Number.isFinite(c[STONE]) ? { [WOOD]: c[WOOD], [STONE]: c[STONE] } : null;
   app.phase = 'play';
   app.started = Date.now() - (Number(saved.elapsed) || 0);
-  updateLight(true);
+  updateLight(!standing);
   updateCards(); updateLedger(); renderClocks(true);
   announce('Game resumed.');
   nextTurn();
-  return true;
 }
 
 // ---- turns -----------------------------------------------------------------------------------
@@ -972,6 +992,7 @@ function bindBoardInput() {
   let pressedAt = -Infinity;
   canvas.addEventListener('pointerdown', e => {
     sound.unlock();
+    stage.raising.hurry();                    // a board on its way up comes down quicker for being tapped
     pressedAt = performance.now();            // a press focuses the board: that is no call for the keyboard cursor
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     try { canvas.setPointerCapture(e.pointerId); } catch { /* fine */ }
@@ -1737,7 +1758,7 @@ async function showWaiting() {
   showHud();
   updateWait();
   updateCards(); updateTools(); updateLedger();
-  await fadeRebuild(s.n);
+  await putUpBoard(s.n);
   if (!['waiting', 'joining'].includes(online.phase) || app.game) return;   // they joined while the board was built
   const board = stage.board;
   board.clearVictory();
@@ -3058,17 +3079,10 @@ function frame(now) {
   // Animation steps are capped so a stall never makes things jump, but the clocks run on real time.
   const real = Math.max(0, (now - last) / 1000), dt = Math.min(0.05, real);
   last = now;
-  if (app.fade) {
-    const f = app.fade;
-    f.t += dt;
-    const k = clamp(f.t / f.dur, 0, 1);
-    stage.pr.post.uniforms.fade.value = f.from + (f.to - f.from) * k;
-    if (k >= 1) { app.fade = null; f.resolve(); }
-  }
   tickClock(Math.min(1, real));
   if (onlineGame()) netFrame();
   safely('The growth on the pieces', updateAges);
-  stage.frame(dt, now / 1000);
+  stage.frame(dt, now / 1000, real);
   // the view moved under a still mouse (zooming, sliding): the cell beneath it has changed
   const v = stage.view;
   if (v && (v.x !== lastView.x || v.y !== lastView.y || v.s !== lastView.s)) {

@@ -11,6 +11,7 @@ import { Fauna } from './fauna.js';
 import { Keeper } from './keeper.js';
 import { Taps } from './taps.js';
 import { safely, ForShow } from './safely.js';
+import { Raising } from './raise.js';
 
 const DIST = 60;                                   // camera distance from the board centre
 // Art pixels per cell. Sharp (0) draws at the screen's own resolution, or half of it on the densest screens.
@@ -40,6 +41,7 @@ export class Stage {
       fauna: new ForShow('The creatures of the gorge', () => this.fauna.clear()),
       keeper: new ForShow('The keeper', () => this.keeper.place()),
     };
+    this.raising = new Raising(this);              // one board giving way to another of a different size
     this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 170);
     this.camera.layers.enable(1);
     this.world.setCameraDistance(DIST);
@@ -68,6 +70,7 @@ export class Stage {
   }
 
   build(n) {
+    this.raising.forget();
     this.n = n;
     this.zoom = { z: 1, ox: 0, oy: 0 };
     this.zoomGoal = null;
@@ -405,13 +408,14 @@ export class Stage {
     return { x: (v.x - w.x) / s, y: this.cssH - (v.y - w.y) / s };
   }
 
-  frame(dt, time) {
+  frame(dt, time, real = dt) {
     let moved = false;
+    this.raising.step(dt, real);
     if (this.turn) this.swingStep(dt);             // swinging round to a new turn (frames itself)
-    if (this.baseTween) {                          // a panel opened or closed: the fitted view eases over
+    if (this.baseTween) {                          // a panel opened or closed, or a new board: the fitted view eases over
       const vt = this.baseTween;
       vt.t += dt;
-      const k = vt.t >= vt.dur ? 1 : 1 - Math.pow(1 - vt.t / vt.dur, 3);
+      const k = vt.t >= vt.dur ? 1 : vt.ease ? vt.ease(vt.t / vt.dur) : 1 - Math.pow(1 - vt.t / vt.dur, 3);
       const a = vt.from, b = vt.to, mix = {};
       for (const key of Object.keys(b)) mix[key] = key === 's0' ? b.s0 : a[key] + (b[key] - a[key]) * k;
       this.base = k >= 1 ? b : mix;
@@ -448,6 +452,7 @@ export class Stage {
       ox += Math.round((Math.random() - 0.5) * sh * k) / this.pr.artW;
       oy += Math.round((Math.random() - 0.5) * sh * k) / this.pr.artH;
     }
+    this.raising.frame();
     this.pr.render(this.scene, this.camera, { offsetX: ox, offsetY: oy });
   }
 }

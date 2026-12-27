@@ -68,7 +68,8 @@ That's the whole rulebook. The depth is in shapes like the one Hex players call 
 - **A board that keeps up with the game:**
   - the Woodsman's six-sided decks join with plank gangways and the Mason's towers with stone walls, and tight clusters fuse into platforms and ramparts;
   - lanterns light along each side's longest chain and brighten when someone is a move from winning;
-  - the day turns from morning to dusk as the board fills.
+  - the day turns from morning to dusk as the board fills;
+  - change the board's size and the old one drops into the river, the gorge is laid out afresh, and the new corners, borders and tiles fall into place, in a different pattern each time. Tap to hurry it along.
 
   None of it ever reaches into an empty hex, so you can read the position at a glance.
 - **Life around the board:** deer, rabbits, ducks with their ducklings, a heron, frogs and, at dusk, a fox come and go on the banks and the river. Birds land on the pieces and squirrels run along the decks, but nothing ever stands on a cell. Reeds and water lilies grow along the shore, in new places every game, and thicken as the board fills; tap them to see who is at home. Some sights are rare enough that you may play a hundred games before you meet them.
@@ -148,6 +149,7 @@ npm run stamp
 | what grows out of clusters: rims, platforms, lanterns | `js/structures.js`, `js/cranes.js` |
 | the gorge, the water and the light through the day | `js/world.js` |
 | the pixel look: resolution, outlines, colour grade | `js/pixel.js` |
+| how a new size of board goes up: its pace and patterns | `js/raise.js`, `js/orders.js` |
 | the sounds (all synthesised with Web Audio) | `js/audio.js` |
 | the tunes that open, swap, win and lose a game | `js/tunes.js` |
 | the rules, board sizes and swap rule | `js/hex.js` |
@@ -172,6 +174,7 @@ npm run stamp
 - `js/stage.js`: the scene, camera, zoom and pan.
 - `js/world.js`, `js/props.js`: the gorge, river, falls, cabin, camps and lighting.
 - `js/board.js`, `js/structures.js`, `js/cranes.js`: the board, the pieces, and what grows out of them.
+- `js/raise.js`, `js/orders.js`: one board giving way to another of a different size, and the patterns the tiles fall in.
 - `js/timber.js`: the Woodsman's six-sided decks, gangways and clump floors, all cut from one board-wide plank grid.
 - `js/characters.js`: the two builders and the victory walk.
 - `js/wildlife.js`: everything alive on the board: it keeps the visitors, the moths and butterflies, the nests and the growth.

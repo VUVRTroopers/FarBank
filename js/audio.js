@@ -287,9 +287,9 @@ export class Sound {
   }
 
   // One light knock of an assembly: timber from the left, stone from the right, its pitch set by `up`.
-  tapAt(t, wood, up, vol) {
+  tapAt(t, wood, up, vol, pan = wood ? -0.3 : 0.3) {
     let out = this.sfx;
-    if (this.ctx.createStereoPanner) { out = this.ctx.createStereoPanner(); out.pan.value = wood ? -0.3 : 0.3; out.connect(this.sfx); }
+    if (this.ctx.createStereoPanner) { out = this.ctx.createStereoPanner(); out.pan.value = pan; out.connect(this.sfx); }
     this.tone(t, wood ? { freq: 225 * up, to: 150 * up, type: 'triangle', gain: 0.13 * vol, decay: 0.07, dest: out } : { freq: 142 * up, to: 90 * up, gain: 0.16 * vol, decay: 0.1, dest: out });
     this.hit(t, { freq: (wood ? 1250 : 1700) * up, q: 3, gain: 0.09 * vol, decay: 0.035, dest: out });
   }
@@ -407,6 +407,35 @@ export class Sound {
         this.hit(t + span + 0.42, { type: 'lowpass', freq: 480, q: 0.7, gain: 0.13, decay: 0.18 });
         break;
       }
+      // A new size of board (raise.js). The old one goes into the river: a slow tumble going down...
+      case 'drop-away': {
+        const span = opts.span || 0.6;
+        this.tone(t, { freq: 120, to: 54, gain: 0.16, attack: 0.05, decay: span });
+        for (let i = 0; i < 7; i++) this.tapAt(t + 0.04 + (i + Math.random() * 0.6) / 7 * span * 0.8, i % 2 === 0, 1.15 - 0.07 * i, 0.5 + Math.random() * 0.2);
+        break;
+      }
+      case 'lay-out':   // ...the ground shifts, far down...
+        this.tone(t, { freq: 46, to: 62, gain: 0.16, attack: (opts.span || 0.8) * 0.5, decay: 0.45 });
+        break;
+      case 'pier': {    // ...the four corners are set down, each a step up from the last...
+        const up = [1, 1.122, 1.26, 1.498][(opts.k || 0) % 4];
+        this.tone(t, { freq: 104 * up, to: 58 * up, gain: 0.34, decay: 0.2 });
+        this.hit(t, { type: 'lowpass', freq: 520, q: 0.7, gain: 0.2, decay: 0.12 });
+        this.hit(t, { freq: 1900 * up, q: 3, gain: 0.07, decay: 0.03 });
+        break;
+      }
+      case 'bank-wood': this.tapAt(t, true, opts.up || 1, 0.95); break;       // ...the borders run in between them...
+      case 'bank-stone': this.tapAt(t, false, opts.up || 1, 0.95); break;
+      case 'tile': {    // ...and the tiles patter down, as many as can be told apart
+        if (c.currentTime - (this.lastTile || 0) < 0.038) break;
+        this.lastTile = c.currentTime;
+        this.tapAt(t, false, (opts.up || 1) * (1.25 + Math.random() * 0.12), 0.55 + Math.random() * 0.15, (Math.random() - 0.5) * 0.5);
+        break;
+      }
+      case 'board-stands':   // it all settles, as when a whole game goes up
+        this.tone(t, { freq: 104, to: 60, gain: 0.2, decay: 0.22 });
+        this.hit(t, { type: 'lowpass', freq: 480, q: 0.7, gain: 0.13, decay: 0.18 });
+        break;
       case 'hover':
         this.tone(t, { freq: 1400 + Math.random() * 100, type: 'sine', gain: 0.025, decay: 0.03 });
         break;

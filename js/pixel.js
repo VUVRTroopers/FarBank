@@ -46,9 +46,39 @@ const POST_FRAG = /* glsl */`
   uniform vec3 grade;         // (saturation, contrast, warmth)
   uniform vec3 shadowTint;
   uniform float vignette;
-  uniform float fade;         // 0 = clear, 1 = fully faded to the dim colour
-  uniform vec3 fadeColor;
+  // The gorge being laid out afresh for a new board (raise.js): the picture as it was gives way to the new
+  // one in six-sided patches of ground, lying the way the board's own cells do, from the river outwards.
+  uniform sampler2D tWas;
+  uniform float laid;         // how far along it is; 1 = all of it, and the old picture is not looked at
+  uniform vec4 was;           // where a spot of this picture was in the old one: uv * xy + zw
+  uniform vec4 ends;          // and where it will be once the camera has come to rest
+  uniform vec2 ground, groundX, groundY;   // the ground under the picture's bottom left corner, and across and up it
+  uniform vec3 patches;       // a patch's width, how far off the furthest ground is, and dice for this time
   varying vec2 vUv;
+
+  float dice(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7)) + patches.z) * 43758.5453); }
+  float inside(vec2 uv) { vec2 m = min(uv, 1.0 - uv); return min(m.x, m.y); }   // from the nearest edge of a picture
+  // The patch over a spot: how open it is (0 to 1), and how far out in it the spot lies (1 at its sides).
+  vec2 patchAt(vec2 uv) {
+    vec2 at = ground + groundX * uv.x + groundY * uv.y, g = at / patches.x;
+    float c = g.x / 1.7320508 - g.y, r = g.x / 1.7320508 + g.y, s = -c - r;
+    vec3 k = floor(vec3(c, r, s) + 0.5), e = abs(k - vec3(c, r, s));
+    if (e.x > e.y && e.x > e.z) k.x = -k.y - k.z; else if (e.y > e.z) k.y = -k.x - k.z;
+    vec2 mid = vec2((k.x + k.y) * 0.8660254, (k.y - k.x) * 0.5), p = g - mid;
+    float out_ = 2.0 * max(abs(p.y), max(abs(dot(p, vec2(0.8660254, 0.5))), abs(dot(p, vec2(0.8660254, -0.5)))));
+    mid *= patches.x;
+    // the river runs along (0.87, 0.5): the ground goes down from its middle out, a little sooner along it than across
+    float far = length(vec2(dot(mid, vec2(0.8660254, 0.5)) * 0.6, dot(mid, vec2(-0.5, 0.8660254)))) / patches.y;
+    float open = clamp((laid * 1.3 - far * 0.92 - dice(k.xy) * 0.08) / 0.3, 0.0, 1.0);
+    vec2 centre = uv + inverse(mat2(groundX, groundY)) * (mid - at);
+    float size = patches.x * 0.6 / max(length(groundX), length(groundY));     // about half a patch, as a share of the picture
+    // as the view draws back, the old picture's edges come in: the patches along them open as they do
+    float left = inside(centre * was.xy + was.zw) / was.x, come = inside(centre) - left;
+    open = max(open, clamp(2.0 - left / size, 0.0, 1.0) * clamp(come / size * 2.0, 0.0, 1.0));
+    // as it closes in, what is on its way out of sight is left as it was
+    if (inside(centre * ends.xy + ends.zw) < -size * ends.x) open = 0.0;
+    return vec2(open, out_);
+  }
 
   float viewDepth(vec2 uv) {
     float d = texture2D(tDepth, uv).x;
@@ -94,7 +124,11 @@ const POST_FRAG = /* glsl */`
     col *= vec3(1.0 + grade.z, 1.0, 1.0 - grade.z);
     vec2 c = vUv - 0.5;
     col *= 1.0 - vignette * dot(c, c) * 1.6;
-    col = mix(col, fadeColor, fade);
+    if (laid < 1.0) {
+      vec2 it = patchAt(vUv);
+      if (it.y >= it.x * 1.01) col = texture2D(tWas, clamp(vUv * was.xy + was.zw, 0.001, 0.999)).rgb;
+      else if (it.x < 1.0 && it.y > it.x - 0.14) col = col * (1.0 + 0.3 * (1.0 - it.x)) + 0.05 * (1.0 - it.x);   // the rim of the opening catches the light
+    }
     gl_FragColor = vec4(max(col, 0.0), 1.0);
   }
 `;
@@ -130,7 +164,9 @@ export class PixelRenderer {
     this.depthTex.type = THREE.UnsignedIntType;
     this.rtColor = new THREE.WebGLRenderTarget(2, 2, { ...nearest, colorSpace: THREE.SRGBColorSpace, depthTexture: this.depthTex, depthBuffer: true });
     this.rtNormal = new THREE.WebGLRenderTarget(2, 2, { ...nearest, depthBuffer: true });
-    this.rtPost = new THREE.WebGLRenderTarget(2, 2, { ...nearest, colorSpace: THREE.SRGBColorSpace, depthBuffer: false });
+    const picture = () => new THREE.WebGLRenderTarget(2, 2, { ...nearest, colorSpace: THREE.SRGBColorSpace, depthBuffer: false });
+    this.rtPost = picture();
+    this.rtWas = picture();                  // a finished picture put by, see keepPicture()
 
     this.normalMat = new THREE.MeshNormalMaterial();
     // Smooth surfaces (layer 2: water, falls) are stamped into the normal pass as "no crease here",
@@ -149,7 +185,9 @@ export class PixelRenderer {
         texel: { value: new THREE.Vector2(0.5, 0.5) }, near: { value: 1 }, far: { value: 100 },
         outline: { value: 1 }, grade: { value: new THREE.Vector3(1.12, 1.06, 0.02) },
         shadowTint: { value: new THREE.Color(0x1a1030) }, vignette: { value: 0.35 },
-        fade: { value: 0 }, fadeColor: { value: new THREE.Color(0x120c08) },
+        tWas: { value: null }, laid: { value: 1 }, was: { value: new THREE.Vector4(1, 1, 0, 0) }, ends: { value: new THREE.Vector4(1, 1, 0, 0) },
+        ground: { value: new THREE.Vector2() }, groundX: { value: new THREE.Vector2() }, groundY: { value: new THREE.Vector2() },
+        patches: { value: new THREE.Vector3(1, 1, 0) },
       },
     });
     this.blit = new THREE.ShaderMaterial({
@@ -175,6 +213,21 @@ export class PixelRenderer {
     this.post.uniforms.texel.value.set(this.outlineWidth / this.artW, this.outlineWidth / this.artH);
     // The canvas shows exactly w/pixel art pixels across.
     this.blit.uniforms.scale.value.set(w / (this.artW * this.pixel), h / (this.artH * this.pixel));
+  }
+
+  // Put the last picture by, for the next ones to take over from patch by patch (`laid`, 0 to 1).
+  keepPicture() {
+    [this.rtWas, this.rtPost] = [this.rtPost, this.rtWas];
+    this.rtPost.setSize(this.artW, this.artH);
+    this.blit.uniforms.tPost.value = this.rtPost.texture;
+    this.post.uniforms.tWas.value = this.rtWas.texture;
+    this.post.uniforms.laid.value = 0;
+  }
+  dropPicture() {
+    if (!this.post.uniforms.tWas.value) return;
+    this.post.uniforms.tWas.value = null;
+    this.post.uniforms.laid.value = 1;
+    this.rtWas.dispose();
   }
 
   render(scene, camera, opts = {}) {

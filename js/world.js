@@ -318,7 +318,8 @@ export class World {
 
   buildWater(height, info, X0, X1, Z0, Z1, step) {
     const { H, nx } = this.grid;
-    const bodies = { low: { pos: [], depth: [] }, high: { pos: [], depth: [] } };
+    // `under`: the river where the board stands over it, seen only while a board goes up or comes down (raise.js)
+    const bodies = { low: { pos: [], depth: [] }, high: { pos: [], depth: [] }, under: { pos: [], depth: [] } };
     const nz = this.grid.nz;
     const lip = x => this.zEsc(x) - LIP;   // the lower river's surface ends here; the lower falls start at it
     // The upper river ends on the line of the upper cliff's edge, through the upper falls' lip.
@@ -329,7 +330,7 @@ export class World {
       if (z0 > Math.min(lip(x0), lip(x0 + step)) - 0.02) continue;
       const { tN, tF, dU, dD } = info(cx, cz);
       const beyond = Math.max(0, -dU, -dD);
-      if (beyond <= 0 && tN > 0 && tF > 0) continue;   // the board covers this
+      const covered = beyond <= 0 && tN > 0 && tF > 0;   // the board stands over this
       const up = -dU - this.Lup > 0;
       const level = up ? UPPER_WATER_Y : WATER_Y;
       const hs = [H[j * (nx + 1) + i], H[j * (nx + 1) + i + 1], H[(j + 1) * (nx + 1) + i], H[(j + 1) * (nx + 1) + i + 1]];
@@ -341,7 +342,7 @@ export class World {
         const w = Math.min(beyond * 0.42, this.n * SQ3 / 4 - 1.25);
         if (Math.min(tN - w, tF - w) < -0.4) continue;
       }
-      const b = up ? bodies.high : bodies.low;
+      const b = up ? bodies.high : covered ? bodies.under : bodies.low;
       // wholly past the upper lip (its nearest corner is the one furthest upstream: least x and z)
       if (up && (x0 - top.x) * V.x + (z0 - top.z) * V.z > 0) continue;
       // at the brink, only the upper channel itself carries water: no slivers along the cliff top
@@ -356,6 +357,7 @@ export class World {
       }
     }
     this.waterMat = makeWaterMaterial();
+    this.underWater = null;
     for (const [name, b] of Object.entries(bodies)) {
       if (!b.pos.length) continue;
       const g = new THREE.BufferGeometry();
@@ -363,7 +365,8 @@ export class World {
       g.setAttribute('depth', new THREE.Float32BufferAttribute(b.depth, 1));
       const m = new THREE.Mesh(g, this.waterMat);
       m.name = 'water-' + name;
-      m.userData.tap = 'water';
+      if (name === 'under') { m.visible = false; this.underWater = m; }
+      else m.userData.tap = 'water';
       m.receiveShadow = false;
       m.layers.set(1);
       m.layers.enable(2);
