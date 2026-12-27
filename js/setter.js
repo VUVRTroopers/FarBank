@@ -6,6 +6,7 @@ import { createPuzzler, puzzleKey, GRADES } from './puzzles.js';
 import { loadCoachJudge } from './judge.js';
 
 const KEY = 'farbank-puzzles', KNOWN = 400, IN_HAND = 16;
+const GRADING = 2;             // goes up when the grades change what they ask for: those in hand are then made anew
 const kind = (n, grade) => `${n}:${grade}`;
 
 // A puzzle from storage, if it is whole and says what it should.
@@ -34,13 +35,13 @@ export class Setter {
     try {
       const d = JSON.parse(this.store.getItem(KEY)) || {};
       this.known = (d.known || []).filter(k => typeof k === 'string').slice(-KNOWN);
-      for (const q of (d.hand || []).map(readPuzzle)) if (q && !this.known.includes(q.key)) this.hand.set(kind(q.n, q.grade), q);
+      for (const q of (d.grading === GRADING && d.hand || []).map(readPuzzle)) if (q && !this.known.includes(q.key)) this.hand.set(kind(q.n, q.grade), q);
     } catch { /* nothing kept, or nowhere to keep it */ }
   }
 
   save() {
     while (this.hand.size > IN_HAND) this.hand.delete(this.hand.keys().next().value);
-    try { this.store.setItem(KEY, JSON.stringify({ known: this.known, hand: [...this.hand.values()] })); } catch { /* full or private: do without */ }
+    try { this.store.setItem(KEY, JSON.stringify({ grading: GRADING, known: this.known, hand: [...this.hand.values()] })); } catch { /* full or private: do without */ }
   }
 
   ask(ask, ...a) {
@@ -112,5 +113,5 @@ export class Setter {
 
   // A position in the middle of one, and one move in it (see puzzles.js).
   look(n, cells, p, grade, soon = false) { return this.ask('look', n, Array.from(cells), p, grade, soon); }
-  attempt(n, cells, p, move, look) { return this.ask('attempt', n, Array.from(cells), p, move, { value: look.value, line: look.line }); }
+  attempt(n, cells, p, move, look, grade) { return this.ask('attempt', n, Array.from(cells), p, move, { value: look.value, line: look.line, left: look.left }, grade); }
 }

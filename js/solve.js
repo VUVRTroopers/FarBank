@@ -1,7 +1,8 @@
 // A puzzle being solved: which moves have been found, how each one tried measures up, and what comes back.
 // It keeps no board of its own: main.js plays the moves, and asks here what became of them.
 
-import { measure, still } from './puzzles.js';
+import { measure, still, GRADES } from './puzzles.js';
+import { createFinisher } from './finish.js';
 
 const keyOf = cells => cells.join('');
 
@@ -25,6 +26,10 @@ export class Solve {
 
   get clean() { return this.marks.every(m => m === 'best' || m === 'strong'); }
   get done() { return !this.q.toEnd && this.left <= 0; }        // one played to the end is done when the game is won
+
+  // Once nothing can stop the player's chain there is nothing left to find, where the puzzle was all about getting
+  // there: the cells that finish it, to be played by both sides in turn. null while there is more to do.
+  home(cells) { return GRADES[this.q.grade].deep ? createFinisher(this.q.n).home(cells, this.q.toMove) : null; }
 
   // The look at a position with the player to move. `soon`: not needed yet, but it will be.
   at(cells, soon = false) {
@@ -58,7 +63,7 @@ export class Solve {
   async judge(cells, move) {
     const { n, toMove } = this.q, look = await this.at(cells);
     let m = look.moves.find(x => x.move === move);
-    if (!m) { m = await this.setter.attempt(n, cells, toMove, move, look); look.moves.push(m); }
+    if (!m) { m = await this.setter.attempt(n, cells, toMove, move, look, this.q.grade); look.moves.push(m); }
     const tells = look.moves.some(x => x.move === m.reply && measure(x.w, look) !== 'weak');
     return { verdict: measure(m.w, look), reply: m.reply, best: look.best, tells, still: still(m.w, look) };
   }

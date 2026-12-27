@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPuzzler, GRADES, lineIn, measure, puzzleKey } from '../js/puzzles.js';
-import { readPuzzle } from '../js/setter.js';
+import { readPuzzle, Setter } from '../js/setter.js';
 import { Solve } from '../js/solve.js';
 import { HexGame, WOOD, STONE } from '../js/hex.js';
 import { loadCoachJudge } from '../js/judge.js';
@@ -24,22 +24,23 @@ test('a move is the strongest, strong or weak', () => {
 });
 
 test('puzzles come at every kind of grade, open and with an answer', async () => {
-  for (const grade of [1, 3, 5, 6, 8, 10]) {
+  for (const grade of [1, 2, 3, 5, 7, 9, 10]) {
     const G = GRADES[grade], q = await P.make({ n: 7, grade }), g = position(q);
     assert.equal(q.n, 7); assert.equal(q.grade, grade);
     assert.equal(g.over, false); assert.equal(g.toMove, q.toMove);
-    assert.equal(q.toEnd, !!G.to);
+    assert.equal(q.toEnd, !G.full);
     assert.equal(g.cells[q.look.best], 0, 'the answer is an open cell');
     const right = q.look.moves.filter(m => measure(m.w, q.look) !== 'weak');
     assert.ok(right.some(m => m.move === q.look.best) && right.length >= 1);
-    if (G.to) assert.ok(q.find >= G.to[0] && q.find <= G.to[1], `${q.find} moves at grade ${grade}`);
+    const range = G.to || G.deep;
+    if (range) assert.ok(q.find >= range[0] && q.find <= range[1], `${q.find} moves at grade ${grade}`);
     else assert.ok(q.find >= G.find[0] && q.find <= G.find[1]);
     assert.ok(q.look.moves.length > right.length || G.to, 'and there are wrong ones');
   }
 });
 
 test('one played to the end is won by the strongest moves, in as many as it says', async () => {
-  for (const grade of [2, 4]) {
+  for (const grade of [1, 2]) {
     const q = await P.make({ n: 7, grade }), g = position(q);
     let k = 0;
     for (; k < q.find && !g.over; k++) {
@@ -52,7 +53,7 @@ test('one played to the end is won by the strongest moves, in as many as it says
 });
 
 test('whatever counts on the way to a sure win gets closer to it', async () => {
-  for (const grade of [1, 3, 4]) {
+  for (const grade of [1, 2]) {
     const q = await P.make({ n: 7, grade }), g = position(q);
     let left = q.look.left, moves = 0;
     while (!g.over && moves < 20) {
@@ -74,6 +75,45 @@ test('a move that wins later is told from one that throws the win away', async (
   assert.equal((await S.judge(Int8Array.from(g.cells), m.move)).still, false);
 });
 
+// Play it as the player would who always finds the strongest move, against the answers it gives.
+async function through(q, choose = ok => ok[0]) {
+  const S = new Solve(q, { look: (...a) => P.look(...a), attempt: (...a) => P.attempt(...a) }), g = position(q);
+  for (let k = 0; k < 30; k++) {
+    const cells = Int8Array.from(g.cells), look = await S.ponder(cells), m = choose(look.moves.filter(x => measure(x.w, look) !== 'weak'));
+    const left = S.left, v = await S.judge(cells, m.move);
+    assert.notEqual(v.verdict, 'weak');
+    assert.ok(g.play(m.move)); S.found(v.verdict);
+    const home = S.home(g.cells);
+    if (home) { for (const c of home) assert.ok(g.play(c), 'the way home can be played'); return { g, S, left }; }
+    assert.ok(g.play(v.reply), 'there is an answer');
+  }
+  assert.fail('never home');
+}
+
+test('a win seen from further back is there, in as many moves as it says, and then builds itself', async () => {
+  for (const [n, grade] of [[7, 3], [9, 4], [7, 6]]) {
+    const q = await P.make({ n, grade }), { g, S } = await through(q);
+    assert.ok(g.over && g.winner === q.toMove, 'won');
+    assert.equal(S.marks.length, q.find, 'in as many as it says');
+    assert.ok(S.clean && S.left === 0);
+  }
+});
+
+test('from V on one move wins, and the others that catch the eye do not', async () => {
+  for (const grade of [5, 8]) {
+    const q = await P.make({ n: 7, grade }), right = q.look.moves.filter(m => measure(m.w, q.look) !== 'weak'), wrong = q.look.moves.filter(m => !right.includes(m));
+    assert.equal(right.length, 1);
+    assert.ok(wrong.length >= 2 && wrong.every(m => m.w < 0.65), wrong.map(m => m.w.toFixed(2)).join(' '));
+  }
+});
+
+test('those made before the grades changed are not used', () => {
+  const q = made(), cells = new Int8Array(49); cells[0] = WOOD; cells[48] = STONE;
+  const kept = d => ({ getItem: () => JSON.stringify(d), setItem() {} }), hand = [{ ...q, key: puzzleKey(7, cells) }];
+  assert.equal(new Setter(kept({ known: [], hand })).has(7, 9), false);
+  assert.equal(new Setter(kept({ grading: 2, known: [], hand })).has(7, 9), true);
+});
+
 test('one already known is not set again', async () => {
   const q = await P.make({ n: 7, grade: 1 }), next = await P.make({ n: 7, grade: 1, known: [q.key] });
   assert.notEqual(next.key, q.key);
@@ -91,7 +131,7 @@ test('a puzzle kept for later is read back whole, or not at all', async () => {
 
 // a puzzle to order: on an empty 7×7 with one piece each, 24 is the answer, 25 as good as, 10 is not
 const made = () => ({
-  n: 7, grade: 6, moves: [0, 48], toMove: WOOD, toEnd: false, find: 2,
+  n: 7, grade: 9, moves: [0, 48], toMove: WOOD, toEnd: false, find: 2,
   look: { value: 0.7, line: 0.6, best: 24, left: 0, moves: [{ move: 24, w: 0.7, reply: 30 }, { move: 25, w: 0.62, reply: 31 }, { move: 10, w: 0.3, reply: 24 }, { move: 12, w: 0.2, reply: 33 }] },
 });
 const setter = { looked: 0, tried: 0, look() { this.looked++; return Promise.resolve(made().look); }, attempt(n, cells, p, move) { this.tried++; return Promise.resolve({ move, w: 0.1, reply: 40 }); } };

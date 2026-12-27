@@ -156,6 +156,8 @@ export const SAY = {
   // in a puzzle, once a move is found
   found: ['That\'s the strongest. {why}', 'Spot on. {why}', 'Nothing beats it. {why}'],
   foundStrong: ['Strong! {here} is stronger still. {why}', 'A good one. The strongest is {here}. {why}'],
+  // and when after that move nothing can stop it any more: the rest builds itself
+  home: ['That does it: nothing can stop you now. {why}', 'And that\'s the way across. {why}', 'Now there\'s no stopping you. {why}'],
   // and when it isn't the one: {reply} is how {them} would answer it (only those two here)
   notThat: ['Not that one: {them} answers at {reply}.', '{Them} has {reply} against that. Look again.', 'There\'s better: that lets {them} in at {reply}.'],
   // the same, where {reply} would give the puzzle away: it is the very cell to find

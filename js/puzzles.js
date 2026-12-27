@@ -5,33 +5,42 @@
 // left the other a chance there is a puzzle. Each is then judged move by move: every plausible move gets
 // a search of its own, so it is known how strong each one is and what its answer would be.
 //
-// The ten grades climb in two halves. In the first the win can be proved (see finish.js), and the puzzle is
-// played out to the end: the last link of a chain at I, up to five or six moves ahead at V. In the second
-// there is only the search to go by, the board grows emptier, and fewer and fewer moves will do.
+// What makes one hard is how far ahead it has to be seen, and how few moves will do. The grades climb by that:
+//   I, II       the last piece of a chain, played out link by link to the end (finish.js).
+//   III to VIII a win that has to be seen from further and further back: two moves before nothing can stop it
+//               at III, five and more at VIII. It is proved (ahead.js), and the position is made tight, a piece
+//               at a time, until one move wins and every other one throws it away. From V on that move is one
+//               a first look tends to miss.
+//   IX, X       next to nothing on the board, too early to prove anything: the strongest move, as judged by
+//               the search, and again not the one that comes to mind.
 //
 // It is all plain work on numbers, so it runs in a worker (puzzle-worker.js) or, sliced, on the page.
 
 import { createSearcher } from './ai.js';
 import { createFinisher } from './finish.js';
+import { createReader } from './ahead.js';
 import { HexGame, WOOD, STONE, EMPTY } from './hex.js';
 import { explain } from './reasons.js';
 
-// to: how many moves from the win; or full: how much of the board is taken, and find: moves to find.
+// to: how many moves from the win. Or deep: how many moves before nothing can stop it. Or full: how much of
+// the board is taken, and find: moves to find.
 // fits: how many moves may count as right. near: how far short of the strongest one of them may fall, in
-// chances of winning; or, on the way to a sure win, how many moves longer it may take. beyond: the answer must be more than this (kinds of reason, see reasons.js).
+// chances of winning; or, on the way to a sure win, how many moves longer it may take.
+// beyond: the answer must be more than this (kinds of reason, see reasons.js).
+// hidden: how often, at most, a first look may hit on it (1: always).
 // unseen: the answer should not be the first move that comes to mind.
 const REFLEX = ['save', 'win', 'stop'], SMALL = [...REFLEX, 'join'];     // needing no thought, and hardly any
 export const GRADES = [null,
   { to: [1, 2], fits: 5, near: 1, beyond: [] },
-  { to: [2, 3], fits: 4, near: 1, beyond: REFLEX },
-  { to: [3, 4], fits: 3, near: 1, beyond: REFLEX },
-  { to: [4, 5], fits: 2, near: 0, beyond: SMALL },
-  { to: [5, 12], fits: 2, near: 0, beyond: SMALL },
-  { full: [0.2, 0.34], find: [2, 2], fits: 4, near: 0.14, beyond: SMALL },
-  { full: [0.14, 0.26], find: [2, 3], fits: 3, near: 0.12, beyond: SMALL },
-  { full: [0.1, 0.2], find: [2, 3], fits: 3, near: 0.1, beyond: SMALL },
-  { full: [0.07, 0.14], find: [3, 3], fits: 2, near: 0.08, beyond: SMALL },
-  { full: [0.04, 0.1], find: [3, 4], fits: 2, near: 0.07, beyond: SMALL, unseen: true },
+  { to: [2, 4], fits: 3, near: 1, beyond: REFLEX },
+  { deep: [2, 2], fits: 2, near: 1, beyond: SMALL, hidden: 1 },
+  { deep: [3, 3], fits: 2, near: 1, beyond: SMALL, hidden: 1 },
+  { deep: [3, 3], fits: 1, near: 0, beyond: SMALL, hidden: 0.5 },
+  { deep: [4, 4], fits: 1, near: 0, beyond: SMALL, hidden: 0.7 },
+  { deep: [4, 5], fits: 1, near: 0, beyond: SMALL, hidden: 0.3 },
+  { deep: [5, 8], fits: 1, near: 0, beyond: SMALL, hidden: 0.5 },
+  { full: [0.07, 0.15], find: [2, 3], fits: 2, near: 0.08, beyond: SMALL, hidden: 0.4 },
+  { full: [0.04, 0.1], find: [3, 4], fits: 2, near: 0.07, beyond: SMALL, hidden: 0.4, unseen: true },
 ];
 const SAME = 0.02;             // a move this close to the strongest is as strong
 const CLEAR = 0.05;            // and in a puzzle those that count stand out from the rest by this much
@@ -40,6 +49,12 @@ const LOOK = 2400, AFTER = 800;   // positions looked at: before a move, and aft
 const SURER = 2800, AGAIN = 3;    // and after the leading ones, a second time, where there is no proof to go by
 const NOW = 2, SOON = 1;
 const TRIED = 8;               // moves tried, in the order they caught the eye
+// Composing one: how many changes are tried in all, and in a row to no avail. tight: how good the next best move
+// may look; beaten: and how good it may turn out to be, once searched.
+// crowded: how full the board may stay, if pieces can be spared.
+const STEPS = 200, STUCK = 50, TIGHT = 0.4, BEATEN = 0.62, CROWDED = 0.33;
+const READ = 1000, READ_ON = 20000;       // positions read ahead: to make one, and to play one
+const FIRST = 60, LOOKS = 8;              // a first look, without the judge, and how many are taken
 
 // Where the line falls between the moves that count and the rest, `ws` being what each is worth, the most
 // first: in the widest gap, if there is a clear one with no more than `fits` moves above it. Otherwise 0.
@@ -66,9 +81,9 @@ const now = () => performance.now();
 
 // `slice` is how long to search before letting other things happen (ms).
 export function createPuzzler({ judge = null, slice = 40 } = {}) {
-  const boards = new Map();    // size → { S: searcher, F: finisher }; one is kept, as they are large
+  const boards = new Map();    // size → { S: searcher, F: finisher, R: reader }; one is kept, as they are large
   const boardFor = n => {
-    if (!boards.has(n)) { boards.clear(); boards.set(n, { S: createSearcher(n), F: createFinisher(n) }); }
+    if (!boards.has(n)) { boards.clear(); boards.set(n, { S: createSearcher(n), F: createFinisher(n), R: createReader(n) }); }
     return boards.get(n);
   };
 
@@ -76,7 +91,9 @@ export function createPuzzler({ judge = null, slice = 40 } = {}) {
   // (SOON), then the next puzzle.
   const queue = [];
   let busy = false;
-  const rest = () => new Promise(r => setTimeout(r, 0));
+  // Called now and then on the way through a long piece of work: once a slice is up, other things get their turn.
+  let rested = 0;
+  const breathe = async () => { if (now() - rested > slice) { await new Promise(r => setTimeout(r, 0)); rested = now(); } };
   function search(n, setup, { looks = Infinity, rank = 0, watch = null } = {}) {
     return new Promise((resolve, reject) => {
       const job = { n, setup, looks, watch, resolve, reject, rank };
@@ -91,16 +108,15 @@ export function createPuzzler({ judge = null, slice = 40 } = {}) {
     while (queue.length) {
       const q = queue.shift();
       try {
-        const job = boardFor(q.n).S.start({ ...q.setup, judge });
-        let rested = now();
+        const job = boardFor(q.n).S.start({ judge, ...q.setup });
         while (!job.done && job.iterations < q.looks) {
-          job.run(q.watch ? 0 : Math.min(slice, 12));
+          job.run(q.watch || q.looks <= FIRST ? 0 : Math.min(slice, 12));        // 0: as few looks as it can
           if (q.watch && !job.done) q.watch(job.leader());
-          if (now() - rested > slice) { await rest(); rested = now(); }
+          await breathe();
         }
         q.resolve(q.setup.study ? (job.done ? job.result : job.stop().result) : job.result);
       } catch (err) { q.reject(err); }
-      await rest();
+      await breathe();
     }
     busy = false;
   }
@@ -124,11 +140,58 @@ export function createPuzzler({ judge = null, slice = 40 } = {}) {
     return { move, w: 1 - r.value, reply: r.value > 0.99 ? r.best : answer(n, after, p, r.best) };
   }
 
+  // A position on the way to a win proved from further back. Every move that is proved to keep it, in no more
+  // moves than the quickest, is as good as any; one that takes a move longer is strong, where the grade is
+  // lenient. `left` is how many moves are to find: with the last one nothing can stop it, and there is no
+  // reply. `rivals` are other moves to try, so as to know how they would be answered.
+  async function lookAhead(n, cells, p, grade, { rank = 0, rivals = null } = {}) {
+    const { F, R } = boardFor(n), { near } = GRADES[grade], home = F.finish(cells, p), moves = [];
+    let best, left = 1;
+    if (home) { best = home.move; for (const move of home.sure) moves.push({ move, w: 0.99, reply: -1 }); }
+    else {
+      const w = R.wins(cells, p, GRADES[8].deep[1], READ_ON);
+      if (!w) return null;
+      best = w.move; left = w.depth;
+      const eyes = hunches(n, cells, p), eyed = eyes ? eyes.open.slice(0, 14) : [];
+      for (const move of new Set([best, ...R.likely(cells, p), ...eyed])) {
+        const h = R.after(cells, p, move, left - 1 + near, move === best ? READ_ON : READ);
+        if (h) moves.push({ move, w: h.depth < left ? 0.99 : 0.94, reply: resist(n, cells, p, move, h) });
+        if (rank === 0) await breathe();
+      }
+      rivals ||= eyed.slice(0, 5);
+    }
+    let spare = 3;
+    for (const move of rivals || []) {
+      if (moves.some(m => m.move === move) || spare-- <= 0) continue;
+      const m = await attempt(n, cells, p, move, rank);
+      moves.push({ ...m, w: Math.min(m.w, LONGER) });
+    }
+    moves.sort((a, b) => b.w - a.w || (b.move === best) - (a.move === best));
+    return { value: 0.99, best, line: 0.92, moves, left };
+  }
+
+  // How the other side holds out longest once p's `move` is made: an answer that leaves p the most moves to
+  // find, and rather not one that p only has to fill in for.
+  function resist(n, cells, p, move, { answers, depth }) {
+    const { R, F } = boardFor(n), after = Int8Array.from(cells), q = 3 - p;
+    after[move] = p;
+    if (!depth) return answer(n, after, p, -1);
+    const eyes = hunches(n, after, q), keen = x => (eyes ? eyes.keen[x] : 0) + Math.random();
+    if (answers.length) {
+      const worth = ([x, then, took]) => { after[x] = q; const easy = F.gaps(after, p) < 0 && SMALL.includes(explain(after, n, p, then).kind); after[x] = EMPTY; return took * 100 - (easy ? 60 : 0) + keen(x); };
+      return answers.map(a => [worth(a), a[0]]).sort((a, b) => b[0] - a[0])[0][1];
+    }
+    // more than one way through: whichever it closes, there is another
+    const on = new Set(R.threats(after, p).flatMap(t => R.cellsOf(t.on)));
+    return [...on].map(x => [keen(x), x]).sort((a, b) => b[0] - a[0])[0][1];
+  }
+
   // Look a position over for the player to move: { value, best, line, moves: [{ move, w, reply }] (strongest
   // first), left }. A move counts if it is worth `line` or more, and `left` is how many moves from the win
   // they are, if it can be proved. With `most`, gives up (null) if there is no clear line with at most that
   // many moves above it.
   async function look(n, cells, p, grade, { rank = 0, most = 0 } = {}) {
+    if (GRADES[grade].deep) { const seen = await lookAhead(n, cells, p, grade, { rank }); if (seen) return seen; }
     const { S, F } = boardFor(n), home = F.finish(cells, p), wins = S.winningCells(cells, p);
     if (wins.length) return { value: 1, best: wins[0], line: 1, moves: wins.map(move => ({ move, w: 1, reply: -1 })), left: 1 };
     const eyed = [];            // the moves that led the search at some point, the last first
@@ -198,6 +261,140 @@ export function createPuzzler({ judge = null, slice = 40 } = {}) {
     return out;
   }
 
+  // What the judge would play: { value, open: the open cells, the likeliest first, keen: how much it fancies each }.
+  const board = (n, from, q) => { const v = new Uint8Array(n * n); for (let i = 0; i < v.length; i++) if (from[i]) v[q === WOOD ? i : (i % n) * n + Math.floor(i / n)] = from[i] === q ? 1 : 2; return v; };   // as the judge sees it
+  function hunches(n, cells, p) {
+    if (!judge) return null;
+    const S = n * n, out = new Float32Array(S), keen = new Float32Array(S), open = [], value = judge.run(n, board(n, cells, p), out);
+    for (let i = 0; i < S; i++) if (cells[i] === EMPTY) { open.push(i); keen[i] = out[p === WOOD ? i : (i % n) * n + Math.floor(i / n)]; }
+    return { value, keen, open: open.sort((a, b) => keen[b] - keen[a]) };
+  }
+
+  // How a position does as a win for p that has to be seen from `from` to `to` moves back: { best, depth, on (the
+  // cells it leans on), off (by how many moves it misses that), small (the answer is a mere reflex), next (how
+  // good the next best move looks), rival (which that is), eyed (the likely moves), seen }. Null if there is no
+  // win to prove, or if it does no better than `bar`, another of these.
+  function weigh(n, cells, p, [from, to], beyond, bar = null) {
+    const { F, R } = boardFor(n);
+    if (F.gaps(cells, 3 - p) >= 0 || F.gaps(cells, p) >= 0) return null;
+    const w = R.wins(cells, p, Math.max(to, 4), READ);
+    if (!w) return null;
+    const off = Math.max(0, from - w.depth, w.depth - to), small = beyond.includes(explain(cells, n, p, w.move).kind) ? 1 : 0, on = R.cellsOf(w.on);
+    if (bar && (off > bar.off || (off === bar.off && small > bar.small))) return null;
+    const s = { best: w.move, depth: w.depth, on, off, small, next: 2, rival: on[between([0, on.length - 1])], eyed: [], seen: 1 };
+    if (off || small) return s;
+    // what else catches the eye, and how good that looks
+    s.eyed = (hunches(n, cells, p)?.open || R.likely(cells, p)).slice(0, 14).filter(i => i !== w.move);
+    s.next = 0; s.rival = s.eyed[0] ?? s.rival;
+    const top = bar && !bar.off && !bar.small ? Math.max(bar.next, TIGHT) : 2, unused = new Float32Array(n * n);
+    if (judge) for (const i of s.eyed) {
+      cells[i] = p;
+      const worth = 1 - judge.run(n, board(n, cells, 3 - p), unused);
+      cells[i] = EMPTY;
+      if (worth > s.next) { s.next = worth; s.rival = i; }
+      if (s.next > top) return null;
+    }
+    return s;
+  }
+
+  // A game in a moment: each side plays what the judge fancies, loosely.
+  function sketch(n) {
+    const g = new HexGame({ n, swap: false });
+    g.play(between([0, n * n - 1]));
+    while (!g.over) {
+      const { open, keen } = hunches(n, g.cells, g.toMove), top = open.slice(0, 8), odds = top.map(i => (keen[i] + 1e-6) ** 0.8);
+      let x = Math.random() * odds.reduce((a, b) => a + b, 0), k = 0;
+      while (k < top.length - 1 && (x -= odds[k]) > 0) k++;
+      g.play(top[k]);
+    }
+    return g;
+  }
+
+  // A win that has to be seen from further back, composed: from about where the winner of a game got through, one
+  // piece at a time is shifted, lifted or added, and the change kept if the win can still be proved and has come
+  // closer to what the grade asks for: seen from as far back, no reflex, one move that wins and none that looks
+  // nearly as good, and not what a first look hits on. { cells, p, best, eyed } or null. `flawed`: one composed
+  // before in which `rival` turned out to be too good a move, to be mended.
+  async function compose(g, G, off, flawed = null) {
+    const { n } = g, { F } = boardFor(n), { deep, beyond, hidden } = G, p = g.winner, lead = p === WOOD ? 0 : -1, pick = list => list[between([0, list.length - 1])];
+    const around = (a, b) => { const r = Math.floor(a / n) - Math.floor(b / n), c = a % n - b % n; return Math.max(Math.abs(r), Math.abs(c), Math.abs(r + c)); };
+    const count = cells => { const mine = [], theirs = [], open = []; cells.forEach((c, i) => (c === p ? mine : c ? theirs : open).push(i)); return { mine, theirs, open }; };
+    const take = (cells, list) => { cells[list.splice(between([0, list.length - 1]), 1)[0]] = EMPTY; };
+    let through = 4, cells = null, s = null;
+    while (through < g.moves.length && F.gaps(g.cellsAt(through), p) < 0) through++;
+    if (flawed) for (let k = 0; k < 12 && !s; k++) {
+      const c = Int8Array.from(flawed.cells), { mine, theirs, open } = count(c), spot = pick(open.filter(i => i !== flawed.best && around(i, flawed.rival) <= (k < 4 ? 0 : 2)));
+      if (Math.random() < 0.5) take(c, theirs); else c[pick(open.filter(i => i !== spot && i !== flawed.best && around(i, flawed.best) > 2))] = p;
+      c[spot] = 3 - p;
+      s = weigh(n, c, p, deep, beyond);
+      if (s) cells = c;
+      await breathe();
+      if (off()) return null;
+    }
+    else for (let k = 0; k < 6; k++) {
+      const c = Int8Array.from(g.cellsAt(Math.max(4, through - between([1, 4])))), { mine, theirs } = count(c);
+      while (mine.length - theirs.length < lead) take(c, theirs);
+      while (mine.length - theirs.length > lead) take(c, mine);
+      const t = weigh(n, c, p, deep, beyond);
+      if (t && (!s || t.off < s.off || (t.off === s.off && t.next < s.next))) { cells = c; s = t; }
+      await breathe();
+      if (off()) return null;
+    }
+    if (!s) return null;
+    const there = (t = s) => !t.off && !t.small && t.next <= TIGHT && t.seen <= hidden;
+    for (let k = 0, stuck = 0; k < STEPS && stuck < STUCK && !there(); k++, stuck++) {
+      const c = Int8Array.from(cells), { mine, theirs, open } = count(c), way = Math.random(), lean = s.on.filter(i => c[i] === EMPTY && i !== s.best);
+      const by = s.small && theirs.filter(i => around(i, s.best) <= 2);
+      if (by && by.length && way < 0.6) { c[pick(by)] = EMPTY; c[pick(open)] = 3 - p; }     // a mere reflex: what calls for it goes elsewhere
+      else if (way < 0.5) {       // one of theirs to where it hurts
+        const to = way < 0.2 ? s.rival : way < 0.4 && lean.length ? pick(lean) : pick(open);
+        if (c[to] !== EMPTY) continue;
+        take(c, theirs); c[to] = 3 - p;
+      } else if (way < 0.75) { take(c, mine); c[s.depth > deep[1] && lean.length ? pick(lean) : pick(open)] = p; }
+      else if (way < 0.9) { take(c, mine); take(c, theirs); }
+      else { const a = pick(open), b = pick(open); if (a === b) continue; c[a] = p; c[b] = 3 - p; }
+      const t = weigh(n, c, p, deep, beyond, s);
+      await breathe();
+      if (off()) return null;
+      if (!t) continue;
+      const nearer = t.off < s.off || (t.off === s.off && t.small < s.small);
+      let keep = nearer || t.off > 0 || t.small > 0 || t.next < s.next;
+      if (!t.off && !t.small && t.next <= TIGHT && hidden < 1) {
+        t.seen = await obvious(n, c, p, [t.best]);
+        keep = t.seen <= s.seen;
+        if (t.seen < s.seen) stuck = 0;
+      }
+      if (!keep) continue;
+      if (nearer || t.next < s.next - 0.03) stuck = 0;
+      cells = c; s = t;
+    }
+    if (!there()) return null;
+    // then whatever it can do without comes off, down to a board that can be taken in
+    for (let k = 0; k < STEPS / 4 && cells.reduce((sum, c) => sum + (c !== EMPTY), 0) > CROWDED * n * n; k++) {
+      const c = Int8Array.from(cells), { mine, theirs } = count(c);
+      take(c, mine); take(c, theirs);
+      const t = weigh(n, c, p, deep, beyond, s);
+      await breathe();
+      if (off()) return null;
+      if (t && hidden < 1) t.seen = await obvious(n, c, p, [t.best]);
+      if (t && there(t)) { cells = c; s = t; }
+    }
+    return { cells, p, best: s.best, eyed: s.eyed };
+  }
+
+  // The pieces on a board as a game would have put them there, the ones it did in its order.
+  function inOrder(g, cells) {
+    const rank = new Map(g.moves.map((m, i) => [m.cell, i])), list = q => Array.from(cells, (c, i) => i).filter(i => cells[i] === q).sort((a, b) => (rank.get(a) ?? 999) - (rank.get(b) ?? 999)), stone = list(STONE);
+    return list(WOOD).flatMap((c, i) => (i < stone.length ? [c, stone[i]] : [c]));
+  }
+
+  // How often a first look, short and without the judge's trained eye, hits on one of `right`.
+  async function obvious(n, cells, p, right) {
+    let hits = 0;
+    for (let k = 0; k < LOOKS; k++) if (right.includes((await search(n, { cells, toMove: p, level: 'coach', study: true, prove: false, judge: null }, { looks: FIRST })).best)) hits++;
+    return hits / LOOKS;
+  }
+
   // A quick opinion of a position, with no search to speak of: how each likely move leaves things in the
   // judge's eyes. { value, moves: [[move, w]] (strongest first), first: the move that comes to mind }.
   async function glance(n, cells, p) {
@@ -206,14 +403,9 @@ export function createPuzzler({ judge = null, slice = 40 } = {}) {
       const s = await search(n, { cells, toMove: p, level: 'coach', study: true }, { looks: 250 });
       return { value: s.value, moves: s.moves.filter(m => m.n > s.visits * 0.02).map(m => [m.move, m.w]), first: s.best };
     }
-    const hunches = new Float32Array(S), at = i => (p === WOOD ? i : (i % n) * n + Math.floor(i / n));   // as the judge sees the board
-    const view = (from, q) => { const v = new Uint8Array(S); for (let i = 0; i < S; i++) if (from[i]) v[q === WOOD ? i : (i % n) * n + Math.floor(i / n)] = from[i] === q ? 1 : 2; return v; };
-    const value = judge.run(n, view(cells, p), hunches), open = [];
-    for (let i = 0; i < S; i++) if (cells[i] === EMPTY) open.push([i, hunches[at(i)]]);
-    open.sort((a, b) => b[1] - a[1]);
-    const after = Int8Array.from(cells), unused = new Float32Array(S);
-    const moves = open.slice(0, 30).map(([i]) => { after[i] = p; const w = 1 - judge.run(n, view(after, 3 - p), unused); after[i] = EMPTY; return [i, w]; });
-    return { value, moves: moves.sort((a, b) => b[1] - a[1]), first: open[0][0] };
+    const { value, open } = hunches(n, cells, p), after = Int8Array.from(cells), unused = new Float32Array(S);
+    const moves = open.slice(0, 30).map(i => { after[i] = p; const w = 1 - judge.run(n, board(n, after, 3 - p), unused); after[i] = EMPTY; return [i, w]; });
+    return { value, moves: moves.sort((a, b) => b[1] - a[1]), first: open[0] };
   }
 
   // Places in a game worth a closer look: the board as full as the grade asks, the game still open, few moves
@@ -224,7 +416,7 @@ export function createPuzzler({ judge = null, slice = 40 } = {}) {
     for (let k = from; k <= Math.min(to, g.moves.length - 1); k++) plies.push(k);
     for (const k of shuffle(plies).slice(0, judge && !judge.slow ? 16 : 4)) {
       if (off()) return [];
-      await rest();
+      await breathe();
       const cells = g.cellsAt(k), p = k % 2 ? STONE : WOOD;
       if (F.finish(cells, p) || F.gaps(cells, 3 - p) >= 0) continue;
       const { value, moves, first } = await glance(n, cells, p), [[best, top]] = moves;
@@ -238,7 +430,11 @@ export function createPuzzler({ judge = null, slice = 40 } = {}) {
 
   // A move the look at a position did not take in, tried because the player made it: as hard a test as the
   // leading ones had, if it does well enough to be one of them.
-  async function judgeMove(n, cells, p, move, look) {
+  async function judgeMove(n, cells, p, move, look, grade) {
+    if (look.left && GRADES[grade]?.deep) {          // on the way to a win proved from further back: does this keep it?
+      const { near } = GRADES[grade], h = boardFor(n).R.after(cells, p, move, look.left - 1 + near, READ_ON);
+      if (h) return { move, w: h.depth < look.left ? 0.99 : 0.94, reply: h.depth ? resist(n, cells, p, move, h) : -1 };
+    }
     const m = await attempt(n, cells, p, move, NOW);
     if (look.left && m.reply >= 0) return { ...m, w: Math.min(m.w, LONGER) };      // the sure ones are all known
     return measure(m.w, look) === 'weak' || m.reply < 0 ? m : attempt(n, cells, p, move, NOW, SURER);
@@ -252,9 +448,39 @@ export function createPuzzler({ judge = null, slice = 40 } = {}) {
     const pieces = G.full && [Math.max(3, Math.round(G.full[0] * S)), Math.max(5, Math.round(G.full[1] * S))];
     for (let tries = 1; !off(); tries++) {
       const fits = room + Math.floor(tries / 25);     // hard to please at first; after a good many tries, less so
-      const g = await play(n, G.to ? S : pieces[1] + 1, off);
+      const g = G.deep && judge ? sketch(n) : await play(n, pieces ? pieces[1] + 1 : S, off);
       if (off()) return null;
       if (!g) continue;
+      if (G.deep) {
+        // five moves deep takes too long to make on the big boards: there it is four, but better hidden. And after
+        // many a try, what is to be had: that on any board, or a little less hidden.
+        const loose = Math.floor(tries / 50), less = G.deep[0] > 4 && (loose > 0 || n > 9), deep = less ? [4, G.deep[1]] : G.deep, hidden = Math.min(1, less ? 0.15 + 0.15 * loose : G.hidden + 0.15 * loose);
+        // the search has the last word on whether the other moves really are no good: one that is gets mended
+        const { R } = boardFor(n);
+        let c = null, rivals = null;
+        for (let mends = 0; !rivals && mends < 5; mends++) {
+          c = await compose(g, { ...G, deep, hidden }, off, c);
+          if (off()) return null;
+          if (!c) break;
+          rivals = [];
+          for (const move of c.eyed.slice(0, TRIED - 1)) {
+            const m = await attempt(n, c.cells, c.p, move, 0);
+            if (off()) return null;
+            if (m.w > BEATEN && !R.after(c.cells, c.p, move, deep[1] - 1, READ)) { c.rival = move; rivals = null; break; }
+            rivals.push(m);
+          }
+        }
+        if (!rivals) continue;
+        const { cells, p, best, eyed } = c, key = puzzleKey(n, cells);
+        if (had.has(key) || (hidden < 1 && await obvious(n, cells, p, [best]) > hidden + 0.1)) continue;       // looked at afresh: it may have been luck
+        const seen = await lookAhead(n, cells, p, grade, { rivals: [] });
+        if (off()) return null;
+        if (!seen || seen.left < deep[0] || seen.left > deep[1] || !seen.moves.length || seen.moves.length > fits || G.beyond.includes(explain(cells, n, p, seen.best).kind)) continue;
+        // where one move is to win, no other may, not even a move or two later
+        if (G.fits === 1 && [...new Set([...eyed, ...R.likely(cells, p)])].some(move => move !== seen.best && R.after(cells, p, move, seen.left + 1, 4 * READ))) continue;
+        for (const m of rivals) if (!seen.moves.some(x => x.move === m.move)) seen.moves.push(m);
+        return { n, grade, moves: inOrder(g, cells), toMove: p, toEnd: true, find: seen.left, look: seen, key, tries };
+      }
       for (const { moves, unseen } of G.to ? wins(g, G, fits) : await likely(g, pieces, grade, fits, off)) {
         if (G.unseen && !unseen && tries < 5) continue;
         const cells = new Int8Array(S), p = moves.length % 2 ? STONE : WOOD;
@@ -265,6 +491,7 @@ export function createPuzzler({ judge = null, slice = 40 } = {}) {
         const seen = await look(n, cells, p, grade, { most: fits });
         if (off()) return null;
         if (!seen || seen.value < 0.42 || G.beyond.includes(explain(cells, n, p, seen.best).kind)) continue;
+        if (G.hidden && await obvious(n, cells, p, seen.moves.filter(m => measure(m.w, seen) !== 'weak').map(m => m.move)) > G.hidden + 0.1 * Math.floor(tries / 8)) continue;
         return { n, grade, moves, toMove: p, toEnd: !!G.to, find: G.to ? seen.left : between(G.find), look: seen, key, tries };
       }
     }
@@ -275,6 +502,6 @@ export function createPuzzler({ judge = null, slice = 40 } = {}) {
     make,
     cancel() { turn++; },
     look: (n, cells, p, grade, soon) => look(n, Int8Array.from(cells), p, grade, { rank: soon ? SOON : NOW }),
-    attempt: (n, cells, p, move, look) => judgeMove(n, Int8Array.from(cells), p, move, look),
+    attempt: (n, cells, p, move, look, grade) => judgeMove(n, Int8Array.from(cells), p, move, look, grade),
   };
 }

@@ -65,12 +65,13 @@ That's the whole rulebook. The depth is in shapes like the one Hex players call 
   - **Where it turned:** after the game, your three biggest swings, each a tap away in the review.
   - **Hints:** they come from a search as strong as the Master's, with or without the coach, and say why ("it bridges to your deck on d6", "it blocks the Mason from a distance").
 - **Puzzles**, made fresh as you ask for them and hardly ever the same twice. Pick a board and a grade from I to X:
-  - **I to V** are won positions to play out to the end, from the last bridge or two up to a dozen moves deep.
-  - **VI to X** ask for the strongest move, two to four in a row, with fewer and fewer pieces to go by. By X there's hardly anything on the board.
+  - **I and II** finish off a chain: the last bridge or two, played out link by link.
+  - **III to VIII** are about seeing ahead. There's a way to win, but it takes two moves to set up at III, three at IV and V, four at VI and VII, and four or five at VIII. Once nothing can stop you, the rest of the way builds itself. From V on a single move wins and every other throws it away, and it's one a quick look tends to miss.
+  - **IX and X** ask for the strongest move, two to four in a row, with next to nothing on the board.
   - **Gold, silver:** where a second or third move is nearly as strong as the strongest, it counts too, in silver instead of gold. The harder the grade, the less slack there is.
   - **Told why:** each move found comes with the reason it's strong. A wrong one shows you how it would be answered, then comes off again. Stuck? The first hint lights a few cells to choose from, the second shows the one.
 
-  Every puzzle comes out of a game the computer plays against itself, and is checked by searching on from each likely move before you see it.
+  Every puzzle starts from a game the computer plays against itself. From III to VIII it's then worked on like a chess composer would, shifting and lifting a piece at a time, until the win is as deep as the grade asks and nothing else works. The win is proved, and the likely wrong moves are searched, before you see it.
 - **Crests:** beat the computer with no coach, no hints and no take-backs, and you earn a small pixel crest. The metal is the trade of the toughest computer you've beaten: wood for an Apprentice, copper over crossed tools for a Journeyman, silver on a sprig of pine for a Foreman, gold in a full wreath for the Master. One, two or three gems tell the step, and their colour is the biggest board you did it on: amber for 7×7, emerald for 9×9, aquamarine for 11×11, amethyst for 13×13. Hover it for your best win on each board. It sits on your card and travels with you online, so your opponent can see it. The computer wears one too: the crest you'd earn by beating it on that board. It's kept in your browser, purely for show.
 - **A board that keeps up with the game:**
   - the Woodsman's six-sided decks join with plank gangways and the Mason's towers with stone walls, and tight clusters fuse into platforms and ramparts;
@@ -178,6 +179,7 @@ npm run stamp
 - `js/coach.js`: the coach's own search, in a second worker, so studying your position never slows the computer's reply.
 - `js/reasons.js`: finds the reason for a move: bridges, cuts and their answers, edge links, blocks.
 - `js/coach-words.js`: what the coach says about each of them.
+- `js/ahead.js`: reads ahead to prove wins that take several moves to bring about; the puzzles are made with it.
 - `js/puzzles.js`, `js/puzzle-worker.js`: makes the puzzles and weighs the moves tried in them, in a worker of its own.
 - `js/setter.js`: keeps the next puzzle of a kind ready, and remembers which have been played.
 - `js/solve.js`: a puzzle being solved: what has been found, and how.

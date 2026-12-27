@@ -2450,6 +2450,13 @@ async function solveMove(cell) {
   const best = explain(cells, n, p, v.best), plain = ['save', 'join', 'win'].includes(explain(cells, n, p, cell).kind) && S.q.toEnd && k > 0;
   if (k === 0) S.key = { here: cellName(n, v.best), why: best.text };
   if (g.over || S.done) { solved(g); return; }
+  const rest = S.home(g.cells);
+  if (rest) {
+    coachSays(fill(SAY.home, { why: explain(cells, n, p, cell).text }, cell + k));
+    await beat(900);
+    if (live() && await buildHome(g, rest, live)) solved(g);
+    return;
+  }
   if (v.verdict === 'best' ? !plain : true) {
     coachSays(v.verdict === 'best' ? fill(SAY.found, { why: explain(cells, n, p, cell).text }, cell + k) : fill(SAY.foundStrong, { here: cellName(n, v.best), why: best.text }, cell + k));
   }
@@ -2461,6 +2468,18 @@ async function solveMove(cell) {
   S.busy = false;
   sound.play('turn');
   nextTurn();
+}
+
+// Nothing can stop the chain any more: what is left of it goes up at speed, both sides' pieces in turn.
+async function buildHome(g, cells, live) {
+  const { board } = stage, pieces = cells.map(cell => [cell, g.toMove, g.play(cell)]).filter(([, , ok]) => ok), span = clamp(pieces.length * 0.11, 0.3, 1.5);
+  stage.resetZoom();
+  if (reducedMotion()) board.sync(g.cells);
+  else { sound.play('assemble', { pieces, span }); await sleep(1000 * board.assemble(pieces, span)); }
+  if (!live()) return false;
+  board.setLastMove(g.lastCell);
+  updateCards(); updateLight();
+  return true;
 }
 
 // The other side's answer goes on the board.
