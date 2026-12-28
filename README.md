@@ -65,6 +65,7 @@ That's the whole rulebook. The depth is in shapes like the one Hex players call 
   - **Where it turned:** after the game, your three biggest swings, each a tap away in the review.
   - **Hints:** they come from a search as strong as the Master's, with or without the coach, and say why ("it bridges to your deck on d6", "it blocks the Mason from a distance").
   - **Ladders:** the race along an edge where every step has to be answered, and whoever has a piece waiting at the end wins. It's what separates good players from very good ones. The coach reads each one to its end, tells you where it gets home or runs out, and draws the run on the board, step by step.
+  - **The coach himself:** he's the old man from the cabin. His portrait sits beside whatever he says, and his face goes with it: pleased, thoughtful, wincing, or hat off for a puzzle solved clean. His words write out as he says them, in a mumble made of the game's own plucked strings, in the key of the music. Tap to have the rest at once. If he's out on his step, he'll say it with his hands too.
 - **Training**: positions to solve, made fresh as you ask for them and hardly ever the same twice. Pick a board and how far up the trail to climb. There are ten stages, and the higher you stand, the further ahead you have to see:
   - **Riverbank and Stepping Stones** finish off a chain: the last bridge or two, played out link by link.
   - **Footpath to Lookout** are about seeing ahead. There's a way to win, but it takes two moves to set up on the Footpath, three on the Hillside and the Switchback, four on the Ledge and the Ridge, and four or five at the Lookout. Once nothing can stop you, the rest of the way builds itself. From the Switchback on a single move wins and every other throws it away, and it's one a quick look tends to miss. At the Switchback, the Ledge and the Ridge, about one in four turns on a ladder: work out whether it gets home before you run (which can take a step more), or find where to put the piece it will run to.
@@ -149,6 +150,7 @@ npm run stamp
 | what the Master has learned | `tools/judge/` (see [Teaching the Master](#teaching-the-master)) |
 | the coach's words: hints, notes and tips | `js/coach-words.js` (only phrases, made to be edited) |
 | how the coach finds the reason for a move | `js/reasons.js` |
+| the coach's faces, how fast he talks, and how loud | `js/coach-face.js`, `js/telling.js` (`PACE`), `js/coach-voice.js` (`LEVEL`) |
 | the ten stages of Training: their names, and what makes each one harder | `js/puzzles.js` (`GRADES` at the top) |
 | the birds, or the squirrels and marmots, that visit the board | `js/birds.js`, `js/runners.js` |
 | how moss, lichen and creepers spread over the pieces | `js/growth.js` |
@@ -185,6 +187,7 @@ npm run stamp
 - `js/reasons.js`: finds the reason for a move: bridges, cuts and their answers, edge links, blocks, ladders.
 - `js/ladders.js`: finds the ladders on a board and runs each to its end; `js/trail.js` draws the run for a hint.
 - `js/coach-words.js`: what the coach says about each of them.
+- `js/coach-face.js`, `js/telling.js`, `js/coach-voice.js`: the coach's portrait in seven moods, his words written out as he says them, and the sound of him.
 - `js/ahead.js`: reads ahead to prove wins that take several moves to bring about; Training's positions are made with it.
 - `js/puzzles.js`, `js/puzzle-worker.js`: makes Training's positions and weighs the moves tried in them, in a worker of its own.
 - `js/drills.js`, `js/ladder-set.js`: Training's ladders: how a kept position is set up, and the positions themselves.
@@ -202,7 +205,7 @@ npm run stamp
 - `js/growth.js`: one map of damp and shade per game, from which moss, lichen, creepers and flowers spread over older pieces.
 - `js/fauna.js`: the creatures of the banks and the river, and what may come out of the reeds.
 - `js/reedplan.js`: where the reeds grow and how a bed spreads, new for every game; `js/reeds.js` draws them and bends them.
-- `js/keeper.js`: the old keeper of the cabin, their door and their comings and goings.
+- `js/keeper.js`: the old keeper of the cabin, who is also the coach: his door, his comings and goings, and what he does while the coach is talking.
 - `js/taps.js`: what a tap on the scenery does; `js/pebble.js` is the stone that skips over the water and `js/bow.js` the rainbow.
 - `js/gorge.js`: the voices of the scenery and its creatures, made from the same few materials as the music.
 - `js/hurry.js`: when a clock running low is worth a warning: a minute, thirty seconds, then each of the last ten.

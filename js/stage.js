@@ -400,6 +400,8 @@ export class Stage {
   // What the keeper of the cabin makes of the game: a side is one move from home, or has won.
   tension(on) { safely('The keeper', () => this.keeper.tension(on)); }
   applaud() { safely('The keeper', () => this.keeper.celebrate()); }
+  // He is the coach, too: what he makes of what he is saying (one of the moods in coach-face.js).
+  speaks(mood) { safely('The keeper', () => this.keeper.speak(mood)); }
 
   // Screen position (CSS px) of a world point.
   toScreen(x, y, z) {

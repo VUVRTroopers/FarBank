@@ -230,6 +230,21 @@ button, input, select { font: inherit; color: inherit; }
 .toast.show { opacity: 1; }
 .toast:empty { display: none; }
 
+/* the coach speaking: the old man from the cabin in a frame of his own, and his words in a bubble beside it */
+.coach-face { flex: none; display: block; width: max-content; height: max-content; padding: 3px; background: linear-gradient(#ecd396, #c69852) content-box, var(--timber-1); line-height: 0; }
+.coach-face canvas { display: block; image-rendering: pixelated; }
+.unsaid { visibility: hidden; }
+.toast.spoken { display: flex; align-items: center; gap: 1px; padding: 0; text-align: left; background: none; box-shadow: none; clip-path: none; filter: drop-shadow(0 4px 0 rgba(0, 0, 0, 0.3)); }
+.bubble {
+  padding: 8px 14px 9px 21px; line-height: 1.28; background: rgba(241, 227, 196, 0.97);
+  /* the notched card, with a tail a few pixels long towards his mouth */
+  clip-path: polygon(9px 4px, 13px 4px, 13px 0, calc(100% - 4px) 0, calc(100% - 4px) 4px, 100% 4px, 100% calc(100% - 4px), calc(100% - 4px) calc(100% - 4px), calc(100% - 4px) 100%, 13px 100%, 13px calc(100% - 4px), 9px calc(100% - 4px),
+    9px calc(50% + 9px), 6px calc(50% + 9px), 6px calc(50% + 6px), 3px calc(50% + 6px), 3px calc(50% + 3px), 0 calc(50% + 3px), 0 50%, 3px 50%, 3px calc(50% - 3px), 9px calc(50% - 3px));
+}
+.toast.spoken.show > .coach-face { animation: face-in 0.32s cubic-bezier(.2, 1.7, .4, 1); }
+@keyframes face-in { from { transform: translateY(5px) scale(0.86); } }
+.reduced .coach-face { animation: none !important; }
+
 /* ---- player cards --------------------------------------------------------------------------- */
 .card {
   position: absolute; top: calc(var(--bar-h) + 14px);
@@ -355,7 +370,7 @@ button, input, select { font: inherit; color: inherit; }
 .keep { display: flex; gap: 8px; margin-left: auto; flex: none; }
 .solved .result-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px 14px; }     /* the reason runs on under the goal */
 .solved-says { display: contents; }
-.solved .portrait { grid-row: 1 / span 2; align-self: start; }
+.solved .coach-face { grid-row: 1 / span 2; align-self: start; }
 .solved .result-sub { grid-column: 2 / -1; }
 .solved-goal { grid-area: 1 / 3; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 5px; max-width: 230px; }
 .solved-goal .climb { margin-right: 5px; }
@@ -369,19 +384,25 @@ button, input, select { font: inherit; color: inherit; }
   background: var(--parch);
   box-shadow: 0 0 0 3px var(--timber-1), 0 0 0 6px var(--timber-3), 0 0 0 9px var(--timber-1), 0 10px 0 rgba(0, 0, 0, 0.3);
   animation: rise 0.4s cubic-bezier(.2, 1.3, .4, 1);
+  display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 12px;
 }
+.coach-note[hidden] { display: none; }
+.coach-note > .coach-face { align-self: start; margin-top: 2px; }
 .hud.noting .tools { display: none; }
 .cn-head { margin: 0; display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 19px; }
 .cn-odds { font-size: 16px; font-weight: 600; color: var(--red-d); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .cn-text { margin: 4px 0 0; font-size: 16px; line-height: 1.3; }
 .cn-tip { margin: 6px 0 0; padding: 5px 8px; font-size: 14px; line-height: 1.3; color: var(--ink-soft); background: var(--parch-2); box-shadow: inset 3px 0 0 var(--gold); }
-.cn-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.cn-tip { transition: opacity 0.25s; }
+.coach-note.telling .cn-tip { opacity: 0; }
+.cn-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .cn-actions .wbtn { flex: 1 1 auto; min-height: 40px; padding: 6px 12px; font-size: 16px; }
 
 /* where it turned: the player's biggest swings, on the result card */
 .turns { margin-top: 10px; }
-.turns-head { margin: 0 0 4px; display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 16px; }
-.turns-head span { font-size: 14px; color: var(--ink-soft); }
+.turns-head { margin: 0 0 6px; display: flex; align-items: center; gap: 10px; font-size: 16px; }
+.turns-head #turns-note { font-size: 14px; color: var(--ink-soft); margin-left: auto; }
+.turns-head .coach-face { align-self: center; }
 .turns-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; }
 .turns-list button {
   width: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center;
@@ -658,13 +679,15 @@ fieldset.seg:disabled { opacity: 0.45; }
   .sign::before, .sign::after { top: -13px; height: 10px; }
   .toast { top: calc(var(--bar-h) + 120px); }
   .hud:is(.coached, .solving) .toast { top: calc(var(--bar-h) + 152px); }
+  .bubble { padding: 6px 9px 7px 18px; font-size: 15px; line-height: 1.22; }
   .tools { bottom: 8px; gap: 6px; padding: 6px; max-width: calc(100% - 12px); }
   .zoom { left: 8px; bottom: 80px; }
   .wbtn.tool { width: 46px; min-height: 46px; padding: 4px; }
   .wbtn.tool span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .result { bottom: 12px; padding: 10px 12px 12px; }
   .result-title { font-size: 22px; }
-  .coach-note { bottom: 8px; padding: 8px 10px 10px; }
+  .coach-note { bottom: 8px; padding: 8px 10px 10px; display: block; }
+  .coach-note > .coach-face { float: left; margin: 1px 10px 3px 0; }     /* the words run on under his face */
   .cn-head { font-size: 17px; }
   .cn-text { font-size: 15px; }
   .cn-tip { font-size: 13px; }
@@ -748,12 +771,12 @@ fieldset.seg:disabled { opacity: 0.45; }
   .odds { margin-top: 4px; }
   .odds::before, .odds::after { display: none; }
   /* the note becomes words on the left, buttons on the right */
-  .coach-note { bottom: 6px; width: min(900px, calc(100% - 16px)); padding: 6px 10px 7px; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; align-items: center; }
-  .cn-head, .cn-text { grid-column: 1; }
+  .coach-note { bottom: 6px; width: min(900px, calc(100% - 16px)); padding: 6px 10px 7px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 10px; align-items: center; }
+  .coach-note > .coach-face { float: none; margin: 0; }
   .cn-head { font-size: 16px; }
   .cn-text { font-size: 13px; margin-top: 2px; }
   .cn-tip { display: none; }
-  .cn-actions { grid-column: 2; grid-row: 1 / span 2; margin-top: 0; flex-wrap: nowrap; gap: 6px; }
+  .cn-actions { grid-column: 3; margin-top: 0; flex-wrap: nowrap; gap: 6px; }
   .cn-actions .wbtn { min-height: 36px; padding: 4px 10px; font-size: 14px; }
   .result:has(> .turns:not([hidden])) { flex-wrap: wrap; }
   .turns { order: 3; flex: 1 0 100%; margin-top: 2px; }

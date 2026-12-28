@@ -17,6 +17,8 @@ import { Online } from './online.js';
 import { encodeMoves, cleanName } from './netplay.js';
 import { toSgf, toLink, fromLink, readRecord, fileName } from './record.js';
 import { Coach } from './coach.js';
+import { faceArt } from './coach-face.js';
+import { Teller } from './telling.js';
 import { explain, critique, fill, aboutThem, TIPS } from './reasons.js';
 import { SAY } from './coach-words.js';
 import { sightings } from './sightings.js';
@@ -117,14 +119,18 @@ const paused = () => anyDialogOpen() || document.hidden;
 
 function announce(msg) { const el = $('sr'); el.textContent = ''; requestAnimationFrame(() => { el.textContent = msg; }); }
 
+const teller = new Teller({ still: () => reducedMotion(), speak: (syllables, mood, after) => sound.speak(syllables, mood, after) });
 let toastTimer = 0;
 function toast(msg, ms = 2800) {
   const t = $('toast');
+  teller.hush(t);
+  t.classList.remove('spoken');
   t.textContent = msg;
   t.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove('show'), ms);
+  toastTimer = setTimeout(hideToast, ms);
 }
+function hideToast() { teller.hush($('toast')); $('toast').classList.remove('show'); }
 
 function loadLocal() {
   try { const raw = localStorage.getItem(STORE_KEY); return raw ? JSON.parse(raw) : null; } catch { return null; }
@@ -1367,10 +1373,27 @@ function judgeMove(g, before, cell, ply, lastQ) {
   app.coach.judging = job;
 }
 
-// The coach speaks: up for as long as it takes to read.
-function coachSays(text) {
-  toast(text, Math.min(9000, Math.max(3600, 1800 + 55 * text.length)));
+// The coach speaks: his face beside his words, which write themselves out as he says them, and stay up for as
+// long as they take to read. `mood` is one of the faces in coach-face.js.
+const bubble = document.createRange().createContextualFragment('<span class="coach-face"><canvas></canvas></span><span class="bubble"></span>');
+const [bubbleFace, bubbleWords] = bubble.children;
+bubbleFace.ariaHidden = bubbleWords.ariaHidden = 'true';                 // read out by announce() instead, once and whole
+function coachSays(text, mood = 'plain') {
+  const t = $('toast');
+  clearTimeout(toastTimer);
+  t.classList.add('spoken', 'show');
+  t.replaceChildren(bubbleFace, bubbleWords);
+  const takes = tells(text, mood, bubbleWords, bubbleFace.firstChild);
+  toastTimer = setTimeout(hideToast, Math.min(9000, Math.max(3600, 1800 + 55 * text.length)) + takes * 0.6);
   announce(text);
+}
+
+// He says it in `words`, with his face on the canvas `face`; and by the cabin, the man himself may be out to say it.
+const smallScreen = matchMedia('(max-width: 760px), (max-height: 520px)');
+const faceUnit = (big = false) => () => (smallScreen.matches ? 1.7 : big ? 2.4 : 2);
+function tells(text, mood, words, face, { big = false, wait, told } = {}) {
+  if (stage) stage.speaks(mood);
+  return teller.tell({ text, mood, words, face, unit: faceUnit(big), wait, told });
 }
 
 // The move the coach would make, marked on the board, and the ladder it is about if it is one.
@@ -1389,7 +1412,7 @@ function praise(g, e, study) {
   if (e.before - alt < 0.15) return;
   const why = explain(e.cells, g.n, e.p, e.move);
   if (why.kind === 'none') return;
-  coachSays(fill(SAY.praise, { here: cellName(g.n, e.move), why: why.text }, e.ply >> 1));
+  coachSays(fill(SAY.praise, { here: cellName(g.n, e.move), why: why.text }, e.ply >> 1), 'glad');
 }
 
 // Tips explain the shapes behind a note, the first two times each comes up.
@@ -1417,21 +1440,26 @@ function slipWords(n, e) {
 function showNote(g, e) {
   const words = slipWords(g.n, e);
   app.coach.note = e;
-  $('cn-title').textContent = fill(e.before - e.after >= 0.3 ? SAY.slippedBadly : SAY.slipped, { here: cellName(g.n, e.move) });
+  const badly = e.before - e.after >= 0.3;
+  $('cn-title').textContent = fill(badly ? SAY.slippedBadly : SAY.slipped, { here: cellName(g.n, e.move) });
   $('cn-odds').textContent = `${pct(e.before)} → ${pct(e.after)}`;
-  $('cn-text').textContent = words.text;
   const tip = tipFor(words.tip);
   $('cn-tip').textContent = tip;
   $('cn-tip').hidden = !tip;
+  hideToast();
   $('coach-note').hidden = false;
+  $('coach-note').classList.add('telling');            // the lesson under it comes once he has said the rest
   $('hud').classList.add('noting');
   sound.play('hint');
+  tells(words.text, badly ? 'wince' : 'oops', $('cn-text'), $('cn-face'), { wait: 380, told: () => $('coach-note').classList.remove('telling') });
+  announce([$('cn-title').textContent + '.', words.text, tip].join(' ').trim());
   measureAndLayout(true);
 }
 
 function hideNote(layout = true) {
   app.coach.note = null;
   if ($('coach-note').hidden) return;
+  teller.hush($('coach-note'));
   $('coach-note').hidden = true;
   $('hud').classList.remove('noting');
   if (layout) measureAndLayout(true);
@@ -1510,7 +1538,7 @@ async function hint() {
       if (res.move === 'swap') {
         const btn = $('act-swap');
         btn.classList.remove('pulse'); void btn.offsetWidth; btn.classList.add('pulse');
-        coachSays(fill(SAY.hintSwap, {}));
+        coachSays(fill(SAY.hintSwap, {}), 'nod');
       } else if (Number.isInteger(res.move) && res.move >= 0) {
         stage.board.setHint(res.move);
         coachSays(fill(!g.swapRule ? SAY.hintOpening : ply ? SAY.hintLeave : SAY.hintOpeningSwap, { here: cellName(g.n, res.move) }));
@@ -1599,6 +1627,7 @@ function renderTurns() {
     .sort((a, b) => (b.before - b.after) - (a.before - a.after)).slice(0, 3).sort((a, b) => a.ply - b.ply);
   const won = g.winner === turnsSide();
   $('turns-note').textContent = swings.length ? 'Tap one to see it' : '';
+  paintArt($('turns-face'), faceArt(swings.length ? 'plain' : won ? 'glad' : 'nod'), faceUnit()());
   $('turns-list').innerHTML = !swings.length
     ? `<li class="tn-empty">${won ? 'No big swings: every move held up. Well played!' : `No single big slip: the ${recorded() ? NAME[g.winner] : 'computer'} pulled ahead a little at a time.`}</li>`
     : swings.map(e => {
@@ -2428,7 +2457,7 @@ function showGoal() {
 // Whatever comes after a puzzle, nothing of it stays: not its goal, its hints or its last words, nor its hold
 // on the board while a move is being judged.
 function dropPuzzle() {
-  if (app.puzzle) { stage.board.setHint(-1); $('toast').classList.remove('show'); }
+  if (app.puzzle) { stage.board.setHint(-1); hideToast(); }
   app.puzzle = null;
   showGoal();
 }
@@ -2441,7 +2470,7 @@ async function solveMove(cell) {
   const beat = ms => sleep(reducedMotion() ? ms * 0.4 : ms), look = ms => sleep(reducedMotion() ? ms * 0.7 : ms);   // a pause for effect, and time to see something
   S.busy = true;
   clearPending(); setHeat(false);
-  $('toast').classList.remove('show');
+  hideToast();
   drawMove(board => {
     board.setHint(-1);
     board.place(cell, p);
@@ -2464,7 +2493,7 @@ async function solveMove(cell) {
     const slip = critique(cells, n, p, cell, v.best, lastQ), telling = slip && slip.kind !== 'cut' ? slip.text : '';
     const names = { them: `the ${NAME[other(p)]}`, reply: v.reply >= 0 ? cellName(n, v.reply) : '' };
     const shows = v.reply >= 0 && !v.tells && !v.still && !g.over;
-    coachSays(telling || (v.still ? fill(SAY.longer, {}, cell) : shows ? fill(SAY.notThat, names, cell) : fill(SAY.notYet, {}, cell)));
+    coachSays(telling || (v.still ? fill(SAY.longer, {}, cell) : shows ? fill(SAY.notThat, names, cell) : fill(SAY.notYet, {}, cell)), v.still && !telling ? 'nod' : 'oops');
     await beat(500);
     if (!live()) return;
     const answered = shows && answerMove(v.reply);
@@ -2483,13 +2512,13 @@ async function solveMove(cell) {
   if (k === 0) S.key = { here: cellName(n, v.best), why: best.text };
   if (g.over || S.done) return solved(g);
   if (rest) {
-    coachSays(fill(SAY.home, { why: explain(cells, n, p, cell).text }, cell + k));
+    coachSays(fill(SAY.home, { why: explain(cells, n, p, cell).text }, cell + k), 'proud');
     await beat(900);
     if (live() && await buildHome(g, rest, live)) return solved(g);
     return;
   }
   if (v.verdict === 'best' ? !plain : true) {
-    coachSays(v.verdict === 'best' ? fill(SAY.found, { why: explain(cells, n, p, cell).text }, cell + k) : fill(SAY.foundStrong, { here: cellName(n, v.best), why: best.text }, cell + k));
+    coachSays(v.verdict === 'best' ? fill(SAY.found, { why: explain(cells, n, p, cell).text }, cell + k) : fill(SAY.foundStrong, { here: cellName(n, v.best), why: best.text }, cell + k), v.verdict === 'best' ? 'glad' : 'nod');
   }
   await beat(750);
   if (!live()) return;
@@ -2560,7 +2589,7 @@ async function puzzleHint() {
       if (picks.length > 1 && S.trouble !== 'shown') {
         S.trouble = 'nudged';
         stage.board.setHeat(picks.map(cell => ({ cell, t: 0.7 })));
-        coachSays(fill(SAY.oneOfThese, {}));
+        coachSays(fill(SAY.oneOfThese, {}), 'think');
         announce(`One of these: ${picks.map(c => cellName(g.n, c)).join(', ')}.`);
         sound.play('hint');
         return;
@@ -2610,14 +2639,16 @@ async function solved(g) {
     if (harder) $('pz-harder').textContent = `Try ${harder.name}`;
     $('solved-title').textContent = S.clean ? 'Solved!' : 'Solved';
     $('solved-title').className = `result-title ${KIND[q.toMove]}`;
-    drawPortrait($('solved-portrait'), KIND[q.toMove], { flush: true });
     paintGoal($('solved-goal'), { live: false });
+    hideToast();
     $('solved-sub').textContent = fill(SAY.key, S.key);
   });
   $('solved').hidden = false;                            // and it comes whatever happens: it is the way on
+  const says = $('solved-sub').textContent;
+  safely('The coach, at the end', () => tells(says, S.clean ? 'proud' : 'nod', $('solved-sub'), $('solved-face'), { big: true, wait: 450 }));
   $('hud').classList.add('ended');
   measureAndLayout(true);
-  announce(`Solved. ${$('solved-sub').textContent}`);
+  announce(`Solved. ${says}`);
   if (!anyDialogOpen()) $('pz-next').focus({ preventScroll: true });
 }
 
@@ -3389,7 +3420,7 @@ async function boot(data) {
   matchMedia('(prefers-reduced-motion: reduce)').addEventListener?.('change', applySettings);
   window.claude?.hot?.snapshot?.(() => snapshot());
   registerOffline();
-  window.__farbank = { app, stage, sound, brain, online, coach, setter, stumbles };   // a handle for debugging from the console
+  window.__farbank = { app, stage, sound, brain, online, coach, setter, teller, stumbles };   // a handle for debugging from the console
 
   // first frame, then lift the curtain
   requestAnimationFrame(frame);

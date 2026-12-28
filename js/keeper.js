@@ -11,6 +11,8 @@
 //     gets tense (a side one move from crossing) they may come out to watch it, arms folded.
 //   • When a game is won they come out onto the step and clap.
 //   • Tap them while they are out and they wave.
+//   • They are also the coach (coach-face.js). When the coach has something to say and they are out, they
+//     turn your way and say it with their hands; now and then they step out on purpose, and stay to watch.
 // They never go further than a few steps from the door, so they stay well clear of the board, and they
 // move at an old person's pace. With reduced motion they stay indoors.
 
@@ -37,6 +39,8 @@ const RAPS = [
 ];
 const Q = 0.235;                                                          // one beat
 const SHAVE = [[0, 1], [Q, 0.75], [Q * 1.5, 0.75], [Q * 2, 0.95], [Q * 3, 0.95]], BITS = [[0, 1], [Q, 1]];
+// How they stand to say something, by the coach's mood, and for how long.
+const SAYING = { plain: ['tell', 2.2], think: ['tell', 1.6], nod: ['nod', 1.6], glad: ['clap', 1.9], proud: ['wave', 2.2], oops: ['shrug', 1.6], wince: ['shake', 1.6] };
 const SOFTLY = [[0, 0.6], [0.2, 0.6]];                                    // they are out already: only for show
 
 function keeperParts() {
@@ -294,6 +298,27 @@ export class Keeper {
     this.queue[0].time = 1.4;
   }
 
+  // The coach has spoken. Out already, they turn to you and show what they make of it; indoors, they come out to
+  // say it the first time, and after that only every few minutes, and stay a while to watch.
+  speak(mood) {
+    if (!this.cabin || this.stage.reduced) return;
+    const [pose, time] = SAYING[mood] || SAYING.plain, say = [{ do: 'face', yaw: this.cameraYaw() }, { do: 'pose', pose, time }];
+    if (this.out) { this.aside(say); return; }
+    if (this.busy() || this.clock < (this.nextSay || 0)) return;
+    this.nextSay = this.clock + rand(170, 280);
+    this.visit([...say, { do: 'face', at: this.boardMid }, { do: 'pose', pose: 'fold', time: rand(14, 22) }, { do: 'pose', pose: 'idle', time: 0.5 }], { quick: true });
+  }
+
+  // Break off for a moment to do these things, then go back to what they were at; not while they are walking.
+  aside(things) {
+    if (!this.step || this.step.do !== 'pose' || things.some(t => t.pose === this.step.pose)) return false;
+    const left = this.step.time - this.t;
+    this.queue.unshift(...things);
+    if (left > 0.6 && !Object.values(SAYING).some(([pose]) => pose === this.step.pose)) this.queue.splice(things.length, 0, { ...this.step, time: left });
+    this.step = null;
+    return true;
+  }
+
   // Something to do of their own accord, as suits the hour.
   routine() {
     const s = this.spots, night = this.night();
@@ -484,6 +509,11 @@ export class Keeper {
       armR.rotation.z = 2.55 + Math.sin(u * 9) * 0.32;
       head.rotation.z = -0.08; head.rotation.x = -0.08;
       if (holding === 'lantern') this.items.lantern.visible = true;
+    } else if (name === 'tell' || name === 'nod') {
+      // making a point: a hand held out that beats time, and the head with it
+      const k = Math.min(1, u / 0.3) * Math.min(1, Math.max(0, (s.time - u) / 0.3)), beat = Math.max(0, Math.sin(u * 7.5));
+      head.rotation.x = (0.04 + 0.2 * beat) * k; head.rotation.y = Math.sin(u * 1.7) * 0.1 * k;
+      if (name === 'tell') { armL.rotation.x = -(0.85 + 0.25 * beat) * k; armL.rotation.z = -0.3 * k; }
     } else if (name === 'sweep') {
       const w = Math.sin(u * 3.4);
       armR.rotation.x = -0.35 + w * 0.3; armL.rotation.x = -0.6 + w * 0.3;

@@ -27,7 +27,7 @@
 <meta property="og:image:alt" content="FarBank: a hex board spanning a river gorge at golden hour, red timber decks and blue stone towers racing across it, with a log cabin, pines and a campfire on the banks.">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preload" href="fonts/pixelify-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=c4feb7f8ba">
+<link rel="stylesheet" href="style.css?v=7da5bec759">
 </head>
 <body>
 <div id="safe-probe" class="safe-probe" aria-hidden="true"></div>
@@ -84,7 +84,7 @@
       </span>
     </div>
     <div id="turns" class="turns" hidden>
-      <p class="turns-head"><b>Where it turned</b><span id="turns-note"></span></p>
+      <p class="turns-head"><span class="coach-face"><canvas id="turns-face" aria-hidden="true"></canvas></span><b>Where it turned</b><span id="turns-note"></span></p>
       <ol id="turns-list" class="turns-list"></ol>
     </div>
     <div class="result-actions">
@@ -97,7 +97,7 @@
   </div>
   <div id="solved" class="result solved" hidden>
     <div class="result-head">
-      <canvas id="solved-portrait" class="portrait" aria-hidden="true"></canvas>
+      <span class="coach-face"><canvas id="solved-face" aria-hidden="true"></canvas></span>
       <div class="solved-says">
         <p id="solved-title" class="result-title">Solved!</p>
         <p id="solved-sub" class="result-sub"></p>
@@ -125,10 +125,13 @@
     </div>
   </div>
 
-  <div id="coach-note" class="coach-note" hidden role="status" aria-live="polite">
-    <p class="cn-head"><b id="cn-title">That one slipped</b><span id="cn-odds" class="cn-odds"></span></p>
-    <p id="cn-text" class="cn-text"></p>
-    <p id="cn-tip" class="cn-tip" hidden></p>
+  <div id="coach-note" class="coach-note" hidden>
+    <span class="coach-face"><canvas id="cn-face" aria-hidden="true"></canvas></span>
+    <div class="cn-says">
+      <p class="cn-head"><b id="cn-title">That one slipped</b><span id="cn-odds" class="cn-odds"></span></p>
+      <p id="cn-text" class="cn-text"></p>
+      <p id="cn-tip" class="cn-tip" hidden></p>
+    </div>
     <div class="cn-actions">
       <button id="cn-again" class="wbtn primary" type="button" title="Take the move back and find a better one">Try again</button>
       <button id="cn-show" class="wbtn" type="button" title="Take the move back and mark the better one">Show me</button>
@@ -440,76 +443,79 @@
 <script type="importmap">
 {
   "imports": {
-    "./js/ahead.js": "./js/ahead.js?v=c4feb7f8ba",
-    "./js/ai-worker.js": "./js/ai-worker.js?v=c4feb7f8ba",
-    "./js/ai.js": "./js/ai.js?v=c4feb7f8ba",
-    "./js/analysis.js": "./js/analysis.js?v=c4feb7f8ba",
-    "./js/audio.js": "./js/audio.js?v=c4feb7f8ba",
-    "./js/birds.js": "./js/birds.js?v=c4feb7f8ba",
-    "./js/board.js": "./js/board.js?v=c4feb7f8ba",
-    "./js/bow.js": "./js/bow.js?v=c4feb7f8ba",
-    "./js/brain.js": "./js/brain.js?v=c4feb7f8ba",
-    "./js/characters.js": "./js/characters.js?v=c4feb7f8ba",
-    "./js/coach-weights.js": "./js/coach-weights.js?v=c4feb7f8ba",
-    "./js/coach-words.js": "./js/coach-words.js?v=c4feb7f8ba",
-    "./js/coach.js": "./js/coach.js?v=c4feb7f8ba",
-    "./js/controls.js": "./js/controls.js?v=c4feb7f8ba",
-    "./js/cranes.js": "./js/cranes.js?v=c4feb7f8ba",
-    "./js/drills.js": "./js/drills.js?v=c4feb7f8ba",
-    "./js/fauna.js": "./js/fauna.js?v=c4feb7f8ba",
-    "./js/finish.js": "./js/finish.js?v=c4feb7f8ba",
-    "./js/firebase-config.js": "./js/firebase-config.js?v=c4feb7f8ba",
-    "./js/firebase-room.js": "./js/firebase-room.js?v=c4feb7f8ba",
-    "./js/fx.js": "./js/fx.js?v=c4feb7f8ba",
-    "./js/geo.js": "./js/geo.js?v=c4feb7f8ba",
-    "./js/gorge.js": "./js/gorge.js?v=c4feb7f8ba",
-    "./js/growth.js": "./js/growth.js?v=c4feb7f8ba",
-    "./js/hex.js": "./js/hex.js?v=c4feb7f8ba",
-    "./js/hurry.js": "./js/hurry.js?v=c4feb7f8ba",
-    "./js/judge-weights.js": "./js/judge-weights.js?v=c4feb7f8ba",
-    "./js/judge.js": "./js/judge.js?v=c4feb7f8ba",
-    "./js/keeper.js": "./js/keeper.js?v=c4feb7f8ba",
-    "./js/ladder-set.js": "./js/ladder-set.js?v=c4feb7f8ba",
-    "./js/ladders.js": "./js/ladders.js?v=c4feb7f8ba",
-    "./js/levels.js": "./js/levels.js?v=c4feb7f8ba",
-    "./js/main.js": "./js/main.js?v=c4feb7f8ba",
-    "./js/marks.js": "./js/marks.js?v=c4feb7f8ba",
-    "./js/music.js": "./js/music.js?v=c4feb7f8ba",
-    "./js/netplay.js": "./js/netplay.js?v=c4feb7f8ba",
-    "./js/online.js": "./js/online.js?v=c4feb7f8ba",
-    "./js/orders.js": "./js/orders.js?v=c4feb7f8ba",
-    "./js/pebble.js": "./js/pebble.js?v=c4feb7f8ba",
-    "./js/pixel.js": "./js/pixel.js?v=c4feb7f8ba",
-    "./js/props.js": "./js/props.js?v=c4feb7f8ba",
-    "./js/puzzle-worker.js": "./js/puzzle-worker.js?v=c4feb7f8ba",
-    "./js/puzzles.js": "./js/puzzles.js?v=c4feb7f8ba",
-    "./js/raise.js": "./js/raise.js?v=c4feb7f8ba",
-    "./js/reasons.js": "./js/reasons.js?v=c4feb7f8ba",
-    "./js/record.js": "./js/record.js?v=c4feb7f8ba",
-    "./js/reedplan.js": "./js/reedplan.js?v=c4feb7f8ba",
-    "./js/reeds.js": "./js/reeds.js?v=c4feb7f8ba",
-    "./js/runners.js": "./js/runners.js?v=c4feb7f8ba",
-    "./js/safely.js": "./js/safely.js?v=c4feb7f8ba",
-    "./js/score.js": "./js/score.js?v=c4feb7f8ba",
-    "./js/setter.js": "./js/setter.js?v=c4feb7f8ba",
-    "./js/sightings.js": "./js/sightings.js?v=c4feb7f8ba",
-    "./js/solve.js": "./js/solve.js?v=c4feb7f8ba",
-    "./js/sprites.js": "./js/sprites.js?v=c4feb7f8ba",
-    "./js/stage.js": "./js/stage.js?v=c4feb7f8ba",
-    "./js/strings.js": "./js/strings.js?v=c4feb7f8ba",
-    "./js/structures.js": "./js/structures.js?v=c4feb7f8ba",
-    "./js/taps.js": "./js/taps.js?v=c4feb7f8ba",
-    "./js/textures.js": "./js/textures.js?v=c4feb7f8ba",
-    "./js/three.js": "./js/three.js?v=c4feb7f8ba",
-    "./js/timber.js": "./js/timber.js?v=c4feb7f8ba",
-    "./js/trail.js": "./js/trail.js?v=c4feb7f8ba",
-    "./js/tunes.js": "./js/tunes.js?v=c4feb7f8ba",
-    "./js/wildlife.js": "./js/wildlife.js?v=c4feb7f8ba",
-    "./js/world.js": "./js/world.js?v=c4feb7f8ba"
+    "./js/ahead.js": "./js/ahead.js?v=7da5bec759",
+    "./js/ai-worker.js": "./js/ai-worker.js?v=7da5bec759",
+    "./js/ai.js": "./js/ai.js?v=7da5bec759",
+    "./js/analysis.js": "./js/analysis.js?v=7da5bec759",
+    "./js/audio.js": "./js/audio.js?v=7da5bec759",
+    "./js/birds.js": "./js/birds.js?v=7da5bec759",
+    "./js/board.js": "./js/board.js?v=7da5bec759",
+    "./js/bow.js": "./js/bow.js?v=7da5bec759",
+    "./js/brain.js": "./js/brain.js?v=7da5bec759",
+    "./js/characters.js": "./js/characters.js?v=7da5bec759",
+    "./js/coach-face.js": "./js/coach-face.js?v=7da5bec759",
+    "./js/coach-voice.js": "./js/coach-voice.js?v=7da5bec759",
+    "./js/coach-weights.js": "./js/coach-weights.js?v=7da5bec759",
+    "./js/coach-words.js": "./js/coach-words.js?v=7da5bec759",
+    "./js/coach.js": "./js/coach.js?v=7da5bec759",
+    "./js/controls.js": "./js/controls.js?v=7da5bec759",
+    "./js/cranes.js": "./js/cranes.js?v=7da5bec759",
+    "./js/drills.js": "./js/drills.js?v=7da5bec759",
+    "./js/fauna.js": "./js/fauna.js?v=7da5bec759",
+    "./js/finish.js": "./js/finish.js?v=7da5bec759",
+    "./js/firebase-config.js": "./js/firebase-config.js?v=7da5bec759",
+    "./js/firebase-room.js": "./js/firebase-room.js?v=7da5bec759",
+    "./js/fx.js": "./js/fx.js?v=7da5bec759",
+    "./js/geo.js": "./js/geo.js?v=7da5bec759",
+    "./js/gorge.js": "./js/gorge.js?v=7da5bec759",
+    "./js/growth.js": "./js/growth.js?v=7da5bec759",
+    "./js/hex.js": "./js/hex.js?v=7da5bec759",
+    "./js/hurry.js": "./js/hurry.js?v=7da5bec759",
+    "./js/judge-weights.js": "./js/judge-weights.js?v=7da5bec759",
+    "./js/judge.js": "./js/judge.js?v=7da5bec759",
+    "./js/keeper.js": "./js/keeper.js?v=7da5bec759",
+    "./js/ladder-set.js": "./js/ladder-set.js?v=7da5bec759",
+    "./js/ladders.js": "./js/ladders.js?v=7da5bec759",
+    "./js/levels.js": "./js/levels.js?v=7da5bec759",
+    "./js/main.js": "./js/main.js?v=7da5bec759",
+    "./js/marks.js": "./js/marks.js?v=7da5bec759",
+    "./js/music.js": "./js/music.js?v=7da5bec759",
+    "./js/netplay.js": "./js/netplay.js?v=7da5bec759",
+    "./js/online.js": "./js/online.js?v=7da5bec759",
+    "./js/orders.js": "./js/orders.js?v=7da5bec759",
+    "./js/pebble.js": "./js/pebble.js?v=7da5bec759",
+    "./js/pixel.js": "./js/pixel.js?v=7da5bec759",
+    "./js/props.js": "./js/props.js?v=7da5bec759",
+    "./js/puzzle-worker.js": "./js/puzzle-worker.js?v=7da5bec759",
+    "./js/puzzles.js": "./js/puzzles.js?v=7da5bec759",
+    "./js/raise.js": "./js/raise.js?v=7da5bec759",
+    "./js/reasons.js": "./js/reasons.js?v=7da5bec759",
+    "./js/record.js": "./js/record.js?v=7da5bec759",
+    "./js/reedplan.js": "./js/reedplan.js?v=7da5bec759",
+    "./js/reeds.js": "./js/reeds.js?v=7da5bec759",
+    "./js/runners.js": "./js/runners.js?v=7da5bec759",
+    "./js/safely.js": "./js/safely.js?v=7da5bec759",
+    "./js/score.js": "./js/score.js?v=7da5bec759",
+    "./js/setter.js": "./js/setter.js?v=7da5bec759",
+    "./js/sightings.js": "./js/sightings.js?v=7da5bec759",
+    "./js/solve.js": "./js/solve.js?v=7da5bec759",
+    "./js/sprites.js": "./js/sprites.js?v=7da5bec759",
+    "./js/stage.js": "./js/stage.js?v=7da5bec759",
+    "./js/strings.js": "./js/strings.js?v=7da5bec759",
+    "./js/structures.js": "./js/structures.js?v=7da5bec759",
+    "./js/taps.js": "./js/taps.js?v=7da5bec759",
+    "./js/telling.js": "./js/telling.js?v=7da5bec759",
+    "./js/textures.js": "./js/textures.js?v=7da5bec759",
+    "./js/three.js": "./js/three.js?v=7da5bec759",
+    "./js/timber.js": "./js/timber.js?v=7da5bec759",
+    "./js/trail.js": "./js/trail.js?v=7da5bec759",
+    "./js/tunes.js": "./js/tunes.js?v=7da5bec759",
+    "./js/wildlife.js": "./js/wildlife.js?v=7da5bec759",
+    "./js/world.js": "./js/world.js?v=7da5bec759"
   }
 }
 </script>
-<script type="module" src="js/main.js?v=c4feb7f8ba"></script>
+<script type="module" src="js/main.js?v=7da5bec759"></script>
 <!-- stamp: end -->
 </body>
 </html>
