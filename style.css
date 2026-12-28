@@ -283,8 +283,6 @@ button, input, select { font: inherit; color: inherit; }
 .card.wood.active { box-shadow: 0 0 0 3px var(--timber-0), 0 0 0 6px var(--red), inset 0 2px 0 var(--timber-3), 0 5px 0 rgba(0, 0, 0, 0.25); }
 .card.stone.active { box-shadow: 0 0 0 3px var(--timber-0), 0 0 0 6px var(--blue), inset 0 2px 0 var(--timber-3), 0 5px 0 rgba(0, 0, 0, 0.25); }
 .card.idle { filter: brightness(0.82) saturate(0.85); }
-.card.thinking .portrait-frame { animation: think 1s ease-in-out infinite; }
-@keyframes think { 50% { transform: translateY(-3px); } }
 
 /* a crest, pinned to the lower right corner of a player's card (see marks.js); --crest-in is how much
    of its width lies on the card. The role's line keeps clear of it, and the name and clock above it. */

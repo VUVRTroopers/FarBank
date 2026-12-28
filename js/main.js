@@ -5,7 +5,7 @@ import { Stage, PIXEL_TARGETS } from './stage.js';
 import { Sound } from './audio.js';
 import { Brain } from './brain.js';
 import { HexGame, WOOD, STONE, EMPTY, cellName, other } from './hex.js';
-import { drawPortrait, drawEmblem, icon, mark, mug, markArt, paintArt, climbArt, pipArt } from './sprites.js';
+import { drawEmblem, icon, mark, mug, markArt, paintArt, climbArt, pipArt } from './sprites.js';
 import { initControls, showControls } from './controls.js';
 import { TOP, levelName, readLevel } from './levels.js';
 import { award, markFor, standing, tierOf, describe, rankLine, loadMark, saveMark, readMark, SIZES } from './marks.js';
@@ -19,6 +19,7 @@ import { toSgf, toLink, fromLink, readRecord, fileName } from './record.js';
 import { Coach } from './coach.js';
 import { faceArt } from './coach-face.js';
 import { Teller } from './telling.js';
+import { Face } from './builder-life.js';
 import { explain, critique, fill, aboutThem, TIPS } from './reasons.js';
 import { SAY } from './coach-words.js';
 import { sightings } from './sightings.js';
@@ -54,6 +55,7 @@ let stage = null;
 let myMark = loadMark();   // this player's crests, by board (see marks.js)
 
 const app = {
+  faces: {},             // the builders' portraits on their cards, by player
   settings: { ...DEFAULT_SETTINGS },
   setup: { ...DEFAULT_SETUP },
   used: null,            // the setup of the game being played (side resolved)
@@ -698,6 +700,7 @@ async function setUpGame(setup, opts) {
   app.cursor = -1;
   updateLight();
   updateCards(); updateLedger(); renderClocks(true);
+  faceIt(WOOD, 'hello', 'hello');
   if (opts.puzzle) { announce(puzzleWords()); showGoal(); }
   if (!opts.resumed && !pieces.length) sound.play('start');
   const you = vsCpu() || net ? ` You are the ${NAME[side]}.` : watching() ? ` The ${levelName(levelOf(WOOD))} Woodsman plays the ${levelName(levelOf(STONE))} Mason.` : '';
@@ -771,6 +774,7 @@ function pickUp(g, saved, standing = false) {
   app.started = Date.now() - (Number(saved.elapsed) || 0);
   updateLight(!standing);
   updateCards(); updateLedger(); renderClocks(true);
+  faceIt(WOOD, 'hello', 'hello');
   announce('Game resumed.');
   nextTurn();
 }
@@ -891,6 +895,7 @@ function playMove(cell) {
   if (onlineGame() && app.seats[p] === 'human') online.moved(g, app.clock);
   maybeTellZoom();
   announce(`${NAME[p]} builds on ${cellName(g.n, cell)}.`);
+  faceIt(p, 'built', 'seen');
   afterMove();
   return true;
 }
@@ -911,6 +916,7 @@ function doSwap() {
   if (onlineGame() && app.seats[STONE] === 'human') online.moved(g, app.clock);
   toast(watching() || spectating() ? `${nameThere(STONE) || 'The Mason'} claims the opening.` : app.seats[STONE] === 'cpu' ? 'The Mason claims your opening! Build again.' : app.seats[STONE] === 'remote' ? `${oppName()} claims your opening! Build again.` : 'You claim the opening.', 3400);
   announce(msg);
+  faceIt(STONE, 'claimed', 'robbed');
   afterMove();
 }
 
@@ -1873,7 +1879,7 @@ function updateWait() {
   $('hud').classList.toggle('waiting', show);
   if (show) {
     const s = online.settings, seat = online.seat;
-    drawPortrait($('wait-portrait'), KIND[seat], { flush: true });
+    sits('wait-portrait', KIND[seat], 'menu');
     const rules = `${s.n}×${s.n}${s.clock ? `, ${s.clock} minutes each` : ''}${s.swap ? ', swap rule on' : ''}`;
     if (ph === 'waiting') {
       $('wait-title').textContent = 'Waiting for an opponent';
@@ -2490,6 +2496,7 @@ async function solveMove(cell) {
   if (v.verdict === 'weak') {
     S.missed();
     sound.play('missed', { on: KIND[p] });
+    faceIt(p, 'oops');
     const slip = critique(cells, n, p, cell, v.best, lastQ), telling = slip && slip.kind !== 'cut' ? slip.text : '';
     const names = { them: `the ${NAME[other(p)]}`, reply: v.reply >= 0 ? cellName(n, v.reply) : '' };
     const shows = v.reply >= 0 && !v.tells && !v.still && !g.over;
@@ -2504,6 +2511,7 @@ async function solveMove(cell) {
 
   const mark = S.found(v.verdict), k = S.marks.length - 1;
   sound.play('found', { k, mark });
+  faceIt(p, 'found');
   if (!reducedMotion()) glitter(cell, mark);
   const rest = S.home(g.cells);
   showGoal();
@@ -2552,6 +2560,7 @@ function answerMove(cell) {
     stage.ensureVisible(...board.cellPos(cell), 70);
   });
   announce(`${NAME[q]} builds on ${cellName(g.n, cell)}.`);
+  faceIt(q, 'built', 'seen');
   updateCards(); updateLight();
   return true;
 }
@@ -2944,7 +2953,6 @@ function poof([x, y, z], w) {
 function showResult() {
   const g = app.game, w = g.winner, l = other(w);
   if (!g || !g.over) return;
-  drawPortrait($('result-portrait'), KIND[w], { flush: true });
   const net = onlineGame();
   const you = vsCpu() || net ? app.seats[w] === 'human' : null;
   const title = $('result-title');
@@ -2978,7 +2986,9 @@ function showResult() {
   // a crest just earned sparkles onto your card once the result is up
   const nm = app.newMark;
   if (nm && !nm.queued) { nm.queued = true; setTimeout(() => revealCrest(nm), reducedMotion() ? 0 : 600); }
+  const fresh = $('result').hidden;
   $('result').hidden = false;
+  sits('result-portrait', KIND[w], 'win', fresh);
   $('hud').classList.add('ended');
   measureAndLayout(true);
   if (!anyDialogOpen()) $('res-again').focus({ preventScroll: true });
@@ -3162,18 +3172,54 @@ function setSign(text, kind, { swing = true, win = false } = {}) {
   if (swing && !reducedMotion()) { sign.classList.remove('swing'); void sign.offsetWidth; sign.classList.add('swing'); }
 }
 
+// How each builder feels, on their card (builder-life.js): by whose turn it is, who is a move from home, whose
+// clock is short, and who won. In Training a threat is left for the player to find.
+function moodOf(p) {
+  const g = app.game, q = other(p);
+  if (!g) return 'wait';
+  if (app.phase === 'over') {
+    const w = g.over ? g.winner : app.puzzle ? app.puzzle.q.toMove : EMPTY;
+    return w === p ? 'win' : w === q && g.over ? 'lose' : 'wait';
+  }
+  if (app.phase !== 'play') return 'wait';
+  if (gone(p)) return 'doze';
+  const mine = g.toMove === p;
+  if (!app.puzzle && !app.starting) {
+    const { sides } = dayInfo(g, g.moves.length), near = s => sides[s].level >= LAMPS.THREAT;
+    if (near(p) && (mine || !near(q))) return 'keen';
+    if (near(q) || (mine && app.clock && urgency(app.clock[p]) >= 2)) return 'fret';
+  }
+  return !mine ? 'wait' : app.thinking && !app.watchPaused ? 'think' : 'turn';
+}
+const feelings = () => safely('The builders\' faces', () => { for (const p of [WOOD, STONE]) app.faces[p].feel(moodOf(p)); });
+// Something one of them does because of what has just happened, and what the other makes of it, if anything.
+const faceIt = (p, does, others) => safely('The builders\' faces', () => { app.faces[p].does(does); if (others) app.faces[other(p)].does(others); });
+
+// A portrait outside the cards: who sits there, and in what mood. `fresh` has them come to it anew.
+const sitters = {};
+function sits(id, who, mood, fresh = false) {
+  safely('The builders\' faces', () => {
+    if (!sitters[id]) sitters[id] = new Face($(id), who, { still: reducedMotion, mood: 'wait' });
+    sitters[id].be(who, mood, fresh);
+  });
+}
+
+// Whether the one playing p has left the page: an opponent online, or a player being watched.
+const gone = p => (onlineGame() && app.seats[p] === 'remote' && online.phase === 'playing' && online.away)
+  || (spectating() && !!online.look && !!online.look.now && online.look.now.away[p] && app.phase === 'play');
+
 function updateCards() {
   const g = app.game;
   for (const p of [WOOD, STONE]) {
     const card = $('card-' + p);
     const seat = app.seats[p];
     const cpuSeat = (vsCpu() || watching()) && seat === 'cpu';
-    const net = onlineGame(), remote = net && seat === 'remote', away = remote && online.phase === 'playing' && online.away;
-    const there = lookingOn() ? nameThere(p) : '', gone = spectating() && !!online.look && !!online.look.now && online.look.now.away[p] && app.phase === 'play';
+    const net = onlineGame(), remote = net && seat === 'remote', away = gone(p);
+    const there = lookingOn() ? nameThere(p) : '';
     card.querySelector('.name').textContent = (vsCpu() || net || app.puzzle) && seat === 'human' ? 'You' : remote ? oppName() : there || NAME[p];
-    card.querySelector('.role').textContent = spectating() ? `${NAME[p]}${gone ? ' · away' : ''}` : there ? `${NAME[p]} · ${p === WOOD ? 'bank to bank' : 'falls to falls'}` : cpuSeat ? `Computer · ${levelName(levelOf(p)).replace(' ', '\u00a0')}` : remote ? (online.phase !== 'playing' ? `${NAME[p]} · waiting for a player` : away ? `${NAME[p]} · away` : `${NAME[p]} · online`) : vsCpu() || net ? `${NAME[p]} · ${GOAL[p].toLowerCase()}` : GOAL[p];
-    card.setAttribute('aria-label', `${NAME[p]}${there ? `, ${there}${gone ? ', away' : ''}` : cpuSeat ? `, computer, ${levelName(levelOf(p))}` : remote ? `, ${oppName()}, online${away ? ', away' : ''}` : vsCpu() || net ? ', you' : ''}`);
-    card.classList.toggle('away', away || gone);
+    card.querySelector('.role').textContent = spectating() ? `${NAME[p]}${away ? ' · away' : ''}` : there ? `${NAME[p]} · ${p === WOOD ? 'bank to bank' : 'falls to falls'}` : cpuSeat ? `Computer · ${levelName(levelOf(p)).replace(' ', '\u00a0')}` : remote ? (online.phase !== 'playing' ? `${NAME[p]} · waiting for a player` : away ? `${NAME[p]} · away` : `${NAME[p]} · online`) : vsCpu() || net ? `${NAME[p]} · ${GOAL[p].toLowerCase()}` : GOAL[p];
+    card.setAttribute('aria-label', `${NAME[p]}${there ? `, ${there}${away ? ', away' : ''}` : cpuSeat ? `, computer, ${levelName(levelOf(p))}` : remote ? `, ${oppName()}, online${away ? ', away' : ''}` : vsCpu() || net ? ', you' : ''}`);
+    card.classList.toggle('away', away);
     const toMove = !!g && app.phase === 'play' && g.toMove === p;
     card.classList.toggle('active', toMove);
     card.classList.toggle('idle', !!g && app.phase === 'play' && !toMove);
@@ -3184,6 +3230,7 @@ function updateCards() {
     if (cpuSeat && g) setCrest(card, markFor(g.n, levelOf(p)), '', foeOf(p, g.n, mine));
     else setCrest(card, mk, seat === 'human' ? 'Your' : `${remote ? oppName() : sideName(p)}'s`);
   }
+  feelings();
 }
 
 let shownClock = '';
@@ -3201,7 +3248,7 @@ function renderClocks(force = false) {
     const el = $('card-' + p).querySelector('.clock');
     el.textContent = fmtClock(c[p]);
     const u = String(urgency(c[p]));
-    if (el.dataset.hurry !== u) el.dataset.hurry = u;
+    if (el.dataset.hurry !== u) { el.dataset.hurry = u; feelings(); }
   }
 }
 
@@ -3338,8 +3385,11 @@ function decorate() {
   drawEmblem($('emblem'));
   drawEmblem($('menu-emblem'));
   $('menu-tip').innerHTML = mug();
-  drawPortrait($('card-1').querySelector('.portrait'), 'wood');
-  drawPortrait($('card-2').querySelector('.portrait'), 'stone');
+  for (const p of [WOOD, STONE]) {
+    const frame = $('card-' + p).querySelector('.portrait-frame');
+    app.faces[p] = new Face(frame.firstElementChild, KIND[p], { still: reducedMotion });
+    frame.addEventListener('click', () => app.faces[p].tapped());
+  }
 }
 
 async function fontsReady() {

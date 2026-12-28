@@ -22,7 +22,7 @@ The Woodsman wants a bridge from the near bank to the far one. The Mason wants a
 
 Someone always gets across. Hex is a game that can't end in a draw.
 
-FarBank is about 23,000 lines of plain JavaScript, with no build step and no game assets: every model, texture, portrait and sound is made by code when the page loads. The only pictures are the icons and the link preview in `brand/`.
+FarBank is about 25,000 lines of plain JavaScript, with no build step and no game assets: every model, texture, portrait and sound is made by code when the page loads. The only pictures are the icons and the link preview in `brand/`.
 
 <p align="center">
   <img src="docs/screenshots/victory.gif" alt="The last deck goes down, a wave of light runs along the winning chain from bank to bank, and the result card slides up: the Woodsman wins." width="800">
@@ -66,6 +66,7 @@ That's the whole rulebook. The depth is in shapes like the one Hex players call 
   - **Hints:** they come from a search as strong as the Master's, with or without the coach, and say why ("it bridges to your deck on d6", "it blocks the Mason from a distance").
   - **Ladders:** the race along an edge where every step has to be answered, and whoever has a piece waiting at the end wins. It's what separates good players from very good ones. The coach reads each one to its end, tells you where it gets home or runs out, and draws the run on the board, step by step.
   - **The coach himself:** he's the old man from the cabin. His portrait sits beside whatever he says, and his face goes with it: pleased, thoughtful, wincing, or hat off for a puzzle solved clean. His words write out as he says them, in a mumble made of the game's own plucked strings, in the key of the music. Tap to have the rest at once. If he's out on his step, he'll say it with his hands too.
+- **Two builders with faces of their own:** the Woodsman and the Mason, on their cards, on the menu and at the end. They blink, look the board over, stroke their beards while the computer thinks, sweat when the other is a move from crossing, cheer when they win and hang their heads when they don't. Tap one and he'll notice. With reduced motion they sit still, though a win or a loss still shows.
 - **Training**: positions to solve, made fresh as you ask for them and hardly ever the same twice. Pick a board and how far up the trail to climb. There are ten stages, and the higher you stand, the further ahead you have to see:
   - **Riverbank and Stepping Stones** finish off a chain: the last bridge or two, played out link by link.
   - **Footpath to Lookout** are about seeing ahead. There's a way to win, but it takes two moves to set up on the Footpath, three on the Hillside and the Switchback, four on the Ledge and the Ridge, and four or five at the Lookout. Once nothing can stop you, the rest of the way builds itself. From the Switchback on a single move wins and every other throws it away, and it's one a quick look tends to miss. At the Switchback, the Ledge and the Ridge, about one in four turns on a ladder: work out whether it gets home before you run (which can take a step more), or find where to put the piece it will run to.
@@ -151,6 +152,7 @@ npm run stamp
 | the coach's words: hints, notes and tips | `js/coach-words.js` (only phrases, made to be edited) |
 | how the coach finds the reason for a move | `js/reasons.js` |
 | the coach's faces, how fast he talks, and how loud | `js/coach-face.js`, `js/telling.js` (`PACE`), `js/coach-voice.js` (`LEVEL`) |
+| the Woodsman's and the Mason's portraits, and what they do in each mood | `js/builder-face.js` (the art), `js/builder-life.js` (`MOODS`, `MOMENTS`) |
 | the ten stages of Training: their names, and what makes each one harder | `js/puzzles.js` (`GRADES` at the top) |
 | the birds, or the squirrels and marmots, that visit the board | `js/birds.js`, `js/runners.js` |
 | how moss, lichen and creepers spread over the pieces | `js/growth.js` |
@@ -187,6 +189,7 @@ npm run stamp
 - `js/reasons.js`: finds the reason for a move: bridges, cuts and their answers, edge links, blocks, ladders.
 - `js/ladders.js`: finds the ladders on a board and runs each to its end; `js/trail.js` draws the run for a hint.
 - `js/coach-words.js`: what the coach says about each of them.
+- `js/builder-face.js`, `js/builder-life.js`: the two builders' portraits in layers, their moods, and the small things they do.
 - `js/coach-face.js`, `js/telling.js`, `js/coach-voice.js`: the coach's portrait in seven moods, his words written out as he says them, and the sound of him.
 - `js/ahead.js`: reads ahead to prove wins that take several moves to bring about; Training's positions are made with it.
 - `js/puzzles.js`, `js/puzzle-worker.js`: makes Training's positions and weighs the moves tried in them, in a worker of its own.
@@ -213,7 +216,7 @@ npm run stamp
 - `js/sightings.js`: a private tally of what the player has seen over all their games, which keeps the rare sights rare. It is never shown.
 - `js/fx.js`: particles (dust, spray, smoke, sparks).
 - `js/pixel.js`: the pixel-art pipeline (low-resolution render, outlines, colour grade, hard-edged upscale).
-- `js/geo.js`, `js/textures.js`, `js/sprites.js`: geometry helpers, pixel textures, and the portraits, icons and emblem.
+- `js/geo.js`, `js/textures.js`, `js/sprites.js`: geometry helpers, pixel textures, and the icons, crests and emblem.
 - `js/three.js`: loads three.js from jsDelivr, falling back to unpkg.
 - `js/audio.js`: sound effects, tunes and ambience (the stream is a soft, slowly breathing hush of shaped noise, drawn fresh as it plays, so it is never a recording or a loop).
 - `js/tunes.js`: the songbook, 42 short tunes written as `note@beat`. Each game picks its own key, and no tune comes back until at least half the others of its kind have played. Add a line to add a tune.

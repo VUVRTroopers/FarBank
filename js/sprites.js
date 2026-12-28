@@ -1,4 +1,4 @@
-// Hand-made pixel art: the two portraits, the toolbar icons and the title emblem.
+// Hand-made pixel art: the toolbar icons, the crests and the title emblem.
 
 import { tradeOf, stepOf } from './levels.js';
 const PAL = {
@@ -7,87 +7,6 @@ const PAL = {
   u: '#3a6db5', U: '#234a85', v: '#5b8fd6', g: '#ece8e0', G: '#b9b3a8', c: '#34425e', C: '#222b3d', l: '#7a5a3a',
   m: '#9aa4ab', M: '#5f686e',
 };
-
-const plaid = (x, y) => {
-  const a = x % 4 === 0, b = y % 4 === 0;
-  if (a && b) return '#2a1414';
-  if (a || b) return '#62201b';
-  return (x + y) % 4 === 2 ? '#d9544a' : '#c0392b';
-};
-
-export const PORTRAITS = {
-  wood: [
-    "........................",
-    "..........kkkk..........",
-    ".........kWWWWk.........",
-    "........kkkWWkkk........",
-    ".......krrrrrrrrk...kkk.",
-    "......krrrrrrrrrrk.kaaak",
-    ".....krrrrrrrrrrrrkaaaAk",
-    ".....kwwwwwwwwwwwwkAaAAk",
-    ".....kRRRRRRRRRRRRk.kHk.",
-    ".....kssssssssssssk.khk.",
-    ".....kssBBssssBBssk.khk.",
-    ".....ksseksssseksSk.khk.",
-    "....kSsssssSSssssSk.khk.",
-    "....kSbbssBBBBssbbk.khk.",
-    ".....kbbbBBssBBbbbk.khk.",
-    ".....kbbbbbbbbbbbbk.khk.",
-    "......kbbbBbbBbbbk..khk.",
-    ".......kbbbbbbbbk...khk.",
-    "...kkkkkkbbbbbbkkkkkkhkk",
-    "..kPPPPPPkkbbkkPPPPPshsk",
-    ".kPPPPPPPPPkkPPPPPPPshsk",
-    ".kPPPPPPPPPPPPPPPPPPkhkk",
-    ".kPPPPPPPPPPPPPPPPPPPkhk",
-    ".kPPPPPPPPPPPPPPPPPPPkhk",
-  ],
-  stone: [
-    "........................",
-    "..........kkkk..........",
-    ".........kWWWWk.........",
-    "........kkkWWkkk........",
-    ".kkk...kuuuuuuuuk.......",
-    "kmmmk.kuuuuuuuuuuk......",
-    "kmmmmkuuuuuuuuuuuuk.....",
-    "kMmmMkvvvvvvvvvvvvk.....",
-    ".kkhk.kUUUUUUUUUUUUk....",
-    "..khk.kgggsssssssggk....",
-    "..khk.kggggssssggggk....",
-    "..khk.kseksssssseksk....",
-    "..khk.kSsssSSSsssSsk....",
-    "..khk.kggsssssssssgk....",
-    "..khk.kggggggggggggk....",
-    "..khk.kgggGGggGGgggk....",
-    "..khk.kggggggggggggk....",
-    "..khk..kgggGggGgggk.....",
-    "..khkk..kggggggggk......",
-    "kkhhkkkkkkggggggkkkkkk..",
-    "kshhkCCCcckggggkccCCCCk.",
-    "kshkkccccclkggklcccccccC",
-    "kkhkcccccclllllcccccccck",
-    ".khkcccccccclccccccccccC",
-  ],
-};
-
-// Draw a portrait into a canvas, one canvas pixel per art pixel (CSS scales it up crisply).
-export function drawPortrait(canvas, name, { flush = false } = {}) {
-  const rows = PORTRAITS[name];
-  canvas.width = 24; canvas.height = 24;
-  const g = canvas.getContext('2d');
-  g.clearRect(0, 0, 24, 24);
-  rows.forEach((row, y) => [...row].forEach((ch, x) => {
-    if (ch === '.') return;
-    g.fillStyle = ch === 'P' ? plaid(x, y) : PAL[ch];
-    g.fillRect(x, y, 1, 1);
-  }));
-  if (flush) {   // rosy cheeks after a win
-    g.fillStyle = 'rgba(232,96,74,0.6)';
-    if (name === 'wood') { g.fillRect(6, 12, 2, 1); g.fillRect(16, 12, 2, 1); }
-    else { g.fillRect(8, 12, 2, 1); g.fillRect(16, 12, 2, 1); }
-  }
-  return canvas;
-}
 
 // Icons on a 12×12 grid: '#' is currentColor, '+' a translucent accent, 'o' a dark outline.
 const ICONS = {

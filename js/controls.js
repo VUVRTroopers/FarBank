@@ -5,12 +5,14 @@
 //    fills, Trail (how hard to train, ten as well) the way up the gorge, with a flag as far as it goes.
 //  - seats: the two players' cards, to sit down at one, with a die between them for either.
 
-import { drawPortrait, icon, markArt, pegArt, studArt, climbArt, numeralPeg, paintArt } from './sprites.js';
+import { icon, markArt, pegArt, studArt, climbArt, numeralPeg, paintArt } from './sprites.js';
 import { GRADES } from './puzzles.js';
+import { Face } from './builder-life.js';
 import { levelName } from './levels.js';
 
 const SIZES = [7, 9, 11, 13];
-const rails = [];
+const rails = [], faces = {};
+let sat = null;
 let calm = () => false, tick = () => {}, sizeNow = 2;
 
 const tight = () => innerWidth <= 760 || innerHeight <= 520;        // little room between ten pegs
@@ -158,7 +160,7 @@ function showRail(rail) {
 // `reduced` says whether motion is reduced; `sound` is called with the peg's place as one is chosen.
 export function initControls(form, { reduced, sound }) {
   calm = reduced; tick = sound;
-  form.querySelectorAll('.seat .portrait').forEach(c => drawPortrait(c, c.dataset.who));
+  form.querySelectorAll('.seat .portrait').forEach(c => { faces[c.dataset.who] = new Face(c, c.dataset.who, { still: reduced, mood: 'menu' }); });
   form.querySelectorAll('[data-pic]').forEach(el => { el.innerHTML = icon(el.dataset.pic); });
   form.querySelectorAll('.rail').forEach(field => rails.push(makeRail(field)));
   addEventListener('resize', () => rails.forEach(showRail));       // a new pixel ratio, or more room, redraws
@@ -174,4 +176,6 @@ export function showControls(form, { seats, yours }) {
     seat.classList.toggle('yours', yours === who || yours === 'both');
     seat.classList.toggle('maybe', yours === 'either');
   }
+  if (sat !== null && sat !== yours && faces[yours]) faces[yours].does('picked');      // the one just asked to play is glad of it
+  sat = yours;
 }
