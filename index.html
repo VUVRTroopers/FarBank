@@ -27,7 +27,7 @@
 <meta property="og:image:alt" content="FarBank: a hex board spanning a river gorge at golden hour, red timber decks and blue stone towers racing across it, with a log cabin, pines and a campfire on the banks.">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preload" href="fonts/pixelify-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=d420acfd40">
+<link rel="stylesheet" href="style.css?v=8352e3995a">
 </head>
 <body>
 <div id="safe-probe" class="safe-probe" aria-hidden="true"></div>
@@ -178,6 +178,23 @@
   </aside>
 </div>
 
+<div id="tour-gesture" class="tour-gesture" aria-hidden="true" hidden></div>
+<section id="tour" class="tour" role="dialog" aria-label="The old man shows you round" hidden>
+  <div id="tour-says" class="tour-says">
+    <span class="coach-face"><canvas id="tour-face" aria-hidden="true"></canvas></span>
+    <p id="tour-text" class="tour-text"></p>
+  </div>
+  <div class="tour-foot">
+    <button id="tour-out" class="link" type="button">Skip</button>
+    <span id="tour-pegs" class="tour-pegs" aria-hidden="true"></span>
+    <button id="tour-back" class="wbtn sq" type="button" aria-label="Back" title="Back" data-icon="prev"></button>
+    <button id="tour-go" class="wbtn primary" type="button">Next</button>
+    <button id="tour-game" class="wbtn primary" type="button" hidden>First game</button>
+    <button id="tour-train" class="wbtn" type="button" hidden>Training</button>
+    <button id="tour-menu" class="wbtn" type="button" hidden>Look around</button>
+  </div>
+</section>
+
 <div id="menu-hang" class="menu-hang" aria-hidden="true"><i></i></div>
 <dialog id="menu" class="sheet menu" aria-labelledby="menu-title">
   <form method="dialog" id="setup-form">
@@ -312,7 +329,8 @@
       <input id="open-file" type="file" hidden aria-hidden="true" tabindex="-1">
     </div>
     <div class="menu-links">
-      <button id="menu-rules" class="link" type="button">How to play</button>
+      <button id="menu-tour" class="link" type="button">Tutorial</button>
+      <button id="menu-rules" class="link" type="button">Rules</button>
       <button id="menu-settings" class="link" type="button">Settings</button>
       <button id="menu-install" class="link" type="button" hidden>Install<span class="roomy"> app</span></button>
       <a id="menu-tip" class="tip" href="https://tiptopjar.com/theodorem" target="_blank" rel="noopener" title="Leave a tip" aria-label="Leave a tip (opens in your browser)"></a>
@@ -443,81 +461,82 @@
 <script type="importmap">
 {
   "imports": {
-    "./js/ahead.js": "./js/ahead.js?v=d420acfd40",
-    "./js/ai-worker.js": "./js/ai-worker.js?v=d420acfd40",
-    "./js/ai.js": "./js/ai.js?v=d420acfd40",
-    "./js/analysis.js": "./js/analysis.js?v=d420acfd40",
-    "./js/audio.js": "./js/audio.js?v=d420acfd40",
-    "./js/birds.js": "./js/birds.js?v=d420acfd40",
-    "./js/board.js": "./js/board.js?v=d420acfd40",
-    "./js/bow.js": "./js/bow.js?v=d420acfd40",
-    "./js/brain.js": "./js/brain.js?v=d420acfd40",
-    "./js/builder-face.js": "./js/builder-face.js?v=d420acfd40",
-    "./js/builder-life.js": "./js/builder-life.js?v=d420acfd40",
-    "./js/characters.js": "./js/characters.js?v=d420acfd40",
-    "./js/coach-face.js": "./js/coach-face.js?v=d420acfd40",
-    "./js/coach-voice.js": "./js/coach-voice.js?v=d420acfd40",
-    "./js/coach-weights.js": "./js/coach-weights.js?v=d420acfd40",
-    "./js/coach-words.js": "./js/coach-words.js?v=d420acfd40",
-    "./js/coach.js": "./js/coach.js?v=d420acfd40",
-    "./js/controls.js": "./js/controls.js?v=d420acfd40",
-    "./js/cranes.js": "./js/cranes.js?v=d420acfd40",
-    "./js/drills.js": "./js/drills.js?v=d420acfd40",
-    "./js/fauna.js": "./js/fauna.js?v=d420acfd40",
-    "./js/finish.js": "./js/finish.js?v=d420acfd40",
-    "./js/firebase-config.js": "./js/firebase-config.js?v=d420acfd40",
-    "./js/firebase-room.js": "./js/firebase-room.js?v=d420acfd40",
-    "./js/fx.js": "./js/fx.js?v=d420acfd40",
-    "./js/geo.js": "./js/geo.js?v=d420acfd40",
-    "./js/gorge.js": "./js/gorge.js?v=d420acfd40",
-    "./js/growth.js": "./js/growth.js?v=d420acfd40",
-    "./js/hex.js": "./js/hex.js?v=d420acfd40",
-    "./js/hurry.js": "./js/hurry.js?v=d420acfd40",
-    "./js/judge-weights.js": "./js/judge-weights.js?v=d420acfd40",
-    "./js/judge.js": "./js/judge.js?v=d420acfd40",
-    "./js/keeper.js": "./js/keeper.js?v=d420acfd40",
-    "./js/ladder-set.js": "./js/ladder-set.js?v=d420acfd40",
-    "./js/ladders.js": "./js/ladders.js?v=d420acfd40",
-    "./js/levels.js": "./js/levels.js?v=d420acfd40",
-    "./js/main.js": "./js/main.js?v=d420acfd40",
-    "./js/marks.js": "./js/marks.js?v=d420acfd40",
-    "./js/music.js": "./js/music.js?v=d420acfd40",
-    "./js/netplay.js": "./js/netplay.js?v=d420acfd40",
-    "./js/online.js": "./js/online.js?v=d420acfd40",
-    "./js/orders.js": "./js/orders.js?v=d420acfd40",
-    "./js/pebble.js": "./js/pebble.js?v=d420acfd40",
-    "./js/pixel.js": "./js/pixel.js?v=d420acfd40",
-    "./js/props.js": "./js/props.js?v=d420acfd40",
-    "./js/puzzle-worker.js": "./js/puzzle-worker.js?v=d420acfd40",
-    "./js/puzzles.js": "./js/puzzles.js?v=d420acfd40",
-    "./js/raise.js": "./js/raise.js?v=d420acfd40",
-    "./js/reasons.js": "./js/reasons.js?v=d420acfd40",
-    "./js/record.js": "./js/record.js?v=d420acfd40",
-    "./js/reedplan.js": "./js/reedplan.js?v=d420acfd40",
-    "./js/reeds.js": "./js/reeds.js?v=d420acfd40",
-    "./js/runners.js": "./js/runners.js?v=d420acfd40",
-    "./js/safely.js": "./js/safely.js?v=d420acfd40",
-    "./js/score.js": "./js/score.js?v=d420acfd40",
-    "./js/setter.js": "./js/setter.js?v=d420acfd40",
-    "./js/sightings.js": "./js/sightings.js?v=d420acfd40",
-    "./js/solve.js": "./js/solve.js?v=d420acfd40",
-    "./js/sprites.js": "./js/sprites.js?v=d420acfd40",
-    "./js/stage.js": "./js/stage.js?v=d420acfd40",
-    "./js/strings.js": "./js/strings.js?v=d420acfd40",
-    "./js/structures.js": "./js/structures.js?v=d420acfd40",
-    "./js/taps.js": "./js/taps.js?v=d420acfd40",
-    "./js/telling.js": "./js/telling.js?v=d420acfd40",
-    "./js/textures.js": "./js/textures.js?v=d420acfd40",
-    "./js/three.js": "./js/three.js?v=d420acfd40",
-    "./js/timber.js": "./js/timber.js?v=d420acfd40",
-    "./js/trail.js": "./js/trail.js?v=d420acfd40",
-    "./js/tunes.js": "./js/tunes.js?v=d420acfd40",
-    "./js/wildlife.js": "./js/wildlife.js?v=d420acfd40",
-    "./js/world.js": "./js/world.js?v=d420acfd40"
+    "./js/ahead.js": "./js/ahead.js?v=8352e3995a",
+    "./js/ai-worker.js": "./js/ai-worker.js?v=8352e3995a",
+    "./js/ai.js": "./js/ai.js?v=8352e3995a",
+    "./js/analysis.js": "./js/analysis.js?v=8352e3995a",
+    "./js/audio.js": "./js/audio.js?v=8352e3995a",
+    "./js/birds.js": "./js/birds.js?v=8352e3995a",
+    "./js/board.js": "./js/board.js?v=8352e3995a",
+    "./js/bow.js": "./js/bow.js?v=8352e3995a",
+    "./js/brain.js": "./js/brain.js?v=8352e3995a",
+    "./js/builder-face.js": "./js/builder-face.js?v=8352e3995a",
+    "./js/builder-life.js": "./js/builder-life.js?v=8352e3995a",
+    "./js/characters.js": "./js/characters.js?v=8352e3995a",
+    "./js/coach-face.js": "./js/coach-face.js?v=8352e3995a",
+    "./js/coach-voice.js": "./js/coach-voice.js?v=8352e3995a",
+    "./js/coach-weights.js": "./js/coach-weights.js?v=8352e3995a",
+    "./js/coach-words.js": "./js/coach-words.js?v=8352e3995a",
+    "./js/coach.js": "./js/coach.js?v=8352e3995a",
+    "./js/controls.js": "./js/controls.js?v=8352e3995a",
+    "./js/cranes.js": "./js/cranes.js?v=8352e3995a",
+    "./js/drills.js": "./js/drills.js?v=8352e3995a",
+    "./js/fauna.js": "./js/fauna.js?v=8352e3995a",
+    "./js/finish.js": "./js/finish.js?v=8352e3995a",
+    "./js/firebase-config.js": "./js/firebase-config.js?v=8352e3995a",
+    "./js/firebase-room.js": "./js/firebase-room.js?v=8352e3995a",
+    "./js/fx.js": "./js/fx.js?v=8352e3995a",
+    "./js/geo.js": "./js/geo.js?v=8352e3995a",
+    "./js/gorge.js": "./js/gorge.js?v=8352e3995a",
+    "./js/growth.js": "./js/growth.js?v=8352e3995a",
+    "./js/hex.js": "./js/hex.js?v=8352e3995a",
+    "./js/hurry.js": "./js/hurry.js?v=8352e3995a",
+    "./js/judge-weights.js": "./js/judge-weights.js?v=8352e3995a",
+    "./js/judge.js": "./js/judge.js?v=8352e3995a",
+    "./js/keeper.js": "./js/keeper.js?v=8352e3995a",
+    "./js/ladder-set.js": "./js/ladder-set.js?v=8352e3995a",
+    "./js/ladders.js": "./js/ladders.js?v=8352e3995a",
+    "./js/levels.js": "./js/levels.js?v=8352e3995a",
+    "./js/main.js": "./js/main.js?v=8352e3995a",
+    "./js/marks.js": "./js/marks.js?v=8352e3995a",
+    "./js/music.js": "./js/music.js?v=8352e3995a",
+    "./js/netplay.js": "./js/netplay.js?v=8352e3995a",
+    "./js/online.js": "./js/online.js?v=8352e3995a",
+    "./js/orders.js": "./js/orders.js?v=8352e3995a",
+    "./js/pebble.js": "./js/pebble.js?v=8352e3995a",
+    "./js/pixel.js": "./js/pixel.js?v=8352e3995a",
+    "./js/props.js": "./js/props.js?v=8352e3995a",
+    "./js/puzzle-worker.js": "./js/puzzle-worker.js?v=8352e3995a",
+    "./js/puzzles.js": "./js/puzzles.js?v=8352e3995a",
+    "./js/raise.js": "./js/raise.js?v=8352e3995a",
+    "./js/reasons.js": "./js/reasons.js?v=8352e3995a",
+    "./js/record.js": "./js/record.js?v=8352e3995a",
+    "./js/reedplan.js": "./js/reedplan.js?v=8352e3995a",
+    "./js/reeds.js": "./js/reeds.js?v=8352e3995a",
+    "./js/runners.js": "./js/runners.js?v=8352e3995a",
+    "./js/safely.js": "./js/safely.js?v=8352e3995a",
+    "./js/score.js": "./js/score.js?v=8352e3995a",
+    "./js/setter.js": "./js/setter.js?v=8352e3995a",
+    "./js/sightings.js": "./js/sightings.js?v=8352e3995a",
+    "./js/solve.js": "./js/solve.js?v=8352e3995a",
+    "./js/sprites.js": "./js/sprites.js?v=8352e3995a",
+    "./js/stage.js": "./js/stage.js?v=8352e3995a",
+    "./js/strings.js": "./js/strings.js?v=8352e3995a",
+    "./js/structures.js": "./js/structures.js?v=8352e3995a",
+    "./js/taps.js": "./js/taps.js?v=8352e3995a",
+    "./js/telling.js": "./js/telling.js?v=8352e3995a",
+    "./js/textures.js": "./js/textures.js?v=8352e3995a",
+    "./js/three.js": "./js/three.js?v=8352e3995a",
+    "./js/timber.js": "./js/timber.js?v=8352e3995a",
+    "./js/tour.js": "./js/tour.js?v=8352e3995a",
+    "./js/trail.js": "./js/trail.js?v=8352e3995a",
+    "./js/tunes.js": "./js/tunes.js?v=8352e3995a",
+    "./js/wildlife.js": "./js/wildlife.js?v=8352e3995a",
+    "./js/world.js": "./js/world.js?v=8352e3995a"
   }
 }
 </script>
-<script type="module" src="js/main.js?v=d420acfd40"></script>
+<script type="module" src="js/main.js?v=8352e3995a"></script>
 <!-- stamp: end -->
 </body>
 </html>

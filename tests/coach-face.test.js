@@ -107,6 +107,13 @@ test('with reduced motion the words are all there at once, to a few notes', () =
     assert.equal(words.kids.map(k => k.textContent).join('|'), 'Nothing beats it. It brings d7 home.|');
     assert.equal(heard.s.length, 3); assert.equal(heard.mood, 'glad'); assert.equal(heard.after, 0);
     t.finish(); t.hush(); assert.equal(told, 1);
+    // picked-out words are in an element of their own, and noticed as he gets to them, in their order
+    const made = []; globalThis.document = { createElement: () => { const e = el(); e.append = (...k) => { e.kids = k; }; made.push(e); return e; } };
+    const met = [], marks = [{ name: 'undo', from: 0, to: 4 }, { name: 'hint', from: 8, to: 12 }];
+    t.tell({ text: 'Undo or Hint.', words, face: el(), unit: () => 2, marks, reach: (m, e) => met.push([m.name, e.className, e.kids.map(k => k.textContent).join('|')]) });
+    assert.deepEqual(met, [['undo', 'key', 'Undo|'], ['hint', 'key', 'Hint|']]);
+    assert.equal(words.kids.map(k => (k.kids ? `[${k.kids[0].textContent}]` : k.textContent)).join(''), '[Undo] or [Hint].');
+    globalThis.document = { createElement: el };
     // cut short in the middle, he leaves his words whole, and whatever waits for them still comes
     globalThis.requestAnimationFrame = () => 0;
     const u = new Teller({ still: () => false, speak: () => null }), said = el();

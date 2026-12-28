@@ -3,6 +3,8 @@
 //
 // A tap or a key anywhere shows the rest at once. With reduced motion the words are simply there, his face is
 // still, and there are only a few notes.
+//
+// Some of his words can be picked out, to have them coloured and to be told as he comes to each: see marked().
 
 import { faceArt, WISPS } from './coach-face.js';
 import { paintArt } from './sprites.js';
@@ -44,24 +46,48 @@ export function plan(text) {
   return { at, syllables, span: t * k };
 }
 
+// A line with words picked out in it, {name:like so}: the plain text, and where each of them stands.
+export function marked(line) {
+  const marks = [];
+  let text = '', i = 0;
+  for (const m of line.matchAll(/\{([a-z]+):([^{}]+)\}/g)) {
+    text += line.slice(i, m.index);
+    marks.push({ name: m[1], from: text.length, to: text.length + m[2].length });
+    text += m[2];
+    i = m.index + m[0].length;
+  }
+  return { text: text + line.slice(i), marks };
+}
+
 // One mouth: whatever he says next cuts short what he was saying.
 export class Teller {
   // still(): no motion wanted. speak(syllables, mood, after) makes the sound and hands back what hushes it.
   constructor({ still, speak }) {
     this.still = still; this.speak = speak; this.now = null;
+    this.cut = -1e9;                    // when he was last hurried
     const rest = () => this.finish();
     addEventListener('pointerdown', rest, true);
     addEventListener('keydown', rest, true);
   }
 
   // Say `text` in the element `words`, with his face on the canvas `face` at `unit` css pixels for each of its own.
-  // Hands back how long it takes, in milliseconds. `told` is called once it is all there.
-  tell({ text, words, face, mood = 'plain', unit, wait = 220, told = null }) {
+  // Hands back how long it takes, in milliseconds. `told` is called once it is all there. With `marks` (from
+  // marked()), those words are each in an element of their own, dressed by `reach(mark, element)` as he gets to them.
+  tell({ text, words, face, mood = 'plain', unit, wait = 220, told = null, marks = [], reach = null }) {
     this.hush();
-    const still = this.still(), p = plan(text), said = document.createElement('span'), rest = document.createElement('span');
-    const T = this.now = { text, words, face, mood, unit, told, p, said, rest, still, start: performance.now() + (still ? 0 : wait), shown: -1, look: '', done: false, next: 0 };
-    rest.className = 'unsaid';
-    words.replaceChildren(said, rest);
+    const still = this.still(), p = plan(text), parts = [];
+    const piece = (from, to, mark = null) => {
+      const said = document.createElement('span'), rest = document.createElement('span');
+      rest.className = 'unsaid';
+      const el = mark ? document.createElement('span') : null;
+      if (el) { el.className = 'key'; el.append(said, rest); }
+      parts.push({ from, to, mark, el, said, rest, shown: -1 });
+    };
+    let i = 0;
+    for (const m of marks) { if (m.from > i) piece(i, m.from); piece(m.from, m.to, m); i = m.to; }
+    if (i < text.length || !parts.length) piece(i, text.length);
+    const T = this.now = { text, words, face, mood, unit, told, reach, p, parts, still, start: performance.now() + (still ? 0 : wait), shown: -1, look: '', done: false, next: 0 };
+    words.replaceChildren(...parts.flatMap(q => (q.el ? [q.el] : [q.said, q.rest])));
     this.write(T, still ? text.length : 0);
     this.draw(T, {});
     T.quiet = this.speak(still ? p.syllables.slice(0, STILL).map((s, i, all) => ({ ...s, end: i === all.length - 1 ? 'down' : '' })) : p.syllables, mood, still ? 0 : wait);
@@ -73,8 +99,15 @@ export class Teller {
   write(T, k) {
     if (k === T.shown) return;
     T.shown = k;
-    T.said.textContent = T.text.slice(0, k);
-    T.rest.textContent = T.text.slice(k);
+    for (const q of T.parts) {
+      const at = Math.max(q.from, Math.min(q.to, k));
+      if (at === q.shown) continue;
+      const first = q.mark && at > q.from && !(q.shown > q.from);
+      q.shown = at;
+      q.said.textContent = T.text.slice(q.from, at);
+      q.rest.textContent = T.text.slice(at, q.to);
+      if (first && T.reach) T.reach(q.mark, q.el);
+    }
   }
 
   draw(T, how) {
@@ -124,9 +157,13 @@ export class Teller {
   finish() {
     const T = this.now;
     if (!T || T.done || performance.now() < T.start - 60) return;     // not by the very tap that asked for it
+    this.cut = performance.now();
     if (T.quiet) T.quiet();
     this.end(T);
   }
+
+  // Is he still at it, or was he until this very press?
+  get talking() { return (!!this.now && !this.now.done) || performance.now() - this.cut < 400; }
 
   // Nothing more from him (in the card `el`, if one is given): the words, where they are still to be seen, are
   // left whole.
@@ -136,6 +173,7 @@ export class Teller {
     this.now = null;
     if (!T) return;
     if (T.quiet) T.quiet();
+    T.reach = null;
     if (!T.done) { this.write(T, T.text.length); if (T.told) T.told(); }
   }
 }

@@ -15,6 +15,8 @@
 // The same lines serve for games saved by other people, where "your" turns into "the Woodsman's" and
 // "you" into "the Woodsman". So after "you", write "can" or "will", which suit both.
 //
+// What he says as he shows a newcomer round is at the end of the file, under TOUR.
+//
 // After a change, run `npm run stamp` so players get the new words, and `npm test`, which catches a
 // misspelled { }.
 
@@ -209,4 +211,52 @@ export const TIPS = {
   wasted: 'A bridge whose two cells are both open is already safe: filling it in spends a move for nothing.',
   ladder: "A ladder is a race along an edge. Every step has to be answered, so it goes on until it meets a piece: the runner's own takes it home, the other side's ends it. So set the piece first, then run.",
   rim: 'Early on, moves along the edge of the board do little: the fight is in the middle.',
+};
+
+// ---- showing a newcomer round -------------------------------------------------------------------
+// The tutorial, card by card, in order (tour.js runs it). Where a part of the game has a name in front of the
+// words for it, as in {banks:bank to bank}, those words are coloured and that part lights up as he says them.
+// Change the words after the colon as you like, move them about or take them out; the names before it belong
+// to tour.js. No { } from the lists above here.
+//
+// He has a card's worth of room each time, on a phone too: about 190 letters.
+export const TOUR = {
+  welcome: 'Well, look what the river brought in! Welcome to FarBank, friend. I keep the {cabin:cabin} yonder. Give me two minutes and I\'ll show you the lay of the land.',
+  // what each builder is after
+  wood: 'One gorge, and two builders after it. The {wood:Woodsman} lays timber, and wins with a {bridge:bridge} from {banks:bank to bank}, red logs to red logs.',
+  stone: 'The {stone:Mason} stacks stone, and wins with a {wall:wall} from {falls:falls to falls}, blue stone to blue stone. One always gets through: there are no ties out here.',
+  // the player's turn to try it: with a mouse, on a touch screen, and where a build always takes two clicks
+  build: {
+    click: 'Your turn! Take the Woodsman\'s axe. You each build on one column at a time, and {glow:the glowing one} will do nicely. Give it a click.',
+    tap: 'Your turn! Take the Woodsman\'s axe. You each build on one column at a time. Tap {glow:the glowing one} to size it up, and again to build.',
+    twice: 'Your turn! Take the Woodsman\'s axe. You each build on one column at a time. Click {glow:the glowing one} to size it up, and again to build.',
+  },
+  join: 'That\'s the way! Every column has {around:six neighbours}, and decks side by side join up on their own. Build on any of those.',
+  look: {
+    click: 'See them lock together? {zoom:Roll the wheel} to lean in close, and drag to look about.',
+    tap: 'See them lock together? {zoom:Pinch the board} to lean in close, and drag to look about.',
+  },
+  looked: 'Mighty fine joinery, that. The {fit:corner button} takes you back out to the whole gorge.',
+  finish: 'Let me hurry the day along. The Mason\'s been busy, but you\'re {gap:one deck} short of the {far:far bank}. Go on, finish it!',
+  won: 'Ha! Now that\'s a bridge! And that\'s the whole game, friend: join your two sides before the other builder joins theirs.',
+  tools: 'In a game, your tools hang down here. {undo:Undo} takes a build back, {hint:Hint} asks for my advice, {moves:Moves} keeps the tally, and there\'s no shame in the {resign:white flag}.',
+  // round the menu, and the settings
+  solo: 'This is the signboard, where every game begins. {solo:1 player} sets you against the computer. Pick {level:how tough}, {size:how big a board}, and a {clock:clock} if you like a hurry.',
+  coach: 'Turn on the {coach:Coach} and I\'ll come along, to speak up when a move slips and show you a better one. The {swap:Swap rule} lets the Mason claim your first deck, so don\'t open too strong.',
+  company: 'Got company? {duo:2 players} take turns on one screen, and {online:Online} finds folks from all over. Or put your feet up and {watch:Watch} two computers have at it.',
+  training: 'And {training:Training} is my favourite. I set up a board, you find the strongest move, and we climb the {trail:trail} together, from Riverbank to Summit.',
+  settings: 'Last stop, the settings. Hush the {music:music} or the {river:river}, hold the {light:light} at an hour you like, or turn down the {motion:motion} if you want things brisk.',
+  bye: 'That\'s the lay of the land. If any of it slips your mind, the {rules:rules} are written up down here. The gorge is yours, friend. What\'ll it be?',
+};
+
+// The player's side of it, on the buttons.
+export const TOUR_REPLIES = {
+  start: 'Show me round',
+  no: 'I know my way',
+  next: 'Next',
+  you: 'You do it',            // instead of trying it themselves
+  skip: 'Skip',
+  game: 'First game',
+  training: 'Training',
+  menu: 'Look around',
 };

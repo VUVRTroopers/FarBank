@@ -28,6 +28,7 @@ import { Hurry, urgency } from './hurry.js';
 import { GRADES } from './puzzles.js';
 import { Setter } from './setter.js';
 import { Solve } from './solve.js';
+import { Tour, SIZE as TOUR_SIZE, position as tourPosition } from './tour.js';
 
 const $ = id => document.getElementById(id);
 const STORE_KEY = 'farbank.v1';
@@ -111,6 +112,8 @@ const recorded = () => !!app.used && app.used.mode === 'record';
 const spectating = () => !!app.used && app.used.mode === 'spectate';
 const lookingOn = () => recorded() || spectating();
 const puzzling = () => !!app.used && app.used.mode === 'puzzle';
+// The old man's tour (tour.js), on its own little board.
+const touring = () => !!app.used && app.used.mode === 'tour';
 // Who sits on side p there: the name the record or the platform gives them, or ''.
 const nameThere = p => (recorded() ? app.used.names[p] : spectating() && online.look && online.look.now ? online.nameOf(online.look.now.by[p]) : '');
 const sideName = p => nameThere(p) || NAME[p];
@@ -150,7 +153,7 @@ function snapshot() {
 // This player's own unfinished game, as it is kept; null if there is none on the board.
 function myGame() {
   const g = app.game;
-  if (!g || app.phase !== 'play' || !app.used || onlineGame() || lookingOn() || puzzling()) return null;
+  if (!g || app.phase !== 'play' || !app.used || onlineGame() || lookingOn() || puzzling() || touring()) return null;
   return { game: g.toJSON(), seats: { ...app.seats }, used: { ...app.used }, clock: app.clock ? { ...app.clock } : null, elapsed: Date.now() - app.started, aided: [...app.aided] };
 }
 function save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(snapshot())); } catch { /* private mode or full: play on */ } }
@@ -368,6 +371,7 @@ function unavailableText() {
 
 function openMenu() {
   if (!stage) return;
+  tour.leave('nowhere');
   syncSetupForm();
   const inGame = (app.phase === 'play' && app.game) || app.phase === 'over' || !!online.m;
   const cont = $('menu-continue');
@@ -393,12 +397,14 @@ function menuLeft() {
   $('menu').inert = false;
   $('menu-hang').classList.remove('up');
 }
-function letMenuDown() {
+function letMenuDown(shown = false) {              // `shown`: only to be looked at, for the tour
   const menu = $('menu'), hang = $('menu-hang');
   const first = !app.menuSeen;
   app.menuSeen = true;
   menuLeft();
-  menu.showModal();
+  menu.classList.remove('still');
+  menu.inert = shown;
+  if (shown) menu.show(); else menu.showModal();
   menu.scrollTop = 0;
   setHaul();
   for (const el of [menu, hang]) el.classList.toggle('first', first);
@@ -417,7 +423,7 @@ function closeMenu() {
     hang.classList.add('up');
     menuGone = setTimeout(menuLeft, HAUL);
     sound.play('haul-up');
-  }
+  } else menu.inert = false;
   menu.close();
   hang.classList.remove('down');
   setTimeout(() => { if (!app.starting) hudBack(); }, show ? 160 : 0);   // a new game brings them back itself, once it is ready
@@ -505,6 +511,7 @@ function bindMenu() {
     }
     refreshHover(); updateTools();
   });
+  $('menu-tour').addEventListener('click', () => { sound.unlock(); leaveFirst(() => { leaveOnline(true); closeMenu(); tour.start(); }); });
   $('menu-rules').addEventListener('click', () => $('rules').showModal());
   $('menu-settings').addEventListener('click', () => { syncSettingsForm(); $('settings').showModal(); });
   $('menu-tip').addEventListener('click', () => sound.play('click'));   // a plain link: the browser opens it outside the game
@@ -582,7 +589,7 @@ function ask({ title, text, ok, no = 'Keep playing', danger = true }, onOk, onNo
 function seatsFor(setup) {
   if (setup.mode === 'local') return { side: 0, seats: { [WOOD]: 'human', [STONE]: 'human' } };
   if (setup.mode === 'watch') return { side: 0, seats: { [WOOD]: 'cpu', [STONE]: 'cpu' } };
-  if (setup.mode === 'record' || setup.mode === 'spectate') return { side: 0, seats: { [WOOD]: 'remote', [STONE]: 'remote' } };
+  if (setup.mode === 'record' || setup.mode === 'spectate' || setup.mode === 'tour') return { side: 0, seats: { [WOOD]: 'remote', [STONE]: 'remote' } };
   if (setup.mode === 'puzzle') return { side: 0, seats: { [WOOD]: 'human', [STONE]: 'human' } };      // seated once the puzzle is there
   const side = setup.side === 'random' ? (Math.random() < 0.5 ? WOOD : STONE) : setup.side === 'stone' ? STONE : WOOD;
   return { side, seats: { [side]: 'human', [other(side)]: 'cpu' } };
@@ -628,10 +635,11 @@ async function newGame(setup, opts = {}) {
 }
 
 async function setUpGame(setup, opts) {
-  const startTok = app.startTok, keep = setup.mode === 'record' || setup.mode === 'spectate' || setup.mode === 'puzzle';
-  const saved = keep ? myGame() || app.saved : null;   // someone else's game, or a puzzle, leaves this player's own to come back to
+  const startTok = app.startTok, shown = setup.mode === 'tour', keep = shown || setup.mode === 'record' || setup.mode === 'spectate' || setup.mode === 'puzzle';
+  const saved = keep ? myGame() || app.saved : null;   // someone else's game, a puzzle or the tour leaves this player's own to come back to
+  if (!shown) tour.leave('nowhere');
   app.token++;
-  if (!opts.resumed && !opts.assemble && setup.mode !== 'record') sound.music.ready();   // the music moves into the new game's key, and waits for its opening tune
+  if (!opts.resumed && !opts.assemble && setup.mode !== 'record' && !shown) sound.music.ready();   // the music moves into the new game's key, and waits for its opening tune
   brain.cancel();
   resetCoach();
   if (app.cancelCelebration) app.cancelCelebration();
@@ -665,15 +673,7 @@ async function setUpGame(setup, opts) {
   // still to come, so no removal meant for the old game can land on a piece of the new one. With reduced
   // motion the reset is all there is: the old game is gone, and nobody waits.
   if (board.cells.some(c => c !== EMPTY) && !opts.resumed) {
-    const left = [];
-    for (let i = 0; i < board.cells.length; i++) if (board.cells[i] !== EMPTY) left.push(i);
-    if (left.length && reducedMotion()) sound.play('clear', { count: Math.min(3, left.length), span: 0.1 });
-    else if (left.length) {
-      const step = Math.min(0.014, 0.5 / left.length);
-      sound.play('clear', { count: left.length, span: left.length * step + 0.15 });
-      left.forEach((cell, k) => board.tweens.add(k * step, 0, () => { if (board.cells[cell] !== EMPTY) board.remove(cell, { fast: true, silent: true }); }));
-      await sleep(((left.length - 1) * step + 0.32) * 1000 + 40);
-    }
+    await sweep(board);
     if (app.game !== g || app.startTok !== startTok) return;
   }
   stage.cast.wood.goHome(); stage.cast.stone.goHome();
@@ -694,6 +694,7 @@ async function setUpGame(setup, opts) {
   calmClocks();
   hudBack();
   if (setup.mode === 'record') { showRecord(g); return; }
+  if (shown) return;                               // the rest is up to the tour
   app.phase = 'play';
   app.started = Date.now();
   app.swapNudged = false;
@@ -711,6 +712,18 @@ async function setUpGame(setup, opts) {
   nextTurn();
 }
 
+async function sweep(board) {
+  const left = [];
+  for (let i = 0; i < board.cells.length; i++) if (board.cells[i] !== EMPTY) left.push(i);
+  if (left.length && reducedMotion()) sound.play('clear', { count: Math.min(3, left.length), span: 0.1 });
+  else if (left.length) {
+    const step = Math.min(0.014, 0.5 / left.length);
+    sound.play('clear', { count: left.length, span: left.length * step + 0.15 });
+    left.forEach((cell, k) => board.tweens.add(k * step, 0, () => { if (board.cells[cell] !== EMPTY) board.remove(cell, { fast: true, silent: true }); }));
+    await sleep(((left.length - 1) * step + 0.32) * 1000 + 40);
+  }
+}
+
 // A position's pieces, [cell, player], in the order they were played.
 function piecesOf(g) {
   return g.moves.filter(m => m.kind === 'place' ? g.cells[m.cell] === m.player : true).map(m => (m.kind === 'place' ? [m.cell, m.player] : [m.to, STONE]));
@@ -719,6 +732,7 @@ function piecesOf(g) {
 function resume(saved) {
   const g = saved && HexGame.fromJSON(saved.game);
   if (!g || g.over) return false;
+  tour.leave('nowhere');
   app.token++;
   if (app.cancelCelebration) app.cancelCelebration();
   app.celebrating = false; app.skipCelebration = null; app.thinking = false; app.hinting = false;
@@ -807,6 +821,7 @@ function turnSign() {
     else if (s && s.away[p]) setSign(`Waiting for ${sideName(p)} to come back…`, KIND[p], { swing: false });
     else setSign(nameThere(p) ? `${nameThere(p)}'s turn` : `${NAME[p]} to build`, KIND[p]);
   }
+  else if (touring()) setSign(app.seats[p] === 'human' ? 'Your turn' : 'The Mason\'s turn', KIND[p]);
   else if (app.seats[p] === 'cpu') setSign(`${NAME[p]} is thinking…`, KIND[p]);
   else if (vsCpu()) setSign(g.canSwap() ? 'Your turn: build or swap' : 'Your turn', KIND[p]);
   else setSign(`${NAME[p]} to build`, KIND[p]);
@@ -897,6 +912,7 @@ function playMove(cell) {
   announce(`${NAME[p]} builds on ${cellName(g.n, cell)}.`);
   faceIt(p, 'built', 'seen');
   afterMove();
+  if (touring() && app.seats[p] === 'human') tour.built(cell);
   return true;
 }
 
@@ -953,7 +969,7 @@ function tryBuild(cell, type = 'mouse') {
   if (!humanCanAct()) return;
   const g = app.game;
   if (cell < 0) { clearPending(); return; }
-  if (!g.isLegal(cell)) { sound.play('deny'); clearPending(); return; }
+  if (!g.isLegal(cell) || (touring() && !tour.allows(cell))) { sound.play('deny'); clearPending(); if (touring()) tour.notThere(); return; }
   if (needsConfirm(type) && app.pending !== cell) { setPending(cell); return; }
   playMove(cell);
 }
@@ -963,7 +979,7 @@ function setPending(cell) {
   stage.board.setHover(cell, app.game.toMove);
   $('act-build').hidden = false;
   sound.play('hover');
-  if (!app.tapTold) { app.tapTold = true; toast('Tap again to build here.'); }
+  if (!app.tapTold) { app.tapTold = true; if (!touring()) toast('Tap again to build here.'); }
   updateTools();
 }
 
@@ -1030,7 +1046,7 @@ function updateZoomTools(zoomed = stage && stage.zoomed) {
 function maybeTellZoom() {
   let told = true;
   try { told = !!localStorage.getItem(ZOOM_TOLD_KEY); } catch { /* fine */ }
-  if (told || !app.game || app.game.moves.length !== 3) return;
+  if (told || touring() || !app.game || app.game.moves.length !== 3) return;
   zoomUsed();
   toast(matchMedia('(pointer: coarse)').matches ? 'Pinch the board to zoom in for a closer look.' : 'Scroll over the board to zoom in for a closer look.', 3600);
 }
@@ -1195,7 +1211,8 @@ function bindKeys() {
       if (!$('ledger').hidden) { toggleLedger(false); return; }
       if (app.pending >= 0) { clearPending(); return; }
       openMenu();
-    } else if (k === 'p' && watching()) setWatchPaused(!app.watchPaused);
+    } else if (touring() && !/^[-+=_0]$/.test(k)) return;                 // no tools yet
+    else if (k === 'p' && watching()) setWatchPaused(!app.watchPaused);
     else if (k === 'f' && watching()) cyclePace();
     else if (k === 'u') undo();
     else if (k === 'h') hint();
@@ -1216,7 +1233,7 @@ function bindKeys() {
 
 function canUndo() {
   const g = app.game;
-  if (!g || !g.moves.length || app.review >= 0 || app.celebrating || watching() || lookingOn() || puzzling()) return false;
+  if (!g || !g.moves.length || app.review >= 0 || app.celebrating || watching() || lookingOn() || puzzling() || touring()) return false;
   if (onlineGame()) return app.phase === 'play' && !g.over && online.phase === 'playing' && g.moves.some(m => m.player === online.seat);
   if (app.phase !== 'play' && app.phase !== 'over') return false;
   if (!vsCpu()) return true;
@@ -1397,9 +1414,9 @@ function coachSays(text, mood = 'plain') {
 // He says it in `words`, with his face on the canvas `face`; and by the cabin, the man himself may be out to say it.
 const smallScreen = matchMedia('(max-width: 760px), (max-height: 520px)');
 const faceUnit = (big = false) => () => (smallScreen.matches ? 1.7 : big ? 2.4 : 2);
-function tells(text, mood, words, face, { big = false, wait, told } = {}) {
+function tells(text, mood, words, face, { big = false, wait, told, marks, reach } = {}) {
   if (stage) stage.speaks(mood);
-  return teller.tell({ text, mood, words, face, unit: faceUnit(big), wait, told });
+  return teller.tell({ text, mood, words, face, unit: faceUnit(big), wait, told, marks, reach });
 }
 
 // The move the coach would make, marked on the board, and the ladder it is about if it is one.
@@ -1712,6 +1729,7 @@ function updateTools() {
   $('act-pause').disabled = !play || app.celebrating;
   updateWatchTools();
   for (const b of document.querySelectorAll('[data-rec]')) b.hidden = !canKeep();
+  if (touring()) for (const id of ['act-swap', 'act-undo', 'act-hint', 'act-resign', 'act-moves']) $(id).disabled = false;     // on show, as they look in a game
 }
 
 function updateWatchTools() {
@@ -2251,7 +2269,7 @@ function tickLookClock() {
 // the link, by the menu's folder, by dropping the file on the page or by pasting either, it goes up on
 // the board and can be stepped through as if it had just been played.
 
-const canKeep = () => app.phase === 'over' && !puzzling() && !app.celebrating && !!app.game && app.game.moves.length > 0;
+const canKeep = () => app.phase === 'over' && !puzzling() && !touring() && !app.celebrating && !!app.game && app.game.moves.length > 0;
 
 // Names go along only where players choose the ones they go by (Firebase); a computer goes by its skill.
 function recordNames() {
@@ -2661,6 +2679,161 @@ async function solved(g) {
   if (!anyDialogOpen()) $('pz-next').focus({ preventScroll: true });
 }
 
+// ---- the tour --------------------------------------------------------------------------------
+// What the old man needs of the game as he shows someone round (tour.js has the way he goes about it).
+
+const GESTURE = { click: 'wheel', tap: 'pinch' };
+const tour = new Tour({
+  reduced: reducedMotion,
+  click: () => { sound.unlock(); sound.play('click'); },
+  begun: touring,
+  begin: async () => {
+    await newGame({ ...DEFAULT_SETUP, mode: 'tour', n: TOUR_SIZE, swap: false, clock: 0 });
+    if (touring()) setSign('Welcome to FarBank', null, { swing: false });
+    return touring();
+  },
+  layout: () => measureAndLayout(true),
+  focus: where => {
+    if (where === 'card') { const b = [$('tour-go'), $('tour-game')].find(x => !x.hidden); b.focus({ preventScroll: true }); }
+    else if ($('tour').contains(document.activeElement) && document.activeElement.matches(':focus-visible')) { lastPointer.x = -1; $('view').focus({ preventScroll: true }); }
+  },
+  twice: touch => needsConfirm(touch ? 'touch' : 'mouse'),
+
+  // ---- what he says ----
+  say: ({ text, mood, words, face, marks, reach }) => { tells(text, mood, words, face, { big: true, marks, reach }); announce(text); },
+  hush: () => teller.hush($('tour')),
+  hurried: () => { const was = teller.talking; if (was) teller.finish(); return was; },
+  sign: (text, p) => setSign(text, p ? KIND[p] : null, { swing: false }),
+
+  // ---- the board ----
+  // The game stands at these moves: what is missing goes up, or it is cleared and all of it does.
+  stand: async (moves, live) => {
+    const board = stage.board, g = tourPosition(moves);
+    clearPending();
+    if (app.cancelCelebration) app.cancelCelebration();
+    app.phase = 'idle'; app.token++; app.celebrating = false; app.skipCelebration = null;
+    app.seats = { [WOOD]: 'remote', [STONE]: 'remote' };
+    app.game = g;
+    if (stage.zoomed) stage.resetZoom();
+    if (!g.over && board.winner) { board.clearVictory(); stage.cast.wood.goHome(); stage.cast.stone.goHome(); }
+    if (board.cells.some((c, i) => c !== EMPTY && c !== g.cells[i])) {
+      board.setLastMove(-1);
+      await sweep(board);
+      if (!live()) return;
+      board.sync(new Int8Array(g.size));
+    }
+    updateLight(); updateCards(); updateTools();
+    const pieces = piecesOf(g).filter(([cell]) => board.cells[cell] === EMPTY);
+    if (pieces.length && reducedMotion()) board.sync(g.cells);
+    else if (pieces.length) {
+      const span = clamp(pieces.length * 0.07, 0.2, 1);
+      sound.play('assemble', { pieces, span });
+      board.assemble(pieces, span);
+      await sleep(span * 1000 + 350);
+      if (!live()) return;
+    }
+    board.setLastMove(g.lastCell);
+  },
+  // A whole chain of one builder's, to show what they are after: no part of any game.
+  putUp: pieces => {
+    const board = stage.board, side = pieces[0][1];
+    if (reducedMotion()) { const cells = new Int8Array(board.cells.length); for (const [c, p] of pieces) cells[c] = p; board.sync(cells); return; }
+    sound.play('assemble', { pieces, span: 0.8 });
+    board.assemble(pieces, 0.8);
+    faceIt(side, 'built', 'seen');
+  },
+  offer: cells => {
+    const board = stage.board;
+    board.setHeat(cells.length > 1 ? cells.map(cell => ({ cell, t: 0.8 })) : null);
+    board.setHint(cells.length === 1 ? cells[0] : -1);
+    if (!cells.length) return;
+    app.seats = { [WOOD]: 'human', [STONE]: 'remote' };
+    app.phase = 'play';
+    turnSign(); updateCards(); updateTools(); refreshHover();
+  },
+  sparkle: cells => { for (const c of cells) { const [x, , z] = stage.board.cellPos(c); stage.board.sparkle(x, z, WOOD, 0); } },
+  borders: (p, side) => stage.board.lightBorders(p, side),
+  play: cell => { if (touring() && app.game.isLegal(cell)) playMove(cell); },
+  greet: () => stage.greets(),
+  leanIn: cells => {
+    const at = cells.map(c => stage.toScreen(...stage.board.cellPos(c)));
+    stage.zoomAt(2.1, (at[0].x + at[1].x) / 2, (at[0].y + at[1].y) / 2, { smooth: !reducedMotion() });
+  },
+  leanOut: () => stage.resetZoom({ smooth: !reducedMotion() }),
+  gesture: on => {
+    const el = $('tour-gesture');
+    if (on && stage.base) {
+      el.innerHTML = icon(GESTURE[tour.touch ? 'tap' : 'click']);
+      el.style.left = `${stage.base.scx}px`; el.style.top = `${stage.base.scy + stage.base.ah * 0.19}px`;       // clear of the decks in the middle
+      zoomUsed();
+    }
+    el.hidden = !on;
+  },
+
+  // ---- the menu and the settings, to be looked at ----
+  scene: (where, s) => {
+    const menu = $('menu'), sheet = $('settings'), indoors = where === 'menu' || where === 'settings';
+    if (where !== 'settings' && sheet.inert) { sheet.close(); sheet.inert = false; }
+    if (indoors) { if (!menu.open) letMenuDown(true); showMode(s.mode || app.setup.mode, s.mode ? {} : null); }
+    else if (menu.open) closeMenu();
+    if (where === 'settings' && !sheet.open) { syncSettingsForm(); sheet.inert = true; sheet.show(); sheet.scrollTop = 0; }
+    menu.classList.toggle('behind', where === 'settings');
+    $('hud').classList.toggle('tools-out', where === 'tools');
+    $('hud').inert = $('view').inert = indoors;
+  },
+  showMode: (mode, more) => showMode(mode, more || {}),
+  // what he is talking about, scrolled into the part of the sheet that can be seen
+  intoView: el => {
+    const sheet = el.closest('dialog');
+    if (!sheet) return;
+    const box = sheet.getBoundingClientRect(), r = el.getBoundingClientRect(), foot = sheet.querySelector('.menu-actions');
+    const low = box.bottom - 16 - (foot && getComputedStyle(foot).position === 'sticky' && !foot.contains(el) ? foot.offsetHeight : 0), high = box.top + 16;
+    const by = r.top < high ? r.top - high : r.bottom > low ? Math.min(r.bottom - low, r.top - high) : 0;
+    if (by) sheet.scrollBy({ top: by, behavior: reducedMotion() ? 'auto' : 'smooth' });
+  },
+
+  // It is over. The menu, if he has got as far as that, is handed to the player as it hangs.
+  done: to => {
+    const menu = $('menu'), sheet = $('settings');
+    if (sheet.inert) { sheet.close(); sheet.inert = false; }
+    $('hud').inert = $('view').inert = false;
+    $('hud').classList.remove('tools-out');
+    menu.classList.remove('behind');
+    clearPending();
+    if (touring()) {
+      if (app.cancelCelebration) app.cancelCelebration();
+      app.token++; app.celebrating = false; app.skipCelebration = null;
+      stage.resetZoom();
+      app.game = null; app.used = null; app.phase = 'idle';
+      app.seats = { [WOOD]: 'human', [STONE]: 'cpu' };
+      hideToast();
+      $('hud').hidden = true;                      // until there is a game again
+      save();
+    }
+    if (menu.open && menu.inert) {
+      syncSetupForm();
+      if (to === 'menu') { menu.close(); menu.classList.add('still'); menu.inert = false; menu.showModal(); }
+      else if (to === 'nowhere') closeMenu();
+    }
+    measureAndLayout(true);
+    if (to === 'menu') openMenu();
+    else if (to !== 'nowhere') {
+      app.setup = { ...app.setup, n: TOUR_SIZE, ...(to === 'training' ? { mode: 'puzzle', grade: 1 } : { mode: 'cpu', side: 'wood', level: 1, coach: true, clock: 0 }) };
+      save();
+      closeMenu();
+      if (to === 'training') newPuzzle(TOUR_SIZE, 1); else newGame(app.setup);
+    }
+  },
+});
+
+// The menu with this kind of game chosen, only for show: the player's own choices stay as they are.
+function showMode(mode, more) {
+  const own = app.setup;
+  if (more) app.setup = { ...own, coach: false, ...(mode === 'puzzle' ? { n: TOUR_SIZE, grade: 1 } : {}), ...more, mode };
+  syncSetupForm();
+  app.setup = own;
+}
+
 // ---- the ledger and review -------------------------------------------------------------------
 
 function toggleLedger(force) {
@@ -2814,6 +2987,7 @@ async function endGame() {
   if (app.game !== g || app.token !== token) return;   // a new game began meanwhile
   app.celebrating = false;
   updateTools();
+  if (touring()) { tour.won(); return; }
   showResult();
 }
 
@@ -3216,7 +3390,7 @@ function updateCards() {
     const cpuSeat = (vsCpu() || watching()) && seat === 'cpu';
     const net = onlineGame(), remote = net && seat === 'remote', away = gone(p);
     const there = lookingOn() ? nameThere(p) : '';
-    card.querySelector('.name').textContent = (vsCpu() || net || app.puzzle) && seat === 'human' ? 'You' : remote ? oppName() : there || NAME[p];
+    card.querySelector('.name').textContent = ((vsCpu() || net || app.puzzle) && seat === 'human') || (touring() && tour.builder && p === WOOD) ? 'You' : remote ? oppName() : there || NAME[p];
     card.querySelector('.role').textContent = spectating() ? `${NAME[p]}${away ? ' · away' : ''}` : there ? `${NAME[p]} · ${p === WOOD ? 'bank to bank' : 'falls to falls'}` : cpuSeat ? `Computer · ${levelName(levelOf(p)).replace(' ', '\u00a0')}` : remote ? (online.phase !== 'playing' ? `${NAME[p]} · waiting for a player` : away ? `${NAME[p]} · away` : `${NAME[p]} · online`) : vsCpu() || net ? `${NAME[p]} · ${GOAL[p].toLowerCase()}` : GOAL[p];
     card.setAttribute('aria-label', `${NAME[p]}${there ? `, ${there}${away ? ', away' : ''}` : cpuSeat ? `, computer, ${levelName(levelOf(p))}` : remote ? `, ${oppName()}, online${away ? ', away' : ''}` : vsCpu() || net ? ', you' : ''}`);
     card.classList.toggle('away', away);
@@ -3365,6 +3539,7 @@ function measureAndLayout(smooth = false, ifChanged = false) {
       ins.bottom = H - result.offsetTop + 10;
     }
   }
+  if (!$('tour').hidden) ins.bottom = H - $('tour').offsetTop + 12;     // the old man's card, wherever else things are
   // Where the player cards are (or will be, once the menu is gone): no reeds grow behind them.
   const away = hud.hidden;
   if (away) hud.hidden = false;
@@ -3437,7 +3612,7 @@ async function boot(data) {
   }
   window.__farbankStarted = true;
   decorate();
-  bindSettings(); bindMenu(); bindTools(); bindBoardInput(); bindKeys(); bindZoomTools(); bindInstall(); bindRecords();
+  bindSettings(); bindMenu(); bindTools(); bindBoardInput(); bindKeys(); bindZoomTools(); bindInstall(); bindRecords(); tour.bind();
   stage.onZoom = zoomed => updateZoomTools(zoomed);
   await fontsReady();
   const linked = netResume === 'resume' ? null : linkedRecord();
@@ -3455,6 +3630,7 @@ async function boot(data) {
   // so a panel's easing isn't cut short.
   let settling = [];
   const settle = () => {
+    if (tour.on) tour.measure();
     measureAndLayout(false, true);
     for (const t of settling) clearTimeout(t);
     settling = [120, 350, 800].map(ms => setTimeout(() => measureAndLayout(false, true), ms));
@@ -3470,7 +3646,7 @@ async function boot(data) {
   matchMedia('(prefers-reduced-motion: reduce)').addEventListener?.('change', applySettings);
   window.claude?.hot?.snapshot?.(() => snapshot());
   registerOffline();
-  window.__farbank = { app, stage, sound, brain, online, coach, setter, teller, stumbles };   // a handle for debugging from the console
+  window.__farbank = { app, stage, sound, brain, online, coach, setter, teller, tour, stumbles };   // a handle for debugging from the console
 
   // first frame, then lift the curtain
   requestAnimationFrame(frame);
@@ -3486,6 +3662,10 @@ async function boot(data) {
     if (fromHot && !linked && resume(stored.current)) return;
   }
   if (linked) { openRecord(linked); return; }
+  if (!stored && !current) {                      // never been here before: the old man says hello, once
+    save();
+    if (loadLocal()) { tour.start({ greeting: true }); return; }
+  }
   openMenu();
 }
 
@@ -3503,6 +3683,7 @@ function frame(now) {
   const v = stage.view;
   if (v && (v.x !== lastView.x || v.y !== lastView.y || v.s !== lastView.s)) {
     lastView = { x: v.x, y: v.y, s: v.s };
+    if (tour.on) tour.zoomed((stage.zoomGoal || stage.zoom).z);
     if (lastPointer.type === 'mouse' && lastPointer.x >= 0 && !$('view').classList.contains('panning')) refreshHover();
     updateZoomTools();
   }
@@ -3529,7 +3710,7 @@ function updateAges() {
   // reload; and a game counts towards the rare sights once it has run to ten moves
   const seed = gameSeed(g);
   wild.setSeed(seed);
-  if (seed != null && g.moves.length >= 10 && !recorded() && !puzzling()) sightings.countGame(seed);
+  if (seed != null && g.moves.length >= 10 && !recorded() && !puzzling() && !touring()) sightings.countGame(seed);
   const born = new Int32Array(g.n * g.n).fill(-1);
   g.moves.slice(0, k).forEach((m, j) => {
     if (m.kind === 'swap') { born[m.from] = -1; born[m.to] = j; } else born[m.cell] = j;

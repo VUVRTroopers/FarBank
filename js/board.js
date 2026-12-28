@@ -167,8 +167,9 @@ export class Board3D {
   build(n) {
     for (const o of [...this.root.children]) this.root.remove(o);
     this.trail?.dispose();
-    for (const m of [this.columns, this.heat, ...(this.borders || []).flatMap(b => b.whole)]) if (m) m.geometry.dispose();
+    for (const m of [this.columns, this.heat, ...(this.borders || []).flatMap(b => b.whole), ...Object.values(this.borderGlow || {}).map(g => g.mesh)]) if (m) m.geometry.dispose();
     this.heat = null; this.heatSpots = null;      // made to the board's size when the coach first asks for it
+    this.borderGlow = null;
     this.tweens.clear();
     this.n = n;
     const L = this.layout = new Layout(n);
@@ -1025,6 +1026,31 @@ export class Board3D {
     this.st.victoryCell(cell);
   }
 
+  // One side's two borders in a glow of their own light, or only its far one: where that side is to build from
+  // and to. 0 puts them out.
+  lightBorders(player, side = null) {
+    this.borderGlow ||= {};
+    for (const g of Object.values(this.borderGlow)) g.goal = 0;
+    if (!player) return;
+    for (const s of side ? [side] : player === WOOD ? ['near', 'far'] : ['up', 'down']) {
+      this.borderGlow[s] ||= this.makeGlow(s, player);
+      this.borderGlow[s].goal = 1;
+      if (!this.reduced) this.edgeGlow(s, player);
+    }
+  }
+  // A shell of light just outside the border, from its foot on the board to its top.
+  makeGlow(side, player) {
+    const wood = player === WOOD, of = this.edgeMeshes[side][this.edgeMeshes[side].length - 1], len = this.borders.find(b => b.whole.includes(of)).len;
+    const inner = wood ? KERB.kerbIn : HEX_R, outer = wood ? KERB.out : HEX_R + PARAPET.depth, y0 = wood ? KERB.landTop : PARAPET.ledge, y1 = wood ? KERB.top + KERB.capH : PARAPET.top + 0.17;
+    const sgn = side === 'up' ? -1 : 1, geo = box(len + 0.1, y1 - y0 + 0.05, outer - inner + 0.12);
+    geo.translate(0, (y0 + y1) / 2 + 0.02, sgn * (inner + outer) / 2);
+    const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: wood ? 0xff7a3c : 0x4c9cff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
+    mesh.position.copy(of.position); mesh.rotation.copy(of.rotation);
+    mesh.renderOrder = 3; mesh.layers.set(1);
+    this.root.add(mesh);
+    return { mesh, goal: 0, on: 0 };
+  }
+
   // Sparks rising all along a goal edge.
   edgeGlow(side, winner) {
     const line = this.edgeLine(side);
@@ -1111,6 +1137,11 @@ export class Board3D {
     if (this.heat && this.heat.visible) {
       if (this.active.size) this.placeHeat();
       this.heat.material.opacity = 0.8 + 0.2 * breath(2.2);   // a slow breath: plainly a light, not a stone
+    }
+    for (const g of Object.values(this.borderGlow || {})) {
+      g.on = this.reduced ? g.goal : clamp(g.on + (g.goal > g.on ? 1 : -1) * dt * 3, 0, 1);
+      g.mesh.visible = g.on > 0;
+      g.mesh.material.opacity = g.on * (0.34 + 0.16 * breath(3.4));
     }
     if (this.lastRing.visible && this.last >= 0) {
       const [x, y, z] = this.cellPos(this.last);

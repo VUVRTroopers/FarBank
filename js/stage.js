@@ -402,6 +402,7 @@ export class Stage {
   applaud() { safely('The keeper', () => this.keeper.celebrate()); }
   // He is the coach, too: what he makes of what he is saying (one of the moods in coach-face.js).
   speaks(mood) { safely('The keeper', () => this.keeper.speak(mood)); }
+  greets() { safely('The keeper', () => this.keeper.greet()); }
 
   // Screen position (CSS px) of a world point.
   toScreen(x, y, z) {

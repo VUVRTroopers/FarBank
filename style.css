@@ -183,6 +183,7 @@ button, input, select { font: inherit; color: inherit; }
 .sign.wood { --mark: var(--red); }
 .sign.stone { --mark: var(--blue); }
 .sign-mark { display: inline-flex; width: 26px; height: 24px; }
+.sign-mark:empty { display: none; }
 .sign-mark .px-mark { width: 26px; height: 24px; }
 .px-mark { image-rendering: pixelated; }
 .sign.win { background: repeating-linear-gradient(0deg, transparent 0 9px, rgba(0, 0, 0, 0.1) 9px 11px), linear-gradient(#b88a3a, #8a6224); color: #fff6dc; }
@@ -396,6 +397,63 @@ button, input, select { font: inherit; color: inherit; }
 .cn-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .cn-actions .wbtn { flex: 1 1 auto; min-height: 40px; padding: 6px 12px; font-size: 16px; }
 
+/* ---- the tour: the old man's card, over whatever he is showing, and the light on that (tour.js) ---- */
+.tour {
+  position: fixed; z-index: 40; left: 50%; bottom: calc(18px + var(--safe-bottom)); transform: translateX(-50%);
+  width: min(640px, calc(100% - 36px - 2 * max(var(--safe-left), var(--safe-right))));
+  padding: 12px 16px 12px; color: var(--ink); background: var(--parch);
+  box-shadow: 0 0 0 3px var(--timber-1), 0 0 0 7px var(--timber-3), 0 0 0 10px var(--timber-1), 0 12px 0 rgba(0, 0, 0, 0.3);
+  animation: rise 0.45s cubic-bezier(.2, 1.4, .4, 1);
+}
+.tour[hidden], .tour [hidden], .tour-gesture[hidden] { display: none; }
+.tour-says { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 14px; align-items: start; }
+.tour-text { margin: 0; font-size: 19px; line-height: 1.32; }
+.tour-foot { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 8px; }
+.tour-foot .link { margin-right: auto; padding-left: 2px; }
+.tour-foot .wbtn { min-height: 44px; padding: 6px 18px; }
+.tour-foot .sq { padding: 0; }
+.tour-pegs { display: flex; gap: 5px; margin-right: 6px; }
+.tour-pegs i { width: 6px; height: 6px; background: var(--parch-3); }
+.tour-pegs .done { background: var(--timber-5); }
+.tour-pegs .now { background: var(--red); box-shadow: 0 0 0 2px var(--red); }
+.tour.waiting .tour-foot .wbtn { filter: none; opacity: 0.45; }
+.tour .hop { animation: hop 0.4s; }
+@keyframes hop { 30% { transform: translateY(-7px); } 60% { transform: translateY(0); } 78% { transform: translateY(-3px); } }
+/* a picked-out word, in the colour of what it is about; once said, it has a light behind it too */
+.key { font-weight: 700; cursor: pointer; padding: 0 2px; margin: 0 -2px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.key.wood { --c: var(--red-d); --l: #f0b48c; }
+.key.stone { --c: var(--blue-d); --l: #b4cbe8; }
+.key.gold { --c: #7d4400; --l: #f4cd6c; }
+.key.lit { color: var(--c); background: linear-gradient(transparent 58%, var(--l) 58% 94%, transparent 94%); }
+/* and the thing itself */
+.lit-up { --lit: #ffb52e; outline: 4px solid var(--lit); outline-offset: 3px; animation: lit-up 1.3s steps(6) infinite alternate; }
+.lit-wood { --lit: #ff7a4a; }
+.lit-stone { --lit: #62a9ff; }
+@keyframes lit-up { from { outline-offset: 2px; } to { outline-offset: 6px; } }
+dialog .lit-up { --lit: #e08a12; outline-offset: 1px; position: relative; z-index: 2; background-color: rgba(255, 214, 110, 0.35); }
+@keyframes lit-in { from { outline-offset: 0; } to { outline-offset: 3px; } }
+dialog .lit-up { animation-name: lit-in; }
+/* what he isn't talking about steps back, in the menu and the settings */
+dialog.sheet[inert] form > *, dialog.sheet[inert] :is(.toggles, .menu-links) > * { transition: opacity 0.3s; }
+dialog.sheet[inert]:has(.lit-up) form > :not(.lit-up, :has(.lit-up)), dialog.sheet[inert]:has(.lit-up) :is(.toggles, .menu-links):has(.lit-up) > :not(.lit-up) { opacity: 0.35; }
+dialog.menu.still[open] { animation: none; }
+dialog.menu.behind { filter: brightness(0.5); }
+/* the sheets keep clear of his card */
+:root.touring :is(dialog.menu, .menu-hang) { --menu-top: max(24px + var(--safe-top), (100% - var(--tour-h, 150px) - 30px) / 2 - 330px); }
+:root.touring dialog.sheet[inert] { max-height: calc(100% - var(--menu-top, 24px) - var(--tour-h, 150px) - 54px - var(--safe-bottom)); }
+dialog.menu[inert] { z-index: 36; }
+#settings[inert] { position: fixed; z-index: 37; --menu-top: max(24px + var(--safe-top), (100% - var(--tour-h, 150px) - 30px) / 2 - 290px); top: var(--menu-top); bottom: auto; margin-top: 0; margin-bottom: 0; }
+/* the toolbar shows only when he comes to it; the zoom buttons move up out of his card's way */
+:root.touring .tools { display: none; }
+:root.touring .hud.tools-out .tools { display: flex; bottom: calc(var(--tour-h, 150px) + 34px); animation: tools-out 0.4s cubic-bezier(.2, 1.3, .4, 1); }
+@keyframes tools-out { from { transform: translate(-50%, 60px); opacity: 0; } }
+:root.touring .zoom { bottom: calc(var(--tour-h, 150px) + 40px); }
+/* what to do with a mouse or two fingers, over the board until it is done */
+.tour-gesture { position: fixed; z-index: 6; pointer-events: none; translate: -50% -50%; color: #fff6dc; filter: drop-shadow(0 3px 0 rgba(20, 10, 4, 0.7)) drop-shadow(0 0 2px rgba(20, 10, 4, 0.9)); animation: gesture 1.6s steps(8) infinite; }
+.tour-gesture .px-icon { width: 72px; height: 72px; display: block; }
+@keyframes gesture { 0%, 100% { transform: scale(0.82); opacity: 0.75; } 50% { transform: scale(1.12); opacity: 1; } }
+
+@media (max-width: 345px) { .tour-foot .wbtn { font-size: 14px; } .tour-foot #tour-game, .tour-foot #tour-train, .tour-foot #tour-menu { font-size: 14px; } }
 /* where it turned: the player's biggest swings, on the result card */
 .turns { margin-top: 10px; }
 .turns-head { margin: 0 0 6px; display: flex; align-items: center; gap: 10px; font-size: 16px; }
@@ -648,7 +706,9 @@ fieldset.seg:disabled { opacity: 0.45; }
 .tip:focus-visible { outline: 3px solid var(--red); outline-offset: 2px; }
 @keyframes steam { to { transform: translateY(-8px); } }
 @media (max-width: 440px) { .menu-links { gap: 0 5px; } .menu-links .link { padding-left: 2px; padding-right: 2px; } }
-@media (max-width: 380px) { .menu-links .roomy { display: none; } }
+@media (max-width: 440px), (max-height: 520px) { .menu-links .roomy { display: none; } }
+@media (max-width: 440px) { .menu-links .tip { width: 38px; } }
+@media (max-width: 345px) { .menu-links { gap: 0 4px; } .menu-links .link { font-size: 15px; padding-left: 0; padding-right: 0; } .menu-links .tip { width: 32px; } }
 
 .rules p { margin: 8px 0; }
 .rule-row { display: flex; gap: 12px; align-items: flex-start; padding: 8px 10px; margin: 8px 0; background: var(--parch-2); }
@@ -690,6 +750,16 @@ fieldset.seg:disabled { opacity: 0.45; }
   .cn-text { font-size: 15px; }
   .cn-tip { font-size: 13px; }
   .cn-actions .wbtn { font-size: 15px; padding: 5px 8px; min-height: 38px; }
+  .tour { bottom: calc(14px + var(--safe-bottom)); width: calc(100% - 24px - 2 * max(var(--safe-left), var(--safe-right))); padding: 9px 11px 9px; }
+  .tour-says { display: flow-root; }
+  .tour-says .coach-face { float: left; margin: 2px 11px 2px 0; }     /* the words run on under his face */
+  .tour-text { font-size: 16px; line-height: 1.28; }
+  .tour-foot { gap: 7px; margin-top: 6px; }
+  .tour-foot .wbtn { padding: 5px 13px; white-space: nowrap; }
+  .tour-foot #tour-game, .tour-foot #tour-train, .tour-foot #tour-menu { flex: 1 1 auto; padding: 5px 4px; font-size: 16px; }
+  .tour-pegs { gap: 3px; margin-right: 2px; }
+  .tour-pegs i { width: 5px; height: 5px; }
+  :root.touring .hud.tools-out .tools { bottom: calc(var(--tour-h, 150px) + 28px); }
   .odds { margin-top: 7px; font-size: 13px; padding: 2px 7px; }
   .odds::before, .odds::after { top: -8px; height: 6px; }
   .odds-track { width: 104px; }
@@ -776,6 +846,14 @@ fieldset.seg:disabled { opacity: 0.45; }
   .cn-tip { display: none; }
   .cn-actions { grid-column: 3; margin-top: 0; flex-wrap: nowrap; gap: 6px; }
   .cn-actions .wbtn { min-height: 36px; padding: 4px 10px; font-size: 14px; }
+  .tour { bottom: calc(12px + var(--safe-bottom)); width: min(900px, calc(100% - 28px - 2 * max(var(--safe-left), var(--safe-right)))); padding: 6px 10px; display: flex; align-items: center; gap: 12px; }
+  .tour-says { flex: 1 1 auto; display: grid; align-items: center; column-gap: 11px; }
+  .tour-says .coach-face { float: none; margin: 0; }
+  .tour-text { font-size: 14px; line-height: 1.25; }
+  .tour-foot { flex: none; margin: 0; }
+  .tour-foot .wbtn { min-height: 40px; }
+  .tour-pegs { display: none; }
+  :root.touring .hud.tools-out .tools { bottom: calc(var(--tour-h, 150px) + 26px); }
   .result:has(> .turns:not([hidden])) { flex-wrap: wrap; }
   .turns { order: 3; flex: 1 0 100%; margin-top: 2px; }
   .turns-list { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
@@ -796,6 +874,8 @@ fieldset.seg:disabled { opacity: 0.45; }
 /* and the menu opens out into two columns: who plays and the way in on the left, the rails on the right */
 @media (max-height: 520px) and (min-width: 640px) {
   dialog.menu { width: min(820px, calc(100vw - 36px - 2 * max(var(--safe-left), var(--safe-right)))); }
+  .menu-links { column-gap: 6px; }
+  .menu-links .link { padding-left: 3px; padding-right: 3px; }
   dialog.menu form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); grid-auto-flow: row dense; align-items: center; gap: 6px 18px; padding: 8px 12px 6px; }
   .menu form > * { grid-column: 1; margin: 0; }
   .menu form > :is(.menu-head, .tabs, .lobby, .host-head) { grid-column: 1 / -1; }

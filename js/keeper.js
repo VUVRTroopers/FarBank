@@ -309,6 +309,14 @@ export class Keeper {
     this.visit([...say, { do: 'face', at: this.boardMid }, { do: 'pose', pose: 'fold', time: rand(14, 22) }, { do: 'pose', pose: 'idle', time: 0.5 }], { quick: true });
   }
 
+  // Someone new to be shown round: out onto the step to wave, and there to stay for as long as it takes.
+  greet() {
+    if (!this.cabin || this.stage.reduced) return;
+    const wave = [{ do: 'face', yaw: this.cameraYaw() }, { do: 'pose', pose: 'wave', time: 2.6 }];
+    if (this.out) { this.aside(wave); return; }
+    this.visit([...wave, { do: 'face', at: this.boardMid }, { do: 'pose', pose: 'fold', time: 80 }, { do: 'pose', pose: 'idle', time: 0.5 }], { quick: true });
+  }
+
   // Break off for a moment to do these things, then go back to what they were at; not while they are walking.
   aside(things) {
     if (!this.step || this.step.do !== 'pose' || things.some(t => t.pose === this.step.pose)) return false;
