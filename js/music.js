@@ -27,6 +27,7 @@ const VOICES = {
 // Tuned bars: the parts of their ring as [times the note, loudness, seconds to fade], and the length kept.
 const BARS_OF = {
   wood: { rings: [[1, 1, 0.2], [3.93, 0.22, 0.055], [9.2, 0.07, 0.018]], knock: 0.12, long: 1.1 },
+  log: { rings: [[1, 1, 0.26], [2.02, 0.16, 0.1], [3.93, 0.17, 0.05], [9.2, 0.04, 0.014]], knock: 0.16, long: 1.5 },     // hollow: the coach talks on it
   stone: { rings: [[1, 1, 0.42], [2.76, 0.2, 0.12], [5.4, 0.06, 0.035]], knock: 0.05, long: 1.9 },
 };
 
@@ -318,6 +319,7 @@ export class Music {
     for (let n = -24; n <= 6; n += 2) all.push(() => this.string(n, 0.35));
     for (let n = -6; n <= 16; n += 2) all.push(() => this.string(n, 0.45));
     for (const name of Object.keys(CHORDS)) for (const n of CHORDS[name].in) all.push(() => this.tuned('wood', n), () => this.tuned('stone', n));
+    all.push(() => this.tuned('log', -12));
     return all;
   }
 

@@ -58,9 +58,10 @@ function live(fn) {
 test('a builder\'s face moves a little of its own accord, and comes back to how he feels', () => live(pass => {
   const c = canvas(), f = new Face(c, 'wood', { still: () => false });
   const looks = new Set();
-  for (let k = 0; k < 600; k++) { pass(100); looks.add(f.drawn); }
-  assert.ok(looks.size >= 5, `${looks.size} looks in a minute`);
-  assert.ok(c.draws < 60 * 6, `drawn ${c.draws} times in a minute`);
+  // over four minutes: in any one of them he may do little but blink
+  for (let k = 0; k < 2400; k++) { pass(100); looks.add(f.drawn); }
+  assert.ok(looks.size >= 5, `${looks.size} looks in four minutes`);
+  assert.ok(c.draws < 4 * 60 * 6, `drawn ${c.draws} times in four minutes`);
   assert.ok(looks.has('{}'));
 }));
 

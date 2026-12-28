@@ -7,7 +7,7 @@ import { GORGE } from './gorge.js';
 import { safely } from './safely.js';
 import { pluckString } from './strings.js';
 import { Music } from './music.js';
-import { mumble } from './coach-voice.js';
+import { talk } from './coach-voice.js';
 import { RUNS, runNote, read, beats, nextKey, pickTune, loadHeard, saveHeard, assemblyPace } from './tunes.js';
 
 const A4 = 440;
@@ -309,7 +309,7 @@ export class Sound {
   // The coach talking (telling.js): the syllables, his mood, and how long to wait first. Hands back what hushes him.
   speak(syllables, mood, after) {
     if (!this.ctx || !this.enabled) return null;
-    return safely('The coach\'s voice', () => mumble(this, syllables, mood, after), null);
+    return safely('The coach\'s voice', () => talk(this, syllables, mood, after), null);
   }
 
   voice(name, opts) {

@@ -65,7 +65,7 @@ That's the whole rulebook. The depth is in shapes like the one Hex players call 
   - **Where it turned:** after the game, your three biggest swings, each a tap away in the review.
   - **Hints:** they come from a search as strong as the Master's, with or without the coach, and say why ("it bridges to your deck on d6", "it blocks the Mason from a distance").
   - **Ladders:** the race along an edge where every step has to be answered, and whoever has a piece waiting at the end wins. It's what separates good players from very good ones. The coach reads each one to its end, tells you where it gets home or runs out, and draws the run on the board, step by step.
-  - **The coach himself:** he's the old man from the cabin. His portrait sits beside whatever he says, and his face goes with it: pleased, thoughtful, wincing, or hat off for a puzzle solved clean. His words write out as he says them, in an old man's mumble that lands on the notes of whatever key the music is in. Tap to have the rest at once. If he's out on his step, he'll say it with his hands too.
+  - **The coach himself:** he's the old man from the cabin. His portrait sits beside whatever he says, and his face goes with it: pleased, thoughtful, wincing, or hat off for a puzzle solved clean. His words write out as he says them, to notes on a hollowed log and one of the game's strings: up when he's pleased, sagging for a slip, left hanging when he's thinking, and always in the music's key. Tap to have the rest at once. If he's out on his step, he'll say it with his hands too.
 - **Two builders with faces of their own:** the Woodsman and the Mason, on their cards, on the menu and at the end. They blink, look the board over, stroke their beards while the computer thinks, sweat when the other is a move from crossing, cheer when they win and hang their heads when they don't. Tap one and he'll notice. With reduced motion they sit still, though a win or a loss still shows.
 - **Training**: positions to solve, made fresh as you ask for them and hardly ever the same twice. Pick a board and how far up the trail to climb. There are ten stages, and the higher you stand, the further ahead you have to see:
   - **Riverbank and Stepping Stones** finish off a chain: the last bridge or two, played out link by link.
@@ -151,7 +151,7 @@ npm run stamp
 | what the Master has learned | `tools/judge/` (see [Teaching the Master](#teaching-the-master)) |
 | the coach's words: hints, notes and tips | `js/coach-words.js` (only phrases, made to be edited) |
 | how the coach finds the reason for a move | `js/reasons.js` |
-| the coach's faces, how fast he talks, and how loud | `js/coach-face.js`, `js/telling.js` (`PACE`), `js/coach-voice.js` (`LEVEL`, and `AGE` for how gravelly) |
+| the coach's faces, how fast he talks, how loud, and the tune of each mood | `js/coach-face.js`, `js/telling.js` (`PACE`), `js/coach-voice.js` (`LEVEL`, `MOODS`) |
 | the Woodsman's and the Mason's portraits, and what they do in each mood | `js/builder-face.js` (the art), `js/builder-life.js` (`MOODS`, `MOMENTS`) |
 | the ten stages of Training: their names, and what makes each one harder | `js/puzzles.js` (`GRADES` at the top) |
 | the birds, or the squirrels and marmots, that visit the board | `js/birds.js`, `js/runners.js` |
@@ -190,7 +190,7 @@ npm run stamp
 - `js/ladders.js`: finds the ladders on a board and runs each to its end; `js/trail.js` draws the run for a hint.
 - `js/coach-words.js`: what the coach says about each of them.
 - `js/builder-face.js`, `js/builder-life.js`: the two builders' portraits in layers, their moods, and the small things they do.
-- `js/coach-face.js`, `js/telling.js`, `js/coach-voice.js`: the coach's portrait in seven moods, his words written out as he says them, and the sound of him.
+- `js/coach-face.js`, `js/telling.js`, `js/coach-voice.js`: the coach's portrait in seven moods, his words written out as he says them, and the notes he talks in.
 - `js/ahead.js`: reads ahead to prove wins that take several moves to bring about; Training's positions are made with it.
 - `js/puzzles.js`, `js/puzzle-worker.js`: makes Training's positions and weighs the moves tried in them, in a worker of its own.
 - `js/drills.js`, `js/ladder-set.js`: Training's ladders: how a kept position is set up, and the positions themselves.

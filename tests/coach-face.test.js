@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FACES, WISPS, SIZE, faceArt } from '../js/coach-face.js';
 import { WHY, SLIPS, SAY, TIPS } from '../js/coach-words.js';
-import { lilt, utter } from '../js/coach-voice.js';
+import { phrase, talk } from '../js/coach-voice.js';
 
 globalThis.addEventListener ||= () => {};
 const { plan, PACE, Teller } = await import('../js/telling.js');
@@ -51,19 +51,51 @@ test('every line he has can be told: in order, all of it, soon enough, with room
   assert.equal(plan('Nothing beats it!').syllables.at(-1).end, 'up');
 });
 
-test('his voice stays within reach, and is lower for a slip than for a fine move', () => {
-  const { syllables } = plan('That is the strongest. It is the missing piece between b6 and d7: now they work together.');
-  const mean = {};
+const LINE = 'That is the strongest. It is the missing piece between b6 and d7: now they work together.';
+
+test('his talk rises when he is pleased and falls for a slip, and never strays far', () => {
+  const mean = {}, home = {};
   for (const m of MOODS) {
     let sum = 0, n = 0;
-    for (let k = 0; k < 40; k++) for (const v of lilt(syllables, m)) { assert.ok(Number.isInteger(v) && v >= -3 && v <= 8, `${m} ${v}`); sum += v; n++; }
+    for (let i = 0; i < 40; i++) {
+      const notes = phrase(plan(LINE).syllables, m), end = notes.filter(x => x.end).pop();
+      for (const x of notes) { assert.ok(Number.isInteger(x.k) && x.k >= -3 && x.k <= 8, `${m} ${x.k}`); sum += x.k; n++; }
+      home[m] = end.k - notes[0].k;
+      // it slides home from below if he is pleased or wondering, and sags down to it if not
+      assert.equal(end.bend < 0, ['think', 'glad', 'proud'].includes(m), m);
+    }
     mean[m] = sum / n;
   }
-  assert.ok(mean.glad > mean.plain && mean.proud > mean.plain);
-  assert.ok(mean.oops < mean.nod && mean.wince < mean.nod);
+  assert.ok(mean.proud > mean.glad && mean.glad > mean.nod && mean.nod > mean.oops && mean.plain > mean.oops, JSON.stringify(mean));
+  assert.ok(home.glad > 0 && home.proud > 0 && home.oops < 0 && home.wince < 0, JSON.stringify(home));
 });
 
-test('with reduced motion the words are all there at once and he barely clears his throat', () => {
+test('a note for every word that matters, in time with the writing and never in a rattle', () => {
+  for (const m of MOODS) for (const text of [LINE, 'Yes.', 'It\'s one of these.', 'Not that one: the Mason answers at c4.', '9']) {
+    const { syllables, span } = plan(text), notes = phrase(syllables, m), said = notes.filter(n => !(n.last && !n.end));
+    for (const s of syllables) if (s.stress || s.end) assert.ok(said.some(n => Math.abs(n.t - s.at / 1000) < 0.02), `${m}: "${text}" at ${s.at}`);
+    notes.forEach((n, i) => { assert.ok(n.for > 0.1 && n.t >= 0 && n.t < span / 1000 + 0.2, `${m}: "${text}" ${n.t}`); if (i && !n.end && !notes[i - 1].end) assert.notEqual(n.k, notes[i - 1].k); });
+    assert.equal(notes.filter(n => n.end && n.last).length, 1);
+  }
+  const { syllables } = plan(LINE), a = phrase(syllables, 'plain').map(n => n.k).join(), more = new Set(Array.from({ length: 30 }, () => phrase(syllables, 'plain').map(n => n.k).join()));
+  assert.ok(more.size > 5, `${a}: ${more.size} ways to say it`);
+});
+
+test('he talks on the game\'s own log and string, in the music\'s key, and hushes when asked', () => {
+  const made = [], param = () => ({ value: 1, set: [], setValueAtTime(v, t) { this.set.push([v, t]); }, setTargetAtTime(v, t) { this.set.push([v, t]); } });
+  const node = more => ({ connect(to) { return to; }, disconnect() {}, ...more });
+  const ctx = { currentTime: 1, createGain: () => node({ gain: param() }), createBufferSource: () => { const s = node({ playbackRate: param(), start(t) { s.at = t; }, stop(t) { s.to = t; } }); made.push(s); return s; } };
+  const sound = { ctx, key: 2, sfx: node(), music: { send: node(), tuned: of => of }, pluckBuffer: () => ({ buf: 'string', tune: 1 }) }, { syllables } = plan(LINE);
+  const hush = talk(sound, syllables, 'plain', 200), last = made.filter(s => s.buffer === 'log').pop();
+  assert.ok(made.some(s => s.buffer === 'log') && made.some(s => s.buffer === 'string'));
+  assert.ok(made.every(s => s.at >= 1.2 - 0.001 && s.at < 6 && s.playbackRate.set.every(([v]) => v > 0.5 && v < 4)));
+  assert.ok(Math.abs(last.playbackRate.set.pop()[0] - 2 ** (2 / 12)) < 1e-9);          // home, in the key
+  hush();
+  assert.ok(made.every(s => s.to <= 1.2));
+  assert.equal(typeof talk(sound, [], 'plain'), 'function');
+});
+
+test('with reduced motion the words are all there at once, to a few notes', () => {
   const el = () => ({ className: '', textContent: '', replaceChildren(...k) { this.kids = k; }, isConnected: true, style: {}, getContext: () => new Proxy({}, { get: () => () => ({ data: [] }), set: () => true }) });
   const old = globalThis.document, dpr = globalThis.devicePixelRatio;
   globalThis.document = { createElement: el }; globalThis.devicePixelRatio = 1; globalThis.window ||= globalThis;
@@ -82,42 +114,4 @@ test('with reduced motion the words are all there at once and he barely clears h
     assert.equal(said.kids.map(k => k.textContent).join('|'), '|Not that one.'); assert.equal(told, 1);
     u.hush(); assert.equal(said.kids.map(k => k.textContent).join('|'), 'Not that one.|'); assert.equal(told, 2);
   } finally { delete globalThis.requestAnimationFrame; globalThis.document = old; globalThis.devicePixelRatio = dpr; }
-});
-
-// The pitch of a stretch of sound, in hertz, by how far along it looks most like itself; 0 if nothing does.
-function pitchAt(x, from, rate = 16000, n = 640) {
-  let best = 0, lag = 0;
-  const like = l => { let a = 0, b = 0, c = 0; for (let i = from; i < from + n; i++) { a += x[i] * x[i + l]; b += x[i] ** 2; c += x[i + l] ** 2; } return a / Math.sqrt(b * c || 1); };
-  for (let l = 45; l < 250; l++) { const v = like(l); if (v > best + 0.02) { best = v; lag = l; } }
-  return best > 0.6 ? rate / lag : 0;
-}
-const LINE = 'Strong! d4 is stronger still. It heads off c3 from a distance, with room to answer.';
-
-test('his voice is as loud in every mood, starts and ends in silence, and lasts as long as his words', () => {
-  for (const mood of MOODS) for (const text of [LINE, 'Yes.', 'It\'s one of these.']) {
-    const { syllables } = plan(text), x = utter(syllables, mood, 110), last = syllables[syllables.length - 1];
-    assert.ok(x.every(Number.isFinite), `${mood}: ${text}`);
-    const rms = Math.sqrt(x.reduce((s, v) => s + v * v, 0) / x.length);
-    assert.ok(rms > 0.05 && rms < 0.08 && x.every(v => Math.abs(v) < 0.8), `${mood}: ${rms}`);
-    assert.ok(Math.abs(x[0]) < 0.001 && Math.abs(x[x.length - 1]) < 0.001);
-    assert.ok(x.length / 16000 > last.at / 1000 + 0.15 && x.length / 16000 < last.at / 1000 + 0.75, `${x.length / 16000} s`);
-  }
-});
-
-test('he never drones or squeaks: his pitch keeps moving, inside an old man\'s range, in every key', () => {
-  for (const hz of [92, 110, 138]) for (const mood of MOODS) {
-    const x = utter(plan(LINE).syllables, mood, hz), f = [];
-    for (let i = 1000; i < x.length - 1400; i += 160) f.push(pitchAt(x, i));
-    const on = f.filter(Boolean).sort((a, b) => a - b), low = on[Math.floor(on.length * 0.05)], high = on[Math.floor(on.length * 0.95)];
-    assert.ok(on.length > f.length * 0.5, `${mood} ${hz}: heard in ${on.length} of ${f.length}`);
-    assert.ok(low > 60 && high < 300, `${mood} ${hz}: ${low} to ${high}`);
-    let held = 0, most = 0;
-    for (let i = 1; i < f.length; i++) { held = f[i] && Math.abs(12 * Math.log2(f[i] / (f[i - 1] || 1))) < 0.02 ? held + 1 : 0; most = Math.max(most, held); }
-    assert.ok(most < 14, `${mood} ${hz}: one note held for ${most * 10} ms`);
-  }
-});
-
-test('he never says a thing the same way twice', () => {
-  const { syllables } = plan(LINE), a = utter(syllables, 'plain', 110), b = utter(syllables, 'plain', 110);
-  assert.ok(a.some((v, i) => Math.abs(v - (b[i] || 0)) > 0.02));
 });

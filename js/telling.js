@@ -1,8 +1,8 @@
-// How the coach talks. His words write themselves out at the pace he says them, his mouth keeps time, and each
-// syllable has a sound (coach-voice.js). What he says is in coach-words.js, and his face in coach-face.js.
+// How the coach talks. His words write themselves out at the pace he says them, his mouth keeps time, and so do
+// the notes he talks in (coach-voice.js). What he says is in coach-words.js, and his face in coach-face.js.
 //
 // A tap or a key anywhere shows the rest at once. With reduced motion the words are simply there, his face is
-// still, and he only clears his throat.
+// still, and there are only a few notes.
 
 import { faceArt, WISPS } from './coach-face.js';
 import { paintArt } from './sprites.js';
@@ -12,9 +12,8 @@ export const PACE = { letter: 14, comma: 80, stop: 170, most: 3300 };
 const GAP = 122;                         // the least time between two syllables that are sounded
 const STILL = 3;                         // how many are, with reduced motion
 
-// When each letter of `text` appears, and the syllables to be heard: when, which vowel, what the mouth does
-// just before it ('lips', 'tongue', 'throat' or '') and on which letter, whether it is leant on, and how the
-// voice goes at the end of a phrase ('down', 'up' or 'on').
+// When each letter of `text` appears, and the syllables to be heard: when, which vowel (for his mouth), whether
+// it is leant on, and what kind of end it brings a phrase to ('down', 'up', 'on' or none).
 export function plan(text) {
   const raw = [];
   let t = 0;
@@ -30,11 +29,9 @@ export function plan(text) {
     (groups.length ? groups : [{ 0: 'e', index: 0 }]).forEach((g, i) => {
       const when = at[word.index + g.index], last = syllables[syllables.length - 1];
       if (last && when - last.at < GAP) return;
-      const before = w[g.index - 1] || '';
       syllables.push({
         at: when, i: word.index + g.index, vowel: /\d/.test(g[0]) ? 'i' : g[0][0] === 'y' ? 'i' : g[0].startsWith('oo') ? 'u' : g[0][0],
-        from: /[pbmfvw]/.test(before) ? 'lips' : /[tdnslrz]/.test(before) ? 'tongue' : /[kgcqhx]/.test(before) ? 'throat' : '',
-        on: before, stress: i === 0 && w.length > 3, end: '',
+        stress: i === 0 && w.length > 3, end: '',
       });
     });
   }
