@@ -13,8 +13,8 @@ const GAP = 122;                         // the least time between two syllables
 const STILL = 3;                         // how many are, with reduced motion
 
 // When each letter of `text` appears, and the syllables to be heard: when, which vowel, what the mouth does
-// just before it ('lips', 'tongue', 'throat' or ''), whether it is leant on, and how the voice goes at the
-// end of a phrase ('down', 'up' or 'on').
+// just before it ('lips', 'tongue', 'throat' or '') and on which letter, whether it is leant on, and how the
+// voice goes at the end of a phrase ('down', 'up' or 'on').
 export function plan(text) {
   const raw = [];
   let t = 0;
@@ -34,7 +34,7 @@ export function plan(text) {
       syllables.push({
         at: when, i: word.index + g.index, vowel: /\d/.test(g[0]) ? 'i' : g[0][0] === 'y' ? 'i' : g[0].startsWith('oo') ? 'u' : g[0][0],
         from: /[pbmfvw]/.test(before) ? 'lips' : /[tdnslrz]/.test(before) ? 'tongue' : /[kgcqhx]/.test(before) ? 'throat' : '',
-        hard: /[ptkcqbdg]/.test(before), stress: i === 0 && w.length > 3, end: '',
+        on: before, stress: i === 0 && w.length > 3, end: '',
       });
     });
   }
