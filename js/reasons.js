@@ -8,10 +8,12 @@
 //   - the edge template: a piece one row from its own edge is as good as joined to it while the two
 //     cells between it and the edge are open (a bridge to the edge);
 //   - blocking from a distance: a piece right against the opponent's leading piece is easy to step
-//     round; one further ahead on their route is not.
+//     round; one further ahead on their route is not;
+//   - the ladder: a race along an edge that runs until it meets a piece (ladders.js).
 
 import { geometry, WOOD, STONE, EMPTY, cellName } from './hex.js';
 import { WHY, SLIPS, TIPS } from './coach-words.js';
+import { laddersOn } from './ladders.js';
 
 const NAME = { [WOOD]: 'Woodsman', [STONE]: 'Mason' };
 const PIECE = { [WOOD]: 'deck', [STONE]: 'tower' };
@@ -162,9 +164,36 @@ function steps(g, a, b) {
   return Math.max(Math.abs(dr), Math.abs(dc), Math.abs(dr + dc));
 }
 
+// What x has to do with a ladder, where that is what makes it good for p: { name (in WHY), run, facts } or null.
+// Of two ladders the one that gets further is spoken of.
+function ladderAt(cells, n, p, x) {
+  const L = laddersOn(n), after = Int8Array.from(cells), far = (a, b) => b.steps - a.steps;
+  after[x] = p;
+  const mine = L.all(cells, p).sort(far), setsOff = mine.filter(r => r.path[0] === x);
+  const home = setsOff.find(r => r.home && r.on >= 0 && L.gets(cells, r));
+  if (home) return { name: 'ladderHome', run: home, facts: { a: home.head, b: home.on } };
+  // it waits ahead of a ladder that had nowhere to go, and the other side can't undo that in one move
+  for (const r of mine) {
+    if (r.home || r.path[0] === x) continue;
+    const then = L.catches(cells, r, x);
+    if (then && L.held(after, r) && !L.held(cells, r)) return { name: 'ladderAhead', run: then, facts: { a: r.head, end: r.end } };
+  }
+  // the other side was about to run one home
+  for (const r of L.all(cells, 3 - p).sort(far)) {
+    if (r.home && r.on >= 0 && L.gets(cells, r) && !L.gets(after, r)) return { name: 'ladderStop', run: r, facts: { a: r.head, b: r.on } };
+  }
+  // it answers a step of theirs, and they are going nowhere
+  for (const r of L.all(after, 3 - p).sort(far)) {
+    if (!r.home && L.viewsOf(r.p)[r.far ? 1 : 0].below(r.head, r.s)[1] === x && !L.gets(after, r)) return { name: 'ladderFollow', run: r, facts: { a: r.head, end: r.end } };
+  }
+  const goes = setsOff.find(r => !r.home && r.steps > 1);
+  return goes ? { name: 'ladderRun', run: goes, facts: { answer: goes.path[1], end: goes.end } } : null;
+}
+
 // Why x is a good move for p. Returns { kind, text, tip? }: whole sentences, to follow the cell's name
-// (and what they were made from: `name` in WHY, and `facts`).
-export function explain(cells, n, p, x) {
+// (and what they were made from: `name` in WHY, and `facts`), and for a ladder its `run` (see ladders.js).
+// `ladders`: false leaves those out, which is quicker.
+export function explain(cells, n, p, x, { ladders = true } = {}) {
   const { g, ring, own } = setup(cells, n), q = 3 - p, base = words(n, p, x);
   let stones = 0;
   for (let i = 0; i < cells.length; i++) if (cells[i] !== EMPTY) stones++;
@@ -198,6 +227,9 @@ export function explain(cells, n, p, x) {
     return because('join', 'join', { a, b });
   }
   const touching = near.size ? [...near.values()][0] : -1;
+  const ladder = ladders && stones > 3 ? ladderAt(cells, n, p, x) : null;
+  const race = () => ({ ...because('ladder', ladder.name, ladder.facts, 'ladder'), run: ladder.run });
+  if (ladder && ladder.name !== 'ladderRun') return race();
   // fresh bridges to p's other pieces, the biggest groups first
   const family = families(cells, ring, p, gid), size = new Map();
   for (const id of gid) if (id >= 0) size.set(family[id], (size.get(family[id]) || 0) + 1);
@@ -226,6 +258,7 @@ export function explain(cells, n, p, x) {
   const second = touching >= 0 ? bridge
     : bridge && bridges.find(b => b.family !== bridge.family && !b.via.some(m => bridge.via.includes(m)));
   if (second) return because('link', 'link', { a: touching >= 0 ? touching : bridge.to, b: second.to }, 'bridge');
+  if (ladder) return race();
   // going into one of the opponent's bridges, which they can still mend
   const theirGroups = groups(cells, n, q);
   let poke = null;
@@ -252,7 +285,7 @@ export function explain(cells, n, p, x) {
 }
 
 // What was wrong with move m when `best` was better, if it is one of the common slips. `lastQ` is the
-// opponent's move just before (or -1). Returns { kind, text, tip? } or null.
+// opponent's move just before (or -1). Returns { kind, text, tip?, run? } or null.
 export function critique(cells, n, p, m, best, lastQ = -1) {
   const { ring, own, row, col } = setup(cells, n), q = 3 - p, base = words(n, p, m);
   if (m < 0 || cells[m] !== EMPTY) return null;
@@ -280,6 +313,9 @@ export function critique(cells, n, p, m, best, lastQ = -1) {
     if (a < 0 && c < 0) continue;
     return { kind: 'wasted', text: a >= 0 && c >= 0 ? say('wasted', { a, b: c }) : say('wastedEdge', { a: a >= 0 ? a : c }), tip: 'wasted' };
   }
+  // m sets off on a ladder that goes nowhere
+  const race = laddersOn(n).all(cells, p).find(r => r.path[0] === m && !r.home && r.steps > 1);
+  if (race && best >= 0) return { kind: 'ladder', text: say('ladder', { end: race.end }), tip: 'ladder', run: race };
   // a block made right against the opponent's piece, when the better move blocks further off
   let against = -1;
   for (let k = 0; k < 6; k++) { const j = ring[m * 6 + k]; if (j >= 0 && cells[j] === q) against = j; }

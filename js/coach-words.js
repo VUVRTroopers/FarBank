@@ -57,6 +57,32 @@ export const WHY = {
     "It's as good as on the {edge} already: {them} can block {c} or {d}, but not both.",
     'It\'s a safe start from the {edge}. If {them} takes {c}, {d} still gets there, and the other way round.',
   ],
+  // ladders: a race along an edge, step by step, that runs until it meets a piece
+  // it sets off along your edge, and your piece on {b} is waiting there to take it home
+  ladderHome: [
+    'It sets off along the {edge}. {Them} has to answer every step, and {b} is waiting at the end of it.',
+    'This ladder wins: run along the {edge} as far as {b}, and that side is settled.',
+  ],
+  // it waits ahead of your ladder from {a}, which would have run out at {end}
+  ladderAhead: [
+    'It\'s waiting for your ladder: run along the {edge} from {a}, and {here} brings it home.',
+    'It gives {a} somewhere to run to. Without it, a race along the {edge} would run out at {end}.',
+  ],
+  // their ladder from {a} would have run home to {b}
+  ladderStop: [
+    '{Them} was ready to run along the {theirEdge} from {a} to {b}. This spoils it.',
+    'It stops a ladder: {a} could have run along the {theirEdge} all the way to {b}.',
+  ],
+  // it answers a step of their ladder, which goes no further than {end}
+  ladderFollow: [
+    'Keep pace with {a}, or it drops to the {theirEdge}. There\'s nothing ahead for it: the race runs out at {end}.',
+    'It answers {a} along the {theirEdge}. Stay with it, step for step, and it runs out at {end}.',
+  ],
+  // it sets off along your edge, and won't get home that way, but each step has to be answered
+  ladderRun: [
+    'It runs along the {edge}, and {them} has to answer at {answer}. It won\'t get home that way, but each step is a free {piece}.',
+    '{Them} has to answer this at {answer}. The race runs out at {end}, but every step on the way is a {piece} gained.',
+  ],
   // it links two of your groups, at {a} and {b}, that weren't joined
   link: [
     'It pulls {a} and {b} into one line, and one cut can\'t break it.',
@@ -137,6 +163,8 @@ export const SLIPS = {
   wastedEdge: ['{a} was already safe to the {edge}, so filling the gap gave away a turn.'],
   // it blocked right against their piece on {a}
   close: ['That\'s so close to {a} that {them} can just step round it.'],
+  // it set off along your edge, in a ladder that runs out at {end}
+  ladder: ['That starts a race along the {edge} with nothing waiting at the end of it: it runs out at {end}.'],
   // on the edge of the board, early
   rim: ['Out on the rim, a {piece} has little to do this early.'],
 };
@@ -179,5 +207,6 @@ export const TIPS = {
   edge: 'A piece one row from your edge is as good as joined to it while both cells between it and the edge are open.',
   far: 'Block from a distance: a piece right in front of the leading piece is easy to step around.',
   wasted: 'A bridge whose two cells are both open is already safe: filling it in spends a move for nothing.',
+  ladder: "A ladder is a race along an edge. Every step has to be answered, so it goes on until it meets a piece: the runner's own takes it home, the other side's ends it. So set the piece first, then run.",
   rim: 'Early on, moves along the edge of the board do little: the fight is in the middle.',
 };

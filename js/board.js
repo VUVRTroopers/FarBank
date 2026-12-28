@@ -15,6 +15,7 @@ import { safely, stumbled, ForShow } from './safely.js';
 import * as Tm from './timber.js';
 import { assemblyPace } from './tunes.js';
 import { inRuns } from './raise.js';
+import { Trail } from './trail.js';
 
 const FWD = [0, 1, 5];                  // DIRS indices that own a connector (the other three are opposites)
 const K = Tm.K;                         // overall piece scale
@@ -158,12 +159,14 @@ export class Board3D {
     };
     this.wild = new Wildlife(this);
     this.wildLife = new ForShow('The life on the board', () => this.wild.tidy());
+    this.trailGuard = new ForShow('A ladder drawn out', () => this.trail.show(null));
   }
 
   // ---- building ---------------------------------------------------------------------------------
 
   build(n) {
     for (const o of [...this.root.children]) this.root.remove(o);
+    this.trail?.dispose();
     for (const m of [this.columns, this.heat, ...(this.borders || []).flatMap(b => b.whole)]) if (m) m.geometry.dispose();
     this.heat = null; this.heatSpots = null;      // made to the board's size when the coach first asks for it
     this.tweens.clear();
@@ -551,10 +554,13 @@ export class Board3D {
     else if (cell >= 0) this.setLift(cell, 0);
   }
 
-  setHint(cell) {
+  // The move the coach would make, and with it the ladder it is about, if it is (see trail.js). Returns the
+  // beats that is drawn in.
+  setHint(cell, run = null) {
     this.hint = cell;
     this.hintRing.visible = cell >= 0;
-    this.hintT = 0;
+    if (!this.trail && (cell < 0 || !run)) return [];
+    return safely('A ladder drawn out', () => (this.trail ||= new Trail(this)).show(cell >= 0 ? run : null, cell), []);
   }
 
   setLastMove(cell) {
@@ -1101,6 +1107,7 @@ export class Board3D {
       this.hintRing.scale.setScalar(1 + 0.08 * breath(5));
       this.mat.hint.opacity = 0.6 + 0.4 * breath(3, a => Math.abs(Math.sin(a)));
     }
+    if (this.trail) this.trailGuard.step(() => this.trail.update(dt));
     if (this.heat && this.heat.visible) {
       if (this.active.size) this.placeHeat();
       this.heat.material.opacity = 0.8 + 0.2 * breath(2.2);   // a slow breath: plainly a light, not a stone

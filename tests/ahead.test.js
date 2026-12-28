@@ -52,6 +52,38 @@ test('what it proves is so, on boards small enough to solve', () => {
   assert.ok(deep > 6, `${deep} of them more than a move deep`);
 });
 
+test('what it proves with the chains tied is so as well', () => {
+  const n = 5, R = createReader(n), wins = solver(n), rand = dice(17);
+  let more = 0, tried = 0;
+  for (let k = 0; k < 160; k++) {
+    const cells = scattered(n, 12 + k % 4, rand);
+    if (winningPath(cells, n, WOOD) || winningPath(cells, n, STONE)) continue;
+    for (const p of [WOOD, STONE]) {
+      const before = cells.join(''), w = R.wins(cells, p, 5, 6), f = R.tied.wins(cells, p, 5, 60);          // the first has so few looks that it often gives up
+      assert.equal(cells.join(''), before);
+      if (!f || f.move < 0) continue;
+      if (!w) more++;
+      tried++;
+      cells[f.move] = p;
+      assert.ok(winningPath(cells, n, p) || !wins(cells, 3 - p), `${p} on ${before}`);
+      cells[f.move] = 0;
+      const x = cells.indexOf(0, k % 20);
+      if (x >= 0 && R.tied.after(cells, p, x, 4, 60)) { cells[x] = p; assert.ok(!wins(cells, 3 - p), `${x} for ${p} on ${before}`); cells[x] = 0; more++; }
+    }
+  }
+  assert.ok(more > 5 && tried > 50, `${more} more, of ${tried}`);
+});
+
+test('a long ladder home is no trouble', () => {
+  // the runner is at h2; h3, h4, h5 and so on follow, each answered at the bank, and h7 is waiting
+  const n = 9, R = createReader(n), cells = Int8Array.from('000000102020010012001000200100000000000000000000020000000000000000000010000002000'), x = 25;
+  assert.equal(R.after(cells, WOOD, x, 7, 3000), null);          // too much to go through as it is
+  const h = R.tied.after(cells, WOOD, x, 7, 3000);
+  assert.equal(h && h.depth, 3);
+  cells[x] = WOOD;
+  for (const [reply] of h.answers) { cells[reply] = STONE; assert.ok(R.tied.wins(cells, WOOD, h.depth, 3000), `${reply}`); cells[reply] = 0; }
+});
+
 test('its answers hold, all the way to a chain that can\'t be stopped', () => {
   const n = 7, R = createReader(n), F = createFinisher(n), rand = dice(21);
   let played = 0;

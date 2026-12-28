@@ -39,9 +39,9 @@ export class Solve {
 
   // The look at a position with the player to move. `soon`: not needed yet, but it will be.
   at(cells, soon = false) {
-    const k = keyOf(cells), { n, toMove, grade } = this.q;
+    const k = keyOf(cells), { n, toMove, grade, drill } = this.q;
     if (!this.looks.has(k)) {
-      const p = this.setter.look(n, cells, toMove, grade, soon);
+      const p = this.setter.look(n, cells, toMove, grade, soon, drill);
       this.looks.set(k, p);
       p.catch(() => this.looks.delete(k));
     }
@@ -69,7 +69,7 @@ export class Solve {
   async judge(cells, move) {
     const { n, toMove } = this.q, look = await this.at(cells);
     let m = look.moves.find(x => x.move === move);
-    if (!m) { m = await this.setter.attempt(n, cells, toMove, move, look, this.q.grade); look.moves.push(m); }
+    if (!m) { m = await this.setter.attempt(n, cells, toMove, move, look, this.q.grade, this.q.drill); look.moves.push(m); }
     const tells = look.moves.some(x => x.move === m.reply && measure(x.w, look) !== 'weak');
     return { verdict: measure(m.w, look), reply: m.reply, best: look.best, tells, still: still(m.w, look) };
   }

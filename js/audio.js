@@ -464,6 +464,13 @@ export class Sound {
         this.music.room4(t, 0.4);
         [4, 7, 12].forEach((s, i) => this.pluck(t + i * 0.06, s + HOME, { gain: 0.16, bright: 0.8, key: this.key }));
         break;
+      case 'ladder':   // a ladder drawn out on the board (trail.js): each side's step a light tap, then home or out
+        for (const { s, p, end } of opts.beats || []) {
+          if (end === 'home') [7, 12].forEach((u, i) => this.pluck(t + s + i * 0.07, u + HOME, { gain: 0.13, bright: 0.7, key: this.key }));
+          else if (end) { this.tone(t + s, { freq: 120, to: 70, gain: 0.16, decay: 0.16 }); this.hit(t + s, { type: 'lowpass', freq: 420, q: 0.7, gain: 0.1, decay: 0.1 }); }
+          else this.tapAt(t + s, p === 1, 1.25, 0.7);
+        }
+        break;
       case 'time': {   // your clock running low, in your own material: a knock, two lower ones, then tick, tock
         const wood = opts.on !== 'stone', s = opts.s || 0;
         if (opts.kind === 'second') this.music.ticking = t + 2.5;

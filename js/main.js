@@ -1373,6 +1373,13 @@ function coachSays(text) {
   announce(text);
 }
 
+// The move the coach would make, marked on the board, and the ladder it is about if it is one.
+function pointOut(cell, run = null) {
+  const beats = stage.board.setHint(cell, run);
+  stage.ensureVisible(...stage.board.cellPos(cell), 70);
+  if (beats.length && !reducedMotion()) sound.play('ladder', { beats });
+}
+
 // A hard move found: say so, now and then. Only when every other move was clearly worse.
 function praise(g, e, study) {
   if (e.move !== e.best || e.before < 0.25 || e.before > 0.92 || g.moves.length !== e.ply + 1) return;
@@ -1438,9 +1445,8 @@ function noteBack(show) {
   undo();
   if (app.game !== g || g.moves.length !== e.ply) return;
   if (show && g.cells[e.best] === EMPTY) {
-    stage.board.setHint(e.best);
-    stage.ensureVisible(...stage.board.cellPos(e.best), 70);
     const why = explain(e.cells, g.n, e.p, e.best);
+    pointOut(e.best, why.run);
     coachSays(fill(SAY.takenBack, { here: cellName(g.n, e.best), why: why.text }));
   } else toast('Taken back. Find a better build.', 2600);
 }
@@ -1518,8 +1524,9 @@ async function hint() {
     if (!coachOn()) coach.stop(s);
     if (!live()) return;
     if (!sum || sum.best < 0) throw new Error('no move');
-    stage.board.setHint(sum.best);
-    coachSays(fill(SAY.hint, { here: cellName(g.n, sum.best), why: explain(g.cells, g.n, p, sum.best).text }));
+    const why = explain(g.cells, g.n, p, sum.best);
+    pointOut(sum.best, why.run);
+    coachSays(fill(SAY.hint, { here: cellName(g.n, sum.best), why: why.text }));
     sound.play('hint');
   } catch (err) {
     if (!(err && err.cancelled)) toast('No hint this time.');
@@ -1609,10 +1616,10 @@ function showTurn(ply) {
   if (!g || !e || !canStudy()) return;
   if ($('ledger').hidden) toggleLedger(true);
   showPly(ply);
-  stage.board.setHint(e.best);
-  stage.ensureVisible(...stage.board.cellPos(e.best), 70);
+  const { text, why, slip } = slipWords(g.n, e);
+  pointOut(e.best, why.run || (slip && slip.run));
   setSign(`Move ${ply + 1}: ${cellName(g.n, e.best)} was better than ${cellName(g.n, e.move)}`, KIND[e.p], { swing: false });
-  announce(`Move ${ply + 1}. ${slipWords(g.n, e).text}`);
+  announce(`Move ${ply + 1}. ${text}`);
 }
 
 function askResign() {
@@ -2563,9 +2570,9 @@ async function puzzleHint() {
     if (!live()) return;
     S.trouble = 'shown';
     setHeat(false);
-    stage.board.setHint(best);
-    stage.ensureVisible(...stage.board.cellPos(best), 70);
-    coachSays(fill(SAY.hint, { here: cellName(g.n, best), why: explain(cells, g.n, g.toMove, best).text }));
+    const why = explain(cells, g.n, g.toMove, best);
+    pointOut(best, why.run);
+    coachSays(fill(SAY.hint, { here: cellName(g.n, best), why: why.text }));
     sound.play('hint');
   } catch { if (app.puzzle === S) toast('No hint this time.'); }
   finally { if (app.puzzle === S) { app.hinting = false; updateTools(); } }

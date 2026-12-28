@@ -112,6 +112,6 @@ export class Setter {
   }
 
   // A position in the middle of one, and one move in it (see puzzles.js).
-  look(n, cells, p, grade, soon = false) { return this.ask('look', n, Array.from(cells), p, grade, soon); }
-  attempt(n, cells, p, move, look, grade) { return this.ask('attempt', n, Array.from(cells), p, move, { value: look.value, line: look.line, left: look.left }, grade); }
+  look(n, cells, p, grade, soon = false, drill = false) { return this.ask('look', n, Array.from(cells), p, grade, soon, drill); }
+  attempt(n, cells, p, move, look, grade, drill = false) { return this.ask('attempt', n, Array.from(cells), p, move, { value: look.value, line: look.line, left: look.left }, grade, drill); }
 }

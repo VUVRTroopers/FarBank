@@ -88,8 +88,9 @@ test('linking two groups, going into a bridge, and the middle early on', () => {
 test('every line the coach has only uses { } it can fill in', () => {
   const always = ['here', 'them', 'piece', 'goal', 'edge', 'theirPiece', 'theirGoal', 'theirEdge'];
   const extra = {
-    WHY: { save: 'a b cut', saveEdge: 'a cut', join: 'a b', edgeFrom: 'a c d', edge: 'c d', link: 'a b', bridgeBlock: 'a c d', bridge: 'a c d', poke: 'a b answer', pokeEdge: 'a answer', far: 'a more', road: 'more', block: 'a more', blockBacked: 'a b more', detour: 'more', closer: 'left' },
-    SLIPS: { cut: 'a b answer', cutEdge: 'a answer', wasted: 'a b', wastedEdge: 'a', close: 'a' },
+    WHY: { save: 'a b cut', saveEdge: 'a cut', join: 'a b', edgeFrom: 'a c d', edge: 'c d', link: 'a b', bridgeBlock: 'a c d', bridge: 'a c d', poke: 'a b answer', pokeEdge: 'a answer', far: 'a more', road: 'more', block: 'a more', blockBacked: 'a b more', detour: 'more', closer: 'left',
+      ladderHome: 'a b', ladderAhead: 'a end', ladderStop: 'a b', ladderFollow: 'a end', ladderRun: 'answer end' },
+    SLIPS: { cut: 'a b answer', cutEdge: 'a answer', wasted: 'a b', wastedEdge: 'a', close: 'a', ladder: 'end' },
   };
   for (const [part, all] of Object.entries({ WHY, SLIPS })) for (const [name, lines] of Object.entries(all)) {
     assert.ok(Array.isArray(lines) && lines.length, `${part}.${name} needs a list of at least one line`);
@@ -97,7 +98,7 @@ test('every line the coach has only uses { } it can fill in', () => {
     for (const line of lines) for (const [, w] of line.matchAll(/\{(.*?)\}/g)) assert.ok(known.has(w[0].toLowerCase() + w.slice(1)), `${part}.${name}: {${w}} in "${line}"`);
   }
   for (const [name, lines] of Object.entries(SAY)) for (const line of lines) for (const [, w] of line.matchAll(/\{(.*?)\}/g)) assert.ok((name === 'notThat' ? ['them', 'reply'] : ['here', 'why']).includes(w.toLowerCase()), `SAY.${name}: {${w}}`);
-  for (const k of ['bridge', 'save', 'edge', 'far', 'wasted', 'rim']) assert.equal(typeof TIPS[k], 'string');
+  for (const k of ['bridge', 'save', 'edge', 'far', 'wasted', 'rim', 'ladder']) assert.equal(typeof TIPS[k], 'string');
 });
 
 test('filling in a line, and speaking of someone else', () => {

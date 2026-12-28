@@ -64,14 +64,15 @@ That's the whole rulebook. The depth is in shapes like the one Hex players call 
   - **Spots:** lights up the strong moves, brightest for the best.
   - **Where it turned:** after the game, your three biggest swings, each a tap away in the review.
   - **Hints:** they come from a search as strong as the Master's, with or without the coach, and say why ("it bridges to your deck on d6", "it blocks the Mason from a distance").
+  - **Ladders:** the race along an edge where every step has to be answered, and whoever has a piece waiting at the end wins. It's what separates good players from very good ones. The coach reads each one to its end, tells you where it gets home or runs out, and draws the run on the board, step by step.
 - **Training**: positions to solve, made fresh as you ask for them and hardly ever the same twice. Pick a board and how far up the trail to climb. There are ten stages, and the higher you stand, the further ahead you have to see:
   - **Riverbank and Stepping Stones** finish off a chain: the last bridge or two, played out link by link.
-  - **Footpath to Lookout** are about seeing ahead. There's a way to win, but it takes two moves to set up on the Footpath, three on the Hillside and the Switchback, four on the Ledge and the Ridge, and four or five at the Lookout. Once nothing can stop you, the rest of the way builds itself. From the Switchback on a single move wins and every other throws it away, and it's one a quick look tends to miss.
+  - **Footpath to Lookout** are about seeing ahead. There's a way to win, but it takes two moves to set up on the Footpath, three on the Hillside and the Switchback, four on the Ledge and the Ridge, and four or five at the Lookout. Once nothing can stop you, the rest of the way builds itself. From the Switchback on a single move wins and every other throws it away, and it's one a quick look tends to miss. At the Switchback, the Ledge and the Ridge, about one in four turns on a ladder: work out whether it gets home before you run (which can take a step more), or find where to put the piece it will run to.
   - **High Pass and Summit** ask for the strongest move, two to four in a row, with next to nothing on the board.
   - **Gold, silver:** where a second or third move is nearly as strong as the strongest, it counts too, in silver instead of gold. The higher the stage, the less slack there is.
   - **Told why:** each move found comes with the reason it's strong. A wrong one shows you how it would be answered, then comes off again. Stuck? The first hint lights a few cells to choose from, the second shows the one.
 
-  Every position starts from a game the computer plays against itself. From the Footpath to the Lookout it's then worked on like a chess composer would, shifting and lifting a piece at a time, until the win is as deep as the stage asks and nothing else works. The win is proved, and the likely wrong moves are searched, before you see it.
+  Every position starts from a game the computer plays against itself. From the Footpath to the Lookout it's then worked on like a chess composer would, shifting and lifting a piece at a time, until the win is as deep as the stage asks and nothing else works. The win is proved, and the likely wrong moves are searched, before you see it. The ladders are rare enough in play that they're composed ahead of time, and come with the game: each is proved again, and turned about, before it comes up.
 - **Music that follows the game:** a calm tune on plucked strings with a melody of its own, *The Crossing*, quiet on the menu and in the opening. As the two sides close in on each other it fills out a little with every bar: the bass begins to walk, and bars of timber and stone answer the tune from either side. The game's own tunes are played as part of it: it moves into a new game's key and waits for the board, so the opening tune comes in on the beat, and the winning move turns it towards home, so the run up the winning chain and the closing tune land on the beat too, and it settles from their last note. It has its own switch in the settings, apart from the sound effects and the river.
 - **Crests:** beat the computer with no coach, no hints and no take-backs, and you earn a small pixel crest. The metal is the trade of the toughest computer you've beaten: wood for an Apprentice, copper over crossed tools for a Journeyman, silver on a sprig of pine for a Foreman, gold in a full wreath for the Master. One, two or three gems tell the step, and their colour is the biggest board you did it on: amber for 7×7, emerald for 9×9, aquamarine for 11×11, amethyst for 13×13. Hover it for your best win on each board. It sits on your card and travels with you online, so your opponent can see it. The computer wears one too: the crest you'd earn by beating it on that board. It's kept in your browser, purely for show.
 - **A board that keeps up with the game:**
@@ -181,10 +182,12 @@ npm run stamp
 - `js/judge.js`, `js/judge-weights.js`, `js/coach-weights.js`: the neural network that guides the computer and the coach, and what each of them has learned. It runs in WebAssembly, or in plain JavaScript where that isn't allowed.
 - `js/finish.js`: proves a win once its links can't be stopped, so the computer takes the shortest way home.
 - `js/coach.js`: the coach's own search, in a second worker, so studying your position never slows the computer's reply.
-- `js/reasons.js`: finds the reason for a move: bridges, cuts and their answers, edge links, blocks.
+- `js/reasons.js`: finds the reason for a move: bridges, cuts and their answers, edge links, blocks, ladders.
+- `js/ladders.js`: finds the ladders on a board and runs each to its end; `js/trail.js` draws the run for a hint.
 - `js/coach-words.js`: what the coach says about each of them.
 - `js/ahead.js`: reads ahead to prove wins that take several moves to bring about; Training's positions are made with it.
 - `js/puzzles.js`, `js/puzzle-worker.js`: makes Training's positions and weighs the moves tried in them, in a worker of its own.
+- `js/drills.js`, `js/ladder-set.js`: Training's ladders: how a kept position is set up, and the positions themselves.
 - `js/setter.js`: keeps the next position of a kind ready, and remembers which have been played.
 - `js/solve.js`: a position being solved: what has been found, and how.
 - `js/analysis.js`: reads the board after each move (neighbour masks, groups, chains, threats) for the scenery. Nothing in it affects the rules.
@@ -222,6 +225,7 @@ npm run stamp
 - `sw.js`: the service worker that keeps an offline copy. Its list of files is written by `npm run stamp`.
 - `tests/`: the Node tests.
 - `tools/judge/`: how the network is taught: self-play, training, and the build that packs it for the page.
+- `tools/ladders/`: how those ladders are composed (`compose.mjs`), then checked, mended and packed for the game (`collect.mjs`).
 - `tools/stamp.mjs`: stamps `index.html` and `sw.js` with a version code, so browsers never mix old and new files (`npm run stamp`).
 
 </details>

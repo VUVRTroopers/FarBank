@@ -11,6 +11,7 @@
 //               at III, five and more at VIII. It is proved (ahead.js), and the position is made tight, a piece
 //               at a time, until one move wins and every other one throws it away. From V on that move is one
 //               a first look tends to miss.
+//               At these stages one in a few turns on a ladder. Those are composed ahead of time (drills.js).
 //   IX, X       next to nothing on the board, too early to prove anything: the strongest move, as judged by
 //               the search, and again not the one that comes to mind.
 //
@@ -20,7 +21,8 @@ import { createSearcher } from './ai.js';
 import { createFinisher } from './finish.js';
 import { createReader } from './ahead.js';
 import { HexGame, WOOD, STONE, EMPTY } from './hex.js';
-import { explain } from './reasons.js';
+import { explain as reasonFor } from './reasons.js';
+import { drillsFor, setUp, way as wayHome, keeps, WAYS } from './drills.js';
 
 // name: how the menu calls it, as stages of a trail up the gorge: the higher you stand, the further you see.
 // to: how many moves from the win. Or deep: how many moves before nothing can stop it. Or full: how much of
@@ -55,6 +57,7 @@ const TRIED = 8;               // moves tried, in the order they caught the eye
 // crowded: how full the board may stay, if pieces can be spared.
 const STEPS = 200, STUCK = 50, TIGHT = 0.4, BEATEN = 0.62, CROWDED = 0.33;
 const READ = 1000, READ_ON = 20000;       // positions read ahead: to make one, and to play one
+const DRILLS = 0.25;           // how many are about ladders, where there are any
 const FIRST = 60, LOOKS = 8;              // a first look, without the judge, and how many are taken
 
 // Where the line falls between the moves that count and the rest, `ws` being what each is worth, the most
@@ -73,6 +76,7 @@ export function lineIn(ws, near, fits, clear = CLEAR) {
 export const measure = (w, look) => (w >= look.value - SAME ? 'best' : w >= look.line ? 'strong' : 'weak');
 export const still = (w, look) => look.left > 0 && w >= LONGER - SAME && w < look.line;
 
+const explain = (cells, n, p, x) => reasonFor(cells, n, p, x, { ladders: false });      // enough here, and quicker
 const hash = text => { let h = 5381; for (let i = 0; i < text.length; i++) h = Math.imul(h, 33) ^ text.charCodeAt(i); return (h >>> 0).toString(36); };
 export const puzzleKey = (n, cells) => n.toString(36) + hash(Array.from(cells).join(''));
 
@@ -144,18 +148,18 @@ export function createPuzzler({ judge = null, slice = 40 } = {}) {
   // A position on the way to a win proved from further back. Every move that is proved to keep it, in no more
   // moves than the quickest, is as good as any; one that takes a move longer is strong, where the grade is
   // lenient. `left` is how many moves are to find: with the last one nothing can stop it, and there is no
-  // reply. `rivals` are other moves to try, so as to know how they would be answered.
-  async function lookAhead(n, cells, p, grade, { rank = 0, rivals = null } = {}) {
+  // reply. `rivals` are other moves to try, so as to know how they would be answered. `drill`: it is about a ladder.
+  async function lookAhead(n, cells, p, grade, { rank = 0, rivals = null, drill = false } = {}) {
     const { F, R } = boardFor(n), { near } = GRADES[grade], home = F.finish(cells, p), moves = [];
     let best, left = 1;
     if (home) { best = home.move; for (const move of home.sure) moves.push({ move, w: 0.99, reply: -1 }); }
     else {
-      const w = R.wins(cells, p, GRADES[8].deep[1], READ_ON);
+      const w = drill ? wayHome(R, cells, p) : R.wins(cells, p, GRADES[8].deep[1], READ_ON);
       if (!w) return null;
       best = w.move; left = w.depth;
       const eyes = hunches(n, cells, p), eyed = eyes ? eyes.open.slice(0, 14) : [];
       for (const move of new Set([best, ...R.likely(cells, p), ...eyed])) {
-        const h = R.after(cells, p, move, left - 1 + near, move === best ? READ_ON : READ);
+        const h = drill ? keeps(R, cells, p, move, left - 1 + near) : R.after(cells, p, move, left - 1 + near, move === best ? READ_ON : READ);
         if (h) moves.push({ move, w: h.depth < left ? 0.99 : 0.94, reply: resist(n, cells, p, move, h) });
         if (rank === 0) await breathe();
       }
@@ -191,8 +195,8 @@ export function createPuzzler({ judge = null, slice = 40 } = {}) {
   // first), left }. A move counts if it is worth `line` or more, and `left` is how many moves from the win
   // they are, if it can be proved. With `most`, gives up (null) if there is no clear line with at most that
   // many moves above it.
-  async function look(n, cells, p, grade, { rank = 0, most = 0 } = {}) {
-    if (GRADES[grade].deep) { const seen = await lookAhead(n, cells, p, grade, { rank }); if (seen) return seen; }
+  async function look(n, cells, p, grade, { rank = 0, most = 0, drill = false } = {}) {
+    if (GRADES[grade].deep) { const seen = await lookAhead(n, cells, p, grade, { rank, drill }); if (seen) return seen; }
     const { S, F } = boardFor(n), home = F.finish(cells, p), wins = S.winningCells(cells, p);
     if (wins.length) return { value: 1, best: wins[0], line: 1, moves: wins.map(move => ({ move, w: 1, reply: -1 })), left: 1 };
     const eyed = [];            // the moves that led the search at some point, the last first
@@ -431,9 +435,9 @@ export function createPuzzler({ judge = null, slice = 40 } = {}) {
 
   // A move the look at a position did not take in, tried because the player made it: as hard a test as the
   // leading ones had, if it does well enough to be one of them.
-  async function judgeMove(n, cells, p, move, look, grade) {
+  async function judgeMove(n, cells, p, move, look, grade, drill = false) {
     if (look.left && GRADES[grade]?.deep) {          // on the way to a win proved from further back: does this keep it?
-      const { near } = GRADES[grade], h = boardFor(n).R.after(cells, p, move, look.left - 1 + near, READ_ON);
+      const { near } = GRADES[grade], { R } = boardFor(n), h = drill ? keeps(R, cells, p, move, look.left - 1 + near) : R.after(cells, p, move, look.left - 1 + near, READ_ON);
       if (h) return { move, w: h.depth < look.left ? 0.99 : 0.94, reply: resist(n, cells, p, move, h) };
     }
     const m = await attempt(n, cells, p, move, NOW);
@@ -441,11 +445,36 @@ export function createPuzzler({ judge = null, slice = 40 } = {}) {
     return measure(m.w, look) === 'weak' || m.reply < 0 ? m : attempt(n, cells, p, move, NOW, SURER);
   }
 
+  // A puzzle about a ladder, or null: one not yet known, and rather one that isn't known turned about either.
+  async function drill(n, grade, had, off) {
+    const fresh = shuffle(drillsFor(n, grade)).map(text => {
+      const all = shuffle(Array.from({ length: WAYS }, (_, way) => setUp(n, text, way))).map(q => ({ ...q, key: puzzleKey(n, q.cells) }));
+      return all.filter(q => !had.has(q.key));
+    }).sort((a, b) => b.length - a.length);
+    for (const [q] of fresh) {
+      if (!q) continue;
+      const { cells, moves, toMove, key } = q, seen = await lookAhead(n, cells, toMove, grade, { drill: true });
+      if (off()) return null;
+      if (seen && seen.left > 1 && seen.moves.filter(m => measure(m.w, seen) !== 'weak').length === 1) return { n, grade, moves, toMove, toEnd: true, find: seen.left, look: seen, key, drill: true };
+    }
+    return null;
+  }
+
+  // How hard a position is, for those who compose them: { best, left, rights (moves that win), others ([[move,
+  // how good it looks]], the best first), seen (how often a first look hits on it) }, or null if it can't be proved.
+  async function gauge(n, cells, p) {
+    const seen = await lookAhead(n, cells, p, 8, { drill: true });
+    if (!seen) return null;
+    const rights = seen.moves.filter(m => measure(m.w, seen) !== 'weak').map(m => m.move);
+    return { best: seen.best, left: seen.left, rights, others: seen.moves.filter(m => !rights.includes(m.move)).map(m => [m.move, m.w]), seen: await obvious(n, cells, p, [seen.best]) };
+  }
+
   let turn = 0;
   // Make a puzzle: { n, grade, moves (cells, in the order they were built), toMove, find, toEnd, look, key }.
   // `known` are the keys of puzzles not to make again. Resolves to null if cancelled.
   async function make({ n, grade, known = [] }) {
     const mine = ++turn, off = () => mine !== turn, G = GRADES[grade], S = n * n, had = new Set(known), room = G.fits + (G.full && n >= 11 ? 1 : 0);
+    if (Math.random() < DRILLS) { const q = await drill(n, grade, had, off).catch(() => null); if (q || off()) return q; }
     const pieces = G.full && [Math.max(3, Math.round(G.full[0] * S)), Math.max(5, Math.round(G.full[1] * S))];
     for (let tries = 1; !off(); tries++) {
       const fits = room + Math.floor(tries / 25);     // hard to please at first; after a good many tries, less so
@@ -502,7 +531,8 @@ export function createPuzzler({ judge = null, slice = 40 } = {}) {
   return {
     make,
     cancel() { turn++; },
-    look: (n, cells, p, grade, soon) => look(n, Int8Array.from(cells), p, grade, { rank: soon ? SOON : NOW }),
-    attempt: (n, cells, p, move, look, grade) => judgeMove(n, Int8Array.from(cells), p, move, look, grade),
+    look: (n, cells, p, grade, soon, drill) => look(n, Int8Array.from(cells), p, grade, { rank: soon ? SOON : NOW, drill }),
+    attempt: (n, cells, p, move, look, grade, drill) => judgeMove(n, Int8Array.from(cells), p, move, look, grade, drill),
+    gauge: (n, cells, p) => gauge(n, Int8Array.from(cells), p),
   };
 }
