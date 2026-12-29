@@ -242,7 +242,7 @@ export const TOUR = {
   tools: 'In a game, your tools hang down here. {undo:Undo} takes a build back, {hint:Hint} asks for my advice, {moves:Moves} keeps the tally, and there\'s no shame in the {resign:white flag}.',
   // round the menu, and the settings
   solo: 'This is the signboard, where every game begins. {solo:1 player} sets you against the computer. Pick {level:how tough}, {size:how big a board}, and a {clock:clock} if you like a hurry.',
-  coach: 'Turn on the {coach:Coach} and I\'ll come along, to speak up when a move slips and show you a better one. The {swap:Swap rule} lets the Mason claim your first deck, so don\'t open too strong.',
+  coach: 'Turn on the {coach:Coach} and I\'ll ride along, speaking up whenever a move slips. The {swap:Swap rule} lets the Mason claim your first deck, so don\'t open too strong.',
   company: 'Got company? {duo:2 players} take turns on one screen, and {online:Online} finds folks from all over. Or put your feet up and {watch:Watch} two computers have at it.',
   training: 'And {training:Training} is my favourite. I set up a board, you find the strongest move, and we climb the {trail:trail} together, from Riverbank to Summit.',
   settings: 'Last stop, the settings. Hush the {music:music} or the {river:river}, hold the {light:light} at an hour you like, or turn down the {motion:motion} if you want things brisk.',
