@@ -419,27 +419,37 @@ button, input, select { font: inherit; color: inherit; }
 .tour.waiting .tour-foot .wbtn { filter: none; opacity: 0.45; }
 .tour .hop { animation: hop 0.4s; }
 @keyframes hop { 30% { transform: translateY(-7px); } 60% { transform: translateY(0); } 78% { transform: translateY(-3px); } }
-/* a picked-out word, in the colour of what it is about; once said, it has a light behind it too */
+/* a picked-out word, in the colour of what it is about; once said, it has a light behind it too. The light is
+   see-through, so the word can be read on this card and on one that the browser has darkened by itself */
 .key { font-weight: 700; cursor: pointer; }
 .key span:first-child { padding: 0 2px; margin: 0 -2px; }      /* the words said so far: only they are coloured in */
-.key.wood { --c: var(--red-d); --l: #f0b48c; }
-.key.stone { --c: var(--blue-d); --l: #b4cbe8; }
-.key.gold { --c: #7d4400; --l: #f4cd6c; }
+.key.wood { --c: var(--red-d); --l: rgba(226, 92, 34, 0.36); }
+.key.stone { --c: var(--blue-d); --l: rgba(66, 136, 240, 0.34); }
+.key.gold { --c: #7d4400; --l: rgba(240, 158, 8, 0.4); }
 .key.lit { color: var(--c); }
 .key.lit span:first-child { background: linear-gradient(transparent 58%, var(--l) 58% 94%, transparent 94%); }
-/* and the thing itself */
-.lit-up { --lit: #ffb52e; outline: 4px solid var(--lit); outline-offset: 3px; animation: lit-up 1.3s steps(6) infinite alternate; }
-.lit-wood { --lit: #ff7a4a; }
-.lit-stone { --lit: #62a9ff; }
-@keyframes lit-up { from { outline-offset: 2px; } to { outline-offset: 6px; } }
-dialog .lit-up { --lit: #e08a12; outline-offset: 1px; position: relative; z-index: 2; background-color: rgba(255, 214, 110, 0.35); }
-@keyframes lit-in { from { outline-offset: 0; } to { outline-offset: 3px; } }
-dialog .lit-up { animation-name: lit-in; }
-dialog .tabs .lit-up { outline-offset: -2px; background-color: transparent; animation-name: lit-tab; }      /* side by side: each inside its own edges */
-@keyframes lit-tab { from { outline-offset: -4px; } to { outline-offset: -2px; } }
+.key.lit:hover span:first-child { background: linear-gradient(transparent 8%, var(--l) 8% 94%, transparent 94%); }
+.key.lit.now span:first-child { color: var(--cream); background: var(--c); }      /* pressed: a sign of its own */
+/* and the thing itself: a ring laid over it (ring.js), closing in on it */
+.rings { position: fixed; inset: 0; z-index: 38; pointer-events: none; }
+.ring { position: absolute; --lit: #ffb52e; --by: 3px; }
+.ring[hidden] { display: none; }
+.ring::before { content: ''; position: absolute; inset: calc(-1 * var(--by)); box-shadow: 0 0 0 4px var(--lit); animation: ring-in 0.45s steps(8); }
+.ring:only-child::before { animation: ring-in 0.45s steps(8), ring 1.3s 0.45s steps(6) infinite alternate; }      /* one by itself breathes */
+.ring.near { --by: 1px; }
+.ring.sheet { --lit: #e08a12; }                                /* on parchment */
+.ring.inside { --by: -4px; }                                   /* side by side: each inside its own edges */
+.ring.wood { --lit: #ff7a4a; }
+.ring.stone { --lit: #62a9ff; }
+@keyframes ring-in { from { inset: calc(-26px - var(--by)); opacity: 0; } }
+@keyframes ring { to { inset: calc(-2px - var(--by)); } }
+dialog .lit-up { background-color: rgba(255, 214, 110, 0.35); }
+dialog .tabs .lit-up { background-color: transparent; }
 /* what he isn't talking about steps back, in the menu and the settings */
 dialog.sheet[inert] form > *, dialog.sheet[inert] :is(.toggles, .menu-links) > * { transition: opacity 0.3s; }
 dialog.sheet[inert]:has(.lit-up) form > :not(.lit-up, :has(.lit-up)), dialog.sheet[inert]:has(.lit-up) :is(.toggles, .menu-links):has(.lit-up) > :not(.lit-up) { opacity: 0.35; }
+.hud.tools-out .tools > * { transition: opacity 0.3s; }
+.hud.tools-out .tools:has(.lit-up) > :not(.lit-up) { opacity: 0.45; }
 dialog.menu.still[open] { animation: none; }
 dialog.menu.behind { filter: brightness(0.5); }
 /* the sheets keep clear of his card */

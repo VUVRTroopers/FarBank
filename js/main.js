@@ -2734,14 +2734,16 @@ const tour = new Tour({
     }
     board.setLastMove(g.lastCell);
   },
-  // A whole chain of one builder's, to show what they are after: no part of any game.
-  putUp: pieces => {
+  // A whole chain of one builder's, to show what they are after: no part of any game. Done once it stands.
+  putUp: async pieces => {
     const board = stage.board, side = pieces[0][1];
     if (reducedMotion()) { const cells = new Int8Array(board.cells.length); for (const [c, p] of pieces) cells[c] = p; board.sync(cells); return; }
     sound.play('assemble', { pieces, span: 0.8 });
     board.assemble(pieces, 0.8);
     faceIt(side, 'built', 'seen');
+    await sleep(1250);
   },
+  chain: pieces => stage.board.lightChain(pieces && pieces.map(([cell]) => cell)),
   offer: cells => {
     const board = stage.board;
     board.setHeat(cells.length > 1 ? cells.map(cell => ({ cell, t: 0.8 })) : null);
@@ -2751,10 +2753,12 @@ const tour = new Tour({
     app.phase = 'play';
     turnSign(); updateCards(); updateTools(); refreshHover();
   },
-  sparkle: cells => { for (const c of cells) { const [x, , z] = stage.board.cellPos(c); stage.board.sparkle(x, z, WOOD, 0); } },
-  borders: (p, side) => stage.board.lightBorders(p, side),
+  sparkle: cells => { stage.board.flareMarks(); for (const c of cells) { const [x, , z] = stage.board.cellPos(c); stage.board.sparkle(x, z, WOOD, 0); } },
+  borders: (p, side, flare) => stage.board.lightBorders(p, side, flare),
   play: cell => { if (touring() && app.game.isLegal(cell)) playMove(cell); },
   greet: () => stage.greets(),
+  // where the cabin is on the screen, as much of it as clears his card and the bar
+  placeOf: () => stage.placeOf(stage.world.cabin, { top: $('hud').hidden ? 0 : document.querySelector('.bar').offsetHeight, bottom: $('tour').offsetTop }),
   leanIn: cells => {
     const at = cells.map(c => stage.toScreen(...stage.board.cellPos(c)));
     stage.zoomAt(2.1, (at[0].x + at[1].x) / 2, (at[0].y + at[1].y) / 2, { smooth: !reducedMotion() });
@@ -2762,6 +2766,7 @@ const tour = new Tour({
   leanOut: () => stage.resetZoom({ smooth: !reducedMotion() }),
   gesture: on => {
     const el = $('tour-gesture');
+    el.hidden = true; void el.offsetWidth;                          // from its beginning, if it is asked for again
     if (on && stage.base) {
       el.innerHTML = icon(GESTURE[tour.touch ? 'tap' : 'click']);
       el.style.left = `${stage.base.scx}px`; el.style.top = `${stage.base.scy + stage.base.ah * 0.19}px`;       // clear of the decks in the middle

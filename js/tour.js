@@ -8,6 +8,7 @@
 import { EMPTY, WOOD, STONE, HexGame, neighbours, winningPath } from './hex.js';
 import { TOUR, TOUR_REPLIES } from './coach-words.js';
 import { marked } from './telling.js';
+import { Rings, placeOf } from './ring.js';
 
 export const SIZE = 7;
 const at = (r, c) => r * SIZE + c;
@@ -64,23 +65,24 @@ export const STEPS = [
 ];
 
 // ---- what the picked-out words light up ----------------------------------------------------------
-// tone: the colour of the words and of the light. el: the thing on the page, if it is one. on: what else happens.
+// tone: the colour of the words and of the light. el: the thing on the page, or at: in the scenery, that a ring
+// goes round. on: what else happens; `again` when the player has pressed the word to see what it is about.
 const tab = mode => `#f-mode label:has(input[value=${mode}])`;
 const row = id => `#settings label:has(#${id})`;
 export const LIGHTS = {
-  cabin: { tone: 'gold', on: h => h.greet() },
+  cabin: { tone: 'gold', at: 'cabin', on: h => h.greet() },
   wood: { tone: 'wood', el: '#card-1' },
-  bridge: { tone: 'wood', on: (h, t) => t.once(() => h.putUp(BRIDGE)) },
-  banks: { tone: 'wood', on: h => h.borders(WOOD) },
+  bridge: { tone: 'wood', on: (h, t, again) => (again ? t.after(() => h.chain(BRIDGE)) : t.once(() => h.putUp(BRIDGE))) },
+  banks: { tone: 'wood', on: (h, t, again) => h.borders(WOOD, null, again) },
   stone: { tone: 'stone', el: '#card-2' },
-  wall: { tone: 'stone', on: (h, t) => t.once(() => h.putUp(WALL)) },
-  falls: { tone: 'stone', on: h => h.borders(STONE) },
+  wall: { tone: 'stone', on: (h, t, again) => (again ? t.after(() => h.chain(WALL)) : t.once(() => h.putUp(WALL))) },
+  falls: { tone: 'stone', on: (h, t, again) => h.borders(STONE, null, again) },
   glow: { tone: 'gold', on: (h, t) => h.sparkle(t.cells) },
   around: { tone: 'gold', on: (h, t) => h.sparkle(t.cells) },
   zoom: { tone: 'gold', el: '#zoom', on: h => h.gesture(true) },
   fit: { tone: 'gold', el: '#zoom-fit' },
   gap: { tone: 'gold', on: (h, t) => h.sparkle(t.cells) },
-  far: { tone: 'wood', on: h => h.borders(WOOD, 'far') },
+  far: { tone: 'wood', on: (h, t, again) => h.borders(WOOD, 'far', again) },
   undo: { tone: 'gold', el: '#act-undo' },
   hint: { tone: 'gold', el: '#act-hint' },
   moves: { tone: 'gold', el: '#act-moves' },
@@ -115,6 +117,8 @@ export class Tour {
     this.k = -1; this.tok = 0;
     this.cells = [];           // where the player may build just now
     this.lit = [];             // elements lit up
+    this.rings = new Rings($('tour-rings'));
+    this.picked = 0;           // counts the words pressed, so that nothing late lights up for one before
     this.choice = USUAL;       // which neighbour they built on
     this.last = null;          // and where they finished the bridge
     this.busy = false;         // something is playing out: no going on yet
@@ -136,8 +140,8 @@ export class Tour {
       const b = [$('tour-go'), $('tour-game')].find(x => !x.hidden);
       b.classList.remove('hop'); void b.offsetWidth; b.classList.add('hop');
     }, true);
-    // a picked-out word can be touched, to see again what it is about
-    $('tour-text').addEventListener('click', e => { const el = e.target.closest('.key'); if (this.on && el && el.light) this.light(el.light, el, true); });
+    // a picked-out word can be pressed: what it is about is lit up alone
+    $('tour-text').addEventListener('click', e => { const el = e.target.closest('.key'); if (this.on && el && el.light) { this.host.click(); this.light(el.light, el, true); } });
     addEventListener('pointerdown', e => { this.touch = e.pointerType === 'touch' || e.pointerType === 'pen'; }, true);
   }
 
@@ -282,31 +286,49 @@ export class Tour {
   }
 
   // ---- lights ----
-  // A picked-out word, as he comes to it, or as it is touched again.
+  // A picked-out word, as he comes to it: what he has spoken of stays lit until he is done with it. Pressed
+  // (`again`), it is the only one lit, and so is what it is about.
   light(name, el, again = false) {
     const L = LIGHTS[name];
     if (!L) return;
+    if (again) {
+      this.unlight();
+      for (const k of $('tour-text').querySelectorAll('.now')) k.classList.remove('now');
+      el.classList.add('now');
+    }
     el.light = name;
     el.classList.add(L.tone, 'lit');
     const thing = L.el && document.querySelector(L.el);
-    if (L.on) L.on(this.host, this);
-    if (!thing || thing.offsetHeight < 12) return;                    // not on this screen
-    if (again) { thing.classList.remove('lit-up'); void thing.offsetWidth; }
-    thing.classList.add('lit-up', `lit-${L.tone}`);
+    if (L.on) L.on(this.host, this, again);
+    if (L.at) this.rings.add(() => this.host.placeOf(L.at), L.tone);
+    if (!thing || !placeOf(thing) && !thing.closest('dialog')) return;         // not on this screen
+    thing.classList.add('lit-up');
     this.lit.push(thing);
     this.host.intoView(thing);
+    this.rings.add(() => placeOf(thing), `${L.tone} ${thing.closest('dialog') ? 'sheet' : ''} ${thing.closest('.tabs') ? 'inside' : thing.closest('dialog') || thing.matches('.wbtn') ? 'near' : ''}`);
   }
   // Something that goes up on the board once it is clear, and only once.
   once(fn) {
     if (this.shown) return;
     const tok = this.tok;
-    this.shown = this.ready?.then(() => { if (this.on && tok === this.tok) fn(); });
+    this.shown = this.ready?.then(() => { if (this.on && tok === this.tok) return fn(); });
+  }
+  // And what is to be done with it once it is up, if that is still what is being asked about.
+  after(fn) {
+    const p = this.picked;
+    Promise.resolve(this.shown).then(() => { if (this.on && p === this.picked) fn(); });
+  }
+  unlight() {
+    this.picked++;
+    for (const el of this.lit) el.classList.remove('lit-up');
+    this.lit = [];
+    this.rings.clear();
+    this.host.borders(0);
+    this.host.chain(null);
+    this.host.gesture(false);
   }
   dark() {
-    for (const el of this.lit) el.classList.remove('lit-up', 'lit-gold', 'lit-wood', 'lit-stone');
-    this.lit = [];
-    this.host.borders(0);
-    this.host.gesture(false);
+    this.unlight();
     this.host.offer([]);
   }
 

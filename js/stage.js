@@ -411,6 +411,22 @@ export class Stage {
     return { x: (v.x - w.x) / s, y: this.cssH - (v.y - w.y) / s };
   }
 
+  // The place on the screen of something in the scenery, as much of it as shows between `top` and `bottom`, or
+  // null when hardly any does.
+  placeOf(thing, { top = 0, bottom = this.cssH } = {}) {
+    if (!thing) return null;
+    const g = thing.geometry;
+    if (!g.boundingBox) g.computeBoundingBox();
+    const { min, max } = g.boundingBox, at = new THREE.Vector3(), r = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
+    for (let k = 0; k < 8; k++) {
+      at.set(k & 1 ? max.x : min.x, k & 2 ? max.y : Math.max(min.y, 0), k & 4 ? max.z : min.z).applyMatrix4(thing.matrixWorld);
+      const p = this.toScreen(at.x, at.y, at.z);
+      r.left = Math.min(r.left, p.x); r.right = Math.max(r.right, p.x); r.top = Math.min(r.top, p.y); r.bottom = Math.max(r.bottom, p.y);
+    }
+    r.left = Math.max(r.left, 8); r.right = Math.min(r.right, this.cssW - 8); r.top = Math.max(r.top, top + 8); r.bottom = Math.min(r.bottom, bottom - 16);
+    return r.right - r.left < 36 || r.bottom - r.top < 36 ? null : r;
+  }
+
   frame(dt, time, real = dt) {
     let moved = false;
     this.raising.step(dt, real);

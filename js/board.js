@@ -178,6 +178,7 @@ export class Board3D {
     this.lift = new Float32Array(N); this.liftV = new Float32Array(N); this.liftTarget = new Float32Array(N);
     this.active = new Set();
     this.lit = new Float32Array(N);     // victory glow per cell
+    this.chain = null; this.flare = 0;  // a chain lit up to be shown, and the marks flaring
     this.locked = new Set();            // cells of the winning path, settled into place
     this.cellTok = new Array(N).fill(null);   // owner of each cell's running build or removal
     this.slotLink = new Map();          // instance slot → the link drawing it (a dying link may share it)
@@ -1028,13 +1029,15 @@ export class Board3D {
 
   // One side's two borders in a glow of their own light, or only its far one: where that side is to build from
   // and to. 0 puts them out.
-  lightBorders(player, side = null) {
+  // `flare`: brighter for a moment, for someone who has asked which they are.
+  lightBorders(player, side = null, flare = false) {
     this.borderGlow ||= {};
     for (const g of Object.values(this.borderGlow)) g.goal = 0;
     if (!player) return;
     for (const s of side ? [side] : player === WOOD ? ['near', 'far'] : ['up', 'down']) {
       this.borderGlow[s] ||= this.makeGlow(s, player);
       this.borderGlow[s].goal = 1;
+      if (flare) this.borderGlow[s].flare = 1;
       if (!this.reduced) this.edgeGlow(s, player);
     }
   }
@@ -1049,6 +1052,30 @@ export class Board3D {
     mesh.renderOrder = 3; mesh.layers.set(1);
     this.root.add(mesh);
     return { mesh, goal: 0, on: 0 };
+  }
+
+  // The marks on the board (a hint, the hot spots) flare up for a moment, for someone who has asked which they are.
+  flareMarks() { this.flare = 1; }
+
+  // A light runs along these pieces from end to end, and stays on them: the chain that is being talked about.
+  // Null takes it off them again.
+  lightChain(cells) {
+    if (this.chain) this.chainGlow(this.chain.cells, () => 0);
+    this.chain = cells && { cells, t: 0 };
+  }
+  chainStep(dt) {
+    const { cells } = this.chain, t = this.chain.t += dt;
+    const lit = k => { const u = this.reduced ? 1 : (t - k * 0.09) / 0.55; return u <= 0 ? 0 : u < 0.4 ? 1.7 * u / 0.4 : 1.7 - Math.min(1, (u - 0.4) / 0.6) * 1; };
+    if (this.chain.still) return;
+    this.chainGlow(cells, lit);
+    this.chain.still = this.reduced || t > cells.length * 0.09 + 0.55;
+  }
+  chainGlow(cells, lit) {
+    cells.forEach((cell, k) => {
+      this.lit[cell] = lit(k);
+      for (const p of this.pieceState[cell]?.parts || []) { p.glow = this.lit[cell]; this.writePart(p, p.s ?? 1); }
+    });
+    for (const l of this.links.values()) if (cells.includes(l.a) || cells.includes(l.b)) this.writeLink(l, l.s ?? 1);
   }
 
   // Sparks rising all along a goal edge.
@@ -1130,18 +1157,21 @@ export class Board3D {
     if (this.hintRing.visible && this.hint >= 0) {
       const [x, y, z] = this.cellPos(this.hint);
       this.hintRing.position.set(x, y + 0.014, z);
-      this.hintRing.scale.setScalar(1 + 0.08 * breath(5));
+      this.hintRing.scale.setScalar(1 + 0.08 * breath(5) + (this.reduced ? 0 : 0.9 * this.flare * this.flare));
       this.mat.hint.opacity = 0.6 + 0.4 * breath(3, a => Math.abs(Math.sin(a)));
     }
     if (this.trail) this.trailGuard.step(() => this.trail.update(dt));
     if (this.heat && this.heat.visible) {
       if (this.active.size) this.placeHeat();
-      this.heat.material.opacity = 0.8 + 0.2 * breath(2.2);   // a slow breath: plainly a light, not a stone
+      this.heat.material.opacity = 0.8 + 0.2 * breath(2.2) + 1.6 * this.flare;   // a slow breath: plainly a light, not a stone
     }
+    this.flare = Math.max(0, this.flare - dt * 1.4);
+    if (this.chain) this.chainStep(dt);
     for (const g of Object.values(this.borderGlow || {})) {
       g.on = this.reduced ? g.goal : clamp(g.on + (g.goal > g.on ? 1 : -1) * dt * 3, 0, 1);
       g.mesh.visible = g.on > 0;
-      g.mesh.material.opacity = g.on * (0.34 + 0.16 * breath(3.4));
+      g.flare = Math.max(0, (g.flare || 0) - dt * 1.4);
+      g.mesh.material.opacity = Math.min(1, g.on * (0.34 + 0.16 * breath(3.4) + 0.6 * g.flare));
     }
     if (this.lastRing.visible && this.last >= 0) {
       const [x, y, z] = this.cellPos(this.last);

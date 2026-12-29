@@ -43,11 +43,27 @@ test('Every picked-out word lights something up, and what it lights is on the pa
   for (const [name, L] of Object.entries(LIGHTS)) {
     assert.ok(said.has(name), `${name} is never said`);
     assert.ok(['gold', 'wood', 'stone'].includes(L.tone), name);
-    assert.ok(L.el || L.on, `${name} does nothing`);
+    assert.ok(L.el || L.at || L.on, `${name} does nothing`);
     for (const [, id] of (L.el || '').matchAll(/#([\w-]+)/g)) assert.ok(html.includes(`id="${id}"`), `${name}: there is no #${id}`);
     const value = /value=(\w+)/.exec(L.el || '');
     if (value) assert.match(html, new RegExp(`name="mode" value="${value[1]}"`), name);
   }
+});
+
+test('Whatever word is pressed, something answers each time', () => {
+  for (const [name, L] of Object.entries(LIGHTS)) {
+    if (L.el || L.at) continue;                                    // a ring goes round it
+    const did = [], host = new Proxy({}, { get: (_, what) => (...args) => did.push([what, ...args]) });
+    const tour = { cells: [1], once: () => {}, after: fn => fn() };   // it has been up once already
+    for (let press = 1; press <= 2; press++) { L.on(host, tour, true); assert.equal(did.length, press, `${name} says nothing when it is pressed`); }
+  }
+});
+
+test('The light on a thing is laid over it, so nothing can cut it off', () => {
+  const css = readFileSync(new URL('../style.css', import.meta.url), 'utf8');
+  assert.match(css, /\.ring::before \{[^}]*box-shadow/);
+  assert.doesNotMatch(css, /\.lit-up[^{]*\{[^}]*(outline|box-shadow)/);
+  assert.match(html, /id="tour-rings"/);
 });
 
 test('He speaks of every kind of game, the coach, and the settings', () => {
