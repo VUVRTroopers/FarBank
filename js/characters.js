@@ -9,11 +9,11 @@ import { part, merge, box, lerp, clamp } from './geo.js';
 
 const LOOK = {
   wood: {
-    hat: 0xc8382c, band: 0x8f2219, pom: 0xf1e3c6, skin: 0xf2bd8d, beard: 0x7a4422, brow: 0x55301a,
+    hat: 0xc8382c, band: 0x8f2219, pom: 0xf1e3c6, skin: 0xf2bd8d, beard: 0x7a4422, brow: 0x55301a, nose: 0xe0a070,
     shirt: 0xc0392b, stripe: 0x62201b, legs: 0x3e3a54, boots: 0x2a1a10, handle: 0xa87445, metal: 0xc9d2d8,
   },
   stone: {
-    hat: 0x3a6db5, band: 0x234a85, pom: 0xece8e0, skin: 0xf2bd8d, beard: 0xe6e2da, brow: 0xb9b3a8,
+    hat: 0x3a6db5, band: 0x234a85, pom: 0xf1e3c6, skin: 0xe6ad7c, beard: 0x626a76, brow: 0x474d58, nose: 0xcf8856, moustache: 0xb6bec8,
     shirt: 0x34425e, stripe: 0x222b3d, legs: 0x5f686e, boots: 0x2a1a10, handle: 0x7a5a3a, metal: 0x9aa4ab, apron: 0x8a6a48,
   },
 };
@@ -57,12 +57,15 @@ function figureParts(kind) {
   const head = [
     part(box(0.17, 0.16, 0.16), { color: L.skin, at: [0, 0.08, 0] }),
     part(box(0.175, 0.085, 0.05), { color: L.beard, at: [0, 0.03, 0.065] }),
-    part(box(0.07, 0.04, 0.04), { color: L.beard, at: [0, -0.02, 0.07] }),
+    // the Woodsman's beard comes to a point; the Mason's is short and square, under a great moustache
+    ...(kind === 'wood'
+      ? [part(box(0.07, 0.04, 0.04), { color: L.beard, at: [0, -0.02, 0.07] })]
+      : [part(box(0.12, 0.022, 0.024), { color: L.moustache, at: [0, 0.056, 0.084] }), ...[-0.055, 0.055].map(x => part(box(0.024, 0.034, 0.024), { color: L.moustache, at: [x, 0.034, 0.084] }))]),
     part(box(0.03, 0.03, 0.01), { color: 0x1a0f08, at: [-0.04, 0.105, 0.081] }),
     part(box(0.03, 0.03, 0.01), { color: 0x1a0f08, at: [0.04, 0.105, 0.081] }),
     part(box(0.05, 0.015, 0.01), { color: L.brow, at: [-0.04, 0.13, 0.081] }),
     part(box(0.05, 0.015, 0.01), { color: L.brow, at: [0.04, 0.13, 0.081] }),
-    part(box(0.035, 0.035, 0.03), { color: 0xe0a070, at: [0, 0.08, 0.09] }),
+    part(box(0.035, 0.035, 0.03), { color: L.nose, at: [0, 0.08, 0.09] }),
   ];
   g.head = merge(head);
   // the cap, apart from the head so that it can be raised: about a pivot at the band

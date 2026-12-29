@@ -15,7 +15,7 @@ const T = { dark: 0x3e2414, wood: 0x6e4526, light: 0xe0bb80, iron: 0x2e2b2a, cra
 const S = { block: 0xb7c1d0, blockSide: 0x8e9aac };
 // The crews, who only come out when the view is close enough to make them out.
 const F = { boot: 0x2a1c12, trouser: 0x3a4250, belt: 0x2a1c12, plaid: 0xb53b2b, plaidDark: 0x7e2419, skin: 0xe2a77f, beard: 0x7a4422, toque: 0x8e2a1c,
-            smock: 0x6f8098, smockDark: 0x56667e, apron: 0xcdbd9c, hood: 0x45536a, grey: 0xd5d7d4 };
+            smock: 0x6f8098, smockDark: 0x56667e, apron: 0xcdbd9c, hood: 0x45536a, dark: 0x626a76, grey: 0xb6bec8 };
 const CREW_SIZE = 1.3;                 // the figures below are drawn about 0.17 tall; shown a little larger
 const CREW_SHOW = 36, CREW_HIDE = 31;   // art pixels per world unit: out from here, back in below (a little lower, so it never flickers)
 
@@ -128,7 +128,8 @@ function craneGeometries(K) {
   ]);
   g.stoneHead = merge([
     part(box(0.044, 0.042, 0.042), { color: F.skin, at: [0, 0.023, 0.002] }),
-    part(box(0.05, 0.03, 0.014), { color: F.grey, at: [0, 0.008, 0.022] }),          // a long grey beard
+    part(box(0.05, 0.022, 0.014), { color: F.dark, at: [0, 0.011, 0.022] }),         // a short dark beard,
+    part(box(0.036, 0.008, 0.008), { color: F.grey, at: [0, 0.02, 0.028] }),         // and a grey moustache
     part(box(0.054, 0.05, 0.03), { color: F.hood, at: [0, 0.03, -0.014] }),          // the hood, back
     part(box(0.054, 0.014, 0.05), { color: F.hood, at: [0, 0.05, 0] }),              // and over the brow
   ]);

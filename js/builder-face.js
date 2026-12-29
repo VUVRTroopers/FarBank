@@ -1,5 +1,5 @@
 // The two builders' portraits, in layers, so that a face can change and a cap, a head or an axe can move by a
-// pixel or two: the Woodsman (red cap, brown beard, axe) and the Mason (blue cap, white beard, hammer). Each
+// pixel or two: the Woodsman (red cap, brown beard, axe) and the Mason (blue cap, silver moustache, short square beard, hammer). Each
 // layer is a block of letters laid on the one before ('.' leaves what is there); COLOURS says what each letter
 // is. LOOKS says which brows, eyes and mouth make up each expression. How they move is in builder-life.js.
 
@@ -8,9 +8,10 @@ export const SIZE = 24;
 const COLOURS = {
   k: '#24150c', W: '#f1e3c6', r: '#c8382c', R: '#8f2219', w: '#e8604a', s: '#f2bd8d', S: '#d48e62', e: '#1a0f08',
   b: '#7a4422', B: '#55301a', h: '#a87445', H: '#6e4524', a: '#c9d2d8', A: '#7e8a93',
-  u: '#3a6db5', U: '#234a85', v: '#5b8fd6', g: '#ece8e0', G: '#b9b3a8', c: '#34425e', C: '#222b3d', l: '#7a5a3a',
-  m: '#9aa4ab', M: '#5f686e',
-  E: '#fffaf0', d: '#6e2a20', f: '#e8785c', D: '#8f877b', i: '#5fb8e6',      // the white of an eye or a grin, a mouth, a flush, a deep fold, a drop of sweat
+  u: '#3a6db5', U: '#234a85', v: '#5b8fd6', g: '#626a76', G: '#474d58', t: '#b6bec8', T: '#8a939e',      // cap; beard; moustache
+  n: '#e6ad7c', N: '#c98553', q: '#d58a5c',                                    // a face out in the quarry all day
+  c: '#34425e', C: '#222b3d', l: '#8a6440', L: '#6b4b2e', m: '#9aa4ab', M: '#5f686e',
+  E: '#fffaf0', d: '#6e2a20', f: '#e8785c', i: '#5fb8e6',      // the white of an eye or a grin, a mouth, a flush, a drop of sweat
 };
 
 // The Woodsman's shirt.
@@ -101,28 +102,27 @@ const sp = pair(25);
 const STONE = {
   body: at(0, 19,
     '.kkkkkkkkkkkkkkkkkkkkk..',
-    '.kcccCCCccccccccccCCCCk.',
-    'kccccccccclcccclcccccccC',
-    'kccccccccclllllcccccccck',
-    '.kcccccccccclccccccccccC'),
+    '.kccccccLcccccccclccccCk',
+    'kcccccccLcccccccclcccCCk',
+    'kcccccccmllllllllmcccCCk',
+    'kcccccccLlllllllllcccCCk'),
   tool: at(0, 4,
     '.kkk..', 'kmmmk.', 'kmmmmk', 'kMmmMk', '.kkhk.', ...Array(9).fill('..khk.'),
-    '..khkk', 'kkhhkk', 'kshhk.', 'kshkk.', 'kkhk..', ...Array(5).fill('.khk..')),
+    '..khkk', 'kkhhkk', 'knhhk.', 'knhkk.', 'kkhk..', ...Array(5).fill('.khk..')),
+  // the beard cut short and square, like a dressed block; the moustache goes with the mouth
   head: at(6, 8,
-    'kssssssssssssk',
-    'kgggsssssssggk',
-    'kssssssssssssk',
-    'kssssssssssssk',
-    'kSsssSSSsssSsk',
-    'kggsssssssssgk',
-    'kggggggggggggk',
-    'kggggggggggggk',
-    'kggggggggggggk',
-    '.kgggGggGgggk.',
-    '..kggggggggk..',
-    '...kggggggk...',
-    '....kggggk....',
-    '.....kggk.....'),
+    'knnnnnnnnnnnnk.',
+    'knnnnnnnnnnnnk.',
+    'knnnnnnnnnnnnk.',
+    'knnnnnnnnnnnnnk',
+    'kgnnnNqqNnnngNk',
+    'kggnnNqqNnnggk.',
+    'kggggggggggggk.',
+    'kggggggggggggk.',
+    'kggggggggggggk.',
+    'kggGggggggGggk.',
+    '.kggggGGggggk..',
+    '..kkkkkkkkkk...'),
   cap: at(5, 1,
     '.....kkkk......',
     '....kWWWWk.....',
@@ -133,35 +133,35 @@ const STONE = {
     'kvvvvvvvvvvvvk.',
     '.kUUUUUUUUUUUUk'),
   brows: {
-    rest: sp(7, 10, 'gggg'),
-    up: sp(7, 9, 'gggg'),
-    one: [at(7, 10, 'gggg'), at(15, 9, 'gggg')],
-    firm: sp(7, 10, 'ggg.', '..gg'),
-    sad: sp(7, 9, '..gg', 'ggg.'),
+    rest: sp(7, 10, 'GGG'),
+    up: sp(7, 9, 'GGG'),
+    one: [at(7, 10, 'GGG'), at(16, 9, 'GGG')],
+    firm: sp(7, 9, 'GG..', '.GGG'),
+    sad: sp(7, 9, '..GG', 'GGG.'),
   },
   eyes: {
     rest: [at(8, 11, 'ek'), at(16, 11, 'ek')],
     left: [at(8, 11, 'eE'), at(16, 11, 'eE')], right: [at(8, 11, 'Ee'), at(16, 11, 'Ee')],
-    down: sp(8, 11, 'SS', 'ee'),
-    shut: sp(8, 11, 'SS'),
+    down: sp(8, 11, 'NN', 'ee'),
+    shut: sp(8, 11, 'NN'),
     wide: sp(8, 10, 'EE', 'ee'),
     glad: sp(8, 11, '.e.', 'e.e'),
     wink: [at(8, 11, 'ek'), at(15, 11, '.e.', 'e.e')],
     hurt: sp(8, 11, 'ee.', '..e'),
   },
   mouth: {
-    rest: [at(10, 15, 'GGggGG')],
-    smile: [at(8, 13, 'G........G'), at(9, 14, 'GGGggGGG'), at(10, 15, 'GddddG')],
-    grin: [at(9, 14, 'GGGggGGG'), at(10, 15, 'dEEEEd'), at(11, 16, 'dddd')],
-    open: [at(9, 14, 'GGGggGGG'), at(10, 15, 'dddddd'), at(11, 16, 'dffd')],
-    flat: [at(9, 15, 'GGGggGGG')],
-    twitch: [at(11, 15, 'GGggGG')],
-    sad: [at(10, 14, 'GG..GG'), at(9, 15, 'GGddddGG'), at(8, 16, 'GG......GG')],
-    oh: [at(10, 14, 'GGggGG'), at(12, 15, 'dd', 'dd')],
+    rest: [at(9, 14, 'tttttttt'), at(8, 15, 'tttGNNGttt'), at(8, 16, 'tTGGGGGGTt')],
+    smile: [at(8, 13, 't........t'), at(8, 14, 'tttttttttt'), at(9, 15, 'TdNNNNdT'), at(11, 16, 'dddd')],
+    grin: [at(8, 13, 't........t'), at(8, 14, 'tttttttttt'), at(9, 15, 'TdEEEEdT'), at(10, 16, 'GddddG')],
+    open: [at(8, 13, 't........t'), at(8, 14, 'tttttttttt'), at(9, 15, 'TddddddT'), at(10, 16, 'GdffdG')],
+    flat: [at(9, 14, 'tttttttt'), at(8, 15, 'tttttttttt'), at(8, 16, 'tTGGGGGGTt')],
+    twitch: [at(10, 14, 'tttttttt'), at(9, 15, 'tttGNNGttt'), at(9, 16, 'tTGGGGGGTt')],
+    sad: [at(9, 14, 'tttttttt'), at(8, 15, 'ttGddddGtt'), at(8, 16, 'ttdNNNNdtt'), at(8, 17, 'T........T')],
+    oh: [at(9, 14, 'tttttttt'), at(8, 15, 'tttGddGttt'), at(8, 16, 'tTGGddGGTt')],
   },
-  flush: sp(7, 12, 'ff'),
+  flush: sp(8, 12, 'ff'),
   drop: [at(18, 10, 'i', 'i')],
-  hand: at(14, 16, '.kkkk.', 'kssSsk', 'ksSssk', '.kcck.', '.kcck.', '.kcck.', '.kcck.', '.kcck.', '.kcck.', '.kcck.'),
+  hand: at(14, 15, '.kkkk.', 'knnNnk', 'knNnnk', ...Array(8).fill('.kcck.')),
 };
 
 export const BUILDERS = { wood: WOOD, stone: STONE };
