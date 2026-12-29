@@ -2757,8 +2757,8 @@ const tour = new Tour({
   borders: (p, side, flare) => stage.board.lightBorders(p, side, flare),
   play: cell => { if (touring() && app.game.isLegal(cell)) playMove(cell); },
   greet: () => stage.greets(),
-  // where the cabin is on the screen, as much of it as clears his card and the bar
-  placeOf: () => stage.placeOf(stage.world.cabin, { top: $('hud').hidden ? 0 : document.querySelector('.bar').offsetHeight, bottom: $('tour').offsetTop }),
+  // where something in the scenery is on the screen, as much of it as clears his card and the bar
+  placeOf: what => stage.placeOf(stage.world[what], { top: $('hud').hidden ? 0 : document.querySelector('.bar').offsetHeight, bottom: $('tour').offsetTop }),
   leanIn: cells => {
     const at = cells.map(c => stage.toScreen(...stage.board.cellPos(c)));
     stage.zoomAt(2.1, (at[0].x + at[1].x) / 2, (at[0].y + at[1].y) / 2, { smooth: !reducedMotion() });

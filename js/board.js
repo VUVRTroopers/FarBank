@@ -1064,10 +1064,12 @@ export class Board3D {
     this.chain = cells && { cells, t: 0 };
   }
   chainStep(dt) {
-    const { cells } = this.chain, t = this.chain.t += dt;
-    const lit = k => { const u = this.reduced ? 1 : (t - k * 0.09) / 0.55; return u <= 0 ? 0 : u < 0.4 ? 1.7 * u / 0.4 : 1.7 - Math.min(1, (u - 0.4) / 0.6) * 1; };
     if (this.chain.still) return;
-    this.chainGlow(cells, lit);
+    const { cells } = this.chain, t = this.chain.t += dt;
+    this.chainGlow(cells, k => {              // each flares up in its turn, and settles to a steady glow
+      const u = this.reduced ? 1 : (t - k * 0.09) / 0.55;
+      return u <= 0 ? 0 : u < 0.4 ? 1.7 * u / 0.4 : 1.7 - Math.min(1, (u - 0.4) / 0.6);
+    });
     this.chain.still = this.reduced || t > cells.length * 0.09 + 0.55;
   }
   chainGlow(cells, lit) {
