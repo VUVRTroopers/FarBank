@@ -433,6 +433,8 @@ button, input, select { font: inherit; color: inherit; }
 dialog .lit-up { --lit: #e08a12; outline-offset: 1px; position: relative; z-index: 2; background-color: rgba(255, 214, 110, 0.35); }
 @keyframes lit-in { from { outline-offset: 0; } to { outline-offset: 3px; } }
 dialog .lit-up { animation-name: lit-in; }
+dialog .tabs .lit-up { outline-offset: -2px; background-color: transparent; animation-name: lit-tab; }      /* side by side: each inside its own edges */
+@keyframes lit-tab { from { outline-offset: -4px; } to { outline-offset: -2px; } }
 /* what he isn't talking about steps back, in the menu and the settings */
 dialog.sheet[inert] form > *, dialog.sheet[inert] :is(.toggles, .menu-links) > * { transition: opacity 0.3s; }
 dialog.sheet[inert]:has(.lit-up) form > :not(.lit-up, :has(.lit-up)), dialog.sheet[inert]:has(.lit-up) :is(.toggles, .menu-links):has(.lit-up) > :not(.lit-up) { opacity: 0.35; }
