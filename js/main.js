@@ -1713,11 +1713,11 @@ function renderTurns() {
   if (!g || !Array.isArray(list)) { $('turns').hidden = true; return; }
   const swings = list.filter(e => e.best >= 0 && e.best !== e.move && e.before - e.after >= 0.08)
     .sort((a, b) => (b.before - b.after) - (a.before - a.after)).slice(0, 3).sort((a, b) => a.ply - b.ply);
-  const won = g.winner === turnsSide();
+  const won = g.winner === turnsSide(), lost = !!app.fork && list.length && list[0].before < 0.2;      // a try can start in deep water
   $('turns-note').textContent = swings.length ? 'Tap one to see it' : '';
   paintArt($('turns-face'), faceArt(swings.length ? 'plain' : won ? 'glad' : 'nod'), faceUnit()());
   $('turns-list').innerHTML = !swings.length
-    ? `<li class="tn-empty">${won ? 'No big swings: every move held up. Well played!' : `No single big slip: the ${recorded() ? NAME[g.winner] : 'computer'} pulled ahead a little at a time.`}</li>`
+    ? `<li class="tn-empty">${won ? 'No big swings: every move held up. Well played!' : lost ? 'No slips from you: it was nearly lost when you took over.' : `No single big slip: the ${recorded() ? NAME[g.winner] : 'computer'} pulled ahead a little at a time.`}</li>`
     : swings.map(e => {
       const words = slipWords(g.n, e);
       return `<li><button type="button" data-turn="${e.ply}"><span class="tn-move">Move ${e.ply + 1} · ${esc(cellName(g.n, e.move))}</span>` +
@@ -2567,7 +2567,7 @@ function realGame() {
   const used = away ? { ...DEFAULT_SETUP, mode: 'record', n: app.game.n, swap: app.game.swapRule, clock: 0, names: recordNames() } : app.used;
   if (away) used.shown = { [WOOD]: nameHere(WOOD), [STONE]: nameHere(STONE) };          // on the cards, though a saved game may leave them out
   const { log, turns } = app.coach;
-  return { game: app.game, used, seats: away ? seatsFor(used).seats : app.seats, started: app.started, ended: app.ended, aided: app.aided, log, turns: Array.isArray(turns) ? turns : null };
+  return { game: app.game, used, seats: away ? seatsFor(used).seats : app.seats, started: app.started, ended: app.ended, aided: app.aided, clock: away ? null : app.clock, log, turns: Array.isArray(turns) ? turns : null };
 }
 
 // Stop whatever the game on the board was about.
@@ -2629,7 +2629,7 @@ async function goBack() {
   app.started = real.started; app.ended = real.ended;
   app.aided = real.aided; app.newMark = null;
   app.coach.log = real.log; app.coach.turns = real.turns;
-  app.clock = null;
+  app.clock = real.clock || null;
   app.cursor = -1;
   app.phase = 'over';
   updateCards(); renderClocks(true);
