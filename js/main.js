@@ -6,6 +6,7 @@ import { Sound } from './audio.js';
 import { Brain } from './brain.js';
 import { HexGame, WOOD, STONE, EMPTY, cellName, neighbours, other } from './hex.js';
 import { drawEmblem, icon, mark, mug, markArt, paintArt, climbArt, pipArt } from './sprites.js';
+import { gameAt, wayBack, computerIn, computerName, packFork, unpackFork } from './fork.js';
 import { initControls, showControls } from './controls.js';
 import { TOP, levelName, readLevel } from './levels.js';
 import { award, markFor, standing, tierOf, describe, rankLine, loadMark, saveMark, readMark, SIZES } from './marks.js';
@@ -88,6 +89,7 @@ const app = {
   starting: false,       // a new game is being set up on the board
   startTok: 0,     // a finished game picked up after a reload: no second celebration
   puzzle: null,          // the puzzle being solved (see solve.js)
+  fork: null,            // playing on from a move of a finished game: where from, and that game (see fork.js)
   net: { clockAt: 0, clockSaved: 0, awaySince: 0, claimTold: false, asked: null },
   // the coach (games against the computer with the Coach on): the study of the position in front of the
   // player, the judging of their last move, what it made of each of their moves (by ply), the note on
@@ -117,7 +119,7 @@ const puzzling = () => !!app.used && app.used.mode === 'puzzle';
 // The old man's tour (tour.js), on its own little board.
 const touring = () => !!app.used && app.used.mode === 'tour';
 // Who sits on side p there: the name the record or the platform gives them, or ''.
-const nameThere = p => (recorded() ? app.used.names[p] : spectating() && online.look && online.look.now ? online.nameOf(online.look.now.by[p]) : '');
+const nameThere = p => (recorded() ? (app.used.shown || app.used.names)[p] : spectating() && online.look && online.look.now ? online.nameOf(online.look.now.by[p]) : '');
 const sideName = p => nameThere(p) || NAME[p];
 const levelOf = p => { const u = app.used || app.setup; const l = watching() && p === WOOD ? u.levelw : u.level; return readLevel(l); };
 const humanSide = () => (app.seats[WOOD] === 'human' && app.seats[STONE] !== 'human' ? WOOD : app.seats[STONE] === 'human' && app.seats[WOOD] !== 'human' ? STONE : 0);
@@ -179,7 +181,8 @@ function snapshot() {
 function myGame() {
   const g = app.game;
   if (!g || app.phase !== 'play' || !app.used || onlineGame() || lookingOn() || puzzling() || touring()) return null;
-  return { game: g.toJSON(), seats: { ...app.seats }, used: { ...app.used }, clock: app.clock ? { ...app.clock } : null, elapsed: Date.now() - app.started, aided: [...app.aided] };
+  if (app.fork && app.saved) return null;          // a try never takes the place of a game put aside
+  return { game: g.toJSON(), fork: packFork(app.fork), seats: { ...app.seats }, used: { ...app.used }, clock: app.clock ? { ...app.clock } : null, elapsed: Date.now() - app.started, aided: [...app.aided] };
 }
 function save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(snapshot())); } catch { /* private mode or full: play on */ } }
 
@@ -402,7 +405,7 @@ function openMenu() {
   const cont = $('menu-continue');
   cont.hidden = !(inGame || app.saved || online.offered);
   cont.textContent = inGame ? (puzzling() && !online.m ? 'Back to training' : 'Back to the game') : app.saved ? 'Continue game' : 'Continue online game';
-  $('menu-saved').hidden = !(inGame && (lookingOn() || puzzling()) && app.saved);      // a game of their own, put aside for this one
+  $('menu-saved').hidden = !(inGame && (lookingOn() || puzzling() || app.fork) && app.saved);      // a game of their own, put aside for this one
   clearPending();
   if (!$('menu').open) letMenuDown();
 }
@@ -682,6 +685,7 @@ async function setUpGame(setup, opts) {
   const { side, seats } = net ? { side: online.seat, seats: { [online.seat]: 'human', [other(online.seat)]: 'remote' } } : seatsFor(setup);
   app.seats = seats;
   app.used = { ...setup, human: side };
+  app.fork = null;
   app.aided = new Set(); app.newMark = null;
   dropPuzzle();
   app.saved = saved;
@@ -771,8 +775,9 @@ function resume(saved) {
   dropPuzzle();
   app.seats = { [WOOD]: saved.seats?.[WOOD] === 'cpu' ? 'cpu' : 'human', [STONE]: saved.seats?.[STONE] === 'cpu' ? 'cpu' : 'human' };
   app.used = { ...DEFAULT_SETUP, ...saved.used };
+  app.fork = unpackFork(saved.fork, g);
   // help already used in this game still counts; a game saved before crests existed may have had some
-  app.aided = new Set(Array.isArray(saved.aided) ? saved.aided.filter(x => x === 'hint' || x === 'undo') : ['earlier']);
+  app.aided = new Set(Array.isArray(saved.aided) ? saved.aided.filter(x => x === 'hint' || x === 'undo' || x === 'fork') : ['earlier']);
   app.newMark = null;
   app.watchPaused = false;
   const startTok = ++app.startTok;
@@ -866,8 +871,7 @@ function nextTurn() {
   if ((vsCpu() || onlineGame()) && g.moves.length) sound.play('turn', { delay: 0.35 });
   if (g.canSwap() && !app.swapNudged) {
     app.swapNudged = true;
-    const btn = $('act-swap');
-    btn.classList.remove('pulse'); void btn.offsetWidth; btn.classList.add('pulse');
+    nudge($('act-swap'));
     toast(vsCpu() || onlineGame() ? 'You may claim the Woodsman\'s opening with Swap, or build anywhere.' : 'Mason: build, or claim the opening with Swap.', 4200);
   }
   if (app.puzzle) app.puzzle.ponder(g.cells).then(() => { if (app.game === g) showGoal(); }, () => {});
@@ -1162,7 +1166,8 @@ function bindBoardInput() {
     if (!(canBuild && app.pending === cell) && stage.pokeCritter(e.clientX, e.clientY, canBuild)) { clearPending(); return; }
     if (cell < 0 && stage.poke(e.clientX, e.clientY)) { clearPending(); return; }   // the scenery answered
     if (!humanCanAct()) {
-      if (app.game && app.phase === 'play' && app.thinking && cell >= 0) toast(`The ${NAME[app.game.toMove]} is thinking…`, 1600);
+      if (cell >= 0 && canPlayOn() && app.game.cellsAt(plyShown())[cell] === EMPTY) nudge($('act-fork'));    // not while looking back: but there is a way
+      else if (app.game && app.phase === 'play' && app.thinking && cell >= 0) toast(`The ${NAME[app.game.toMove]} is thinking…`, 1600);
       else if (onlineGame() && app.game && app.phase === 'play' && app.seats[app.game.toMove] === 'remote' && cell >= 0) toast(`${oppName()}'s turn.`, 1600);
       return;
     }
@@ -1237,6 +1242,8 @@ function bindKeys() {
       if (app.pending >= 0) { clearPending(); return; }
       openMenu();
     } else if (touring() && !/^[-+=_0]$/.test(k)) return;                 // no tools yet
+    else if (k === 'p' && canPlayOn()) openFork();
+    else if (k === 'b' && app.fork) askBack();
     else if (k === 'p' && watching()) setWatchPaused(!app.watchPaused);
     else if (k === 'f' && watching()) cyclePace();
     else if (k === 'u') undo();
@@ -1262,8 +1269,10 @@ function canUndo() {
   if (onlineGame()) return app.phase === 'play' && !g.over && online.phase === 'playing' && g.moves.some(m => m.player === online.seat);
   if (app.phase !== 'play' && app.phase !== 'over') return false;
   if (!vsCpu()) return true;
-  return g.moves.some(m => app.seats[m.player] === 'human');
+  return g.moves.slice(firstOwn()).some(m => app.seats[m.player] === 'human');
 }
+// The first move that belongs to the game being played: a try starts with moves of the real one.
+const firstOwn = () => (app.fork ? app.fork.from : 0);
 
 function undo() {
   if (!canUndo()) return;
@@ -1649,7 +1658,7 @@ async function hint() {
 // The player's moves the coach can judge: every build, bar an opening made under the swap rule.
 function judgedPlies(g, p) {
   const out = [];
-  for (let k = 0; k < g.moves.length; k++) {
+  for (let k = firstOwn(); k < g.moves.length; k++) {
     const m = g.moves[k];
     if (m.player === p && m.kind === 'place' && !(k === 0 && g.swapRule)) out.push(k);
   }
@@ -1773,10 +1782,17 @@ function updateTools() {
   // two computers: Pause and Pace stand in for the player's own tools
   const watch = watching() || lookingOn();
   for (const id of ['act-swap', 'act-undo', 'act-hint', 'act-resign']) $(id).hidden = watch || puzzling();
-  $('act-pause').hidden = $('act-speed').hidden = !watching();
+  // a finished game being looked back over: playing on from here takes the place of the tools for playing it
+  const back = lookingBack();
+  $('act-fork').hidden = !back;
+  $('act-fork').disabled = !canPlayOn();
+  $('act-back').hidden = !app.fork;
+  if (back) for (const id of ['act-swap', 'act-heat', 'act-resign']) $(id).hidden = true;
+  if (app.fork) { $('act-resign').hidden = true; if (g && g.moves.length > 1) $('act-swap').hidden = true; }     // a try is simply left
+  $('act-pause').hidden = $('act-speed').hidden = !watching() || back;
   // online: no hints, Undo asks the other player, and a game they walked away from can be claimed
   const net = onlineGame();
-  $('act-hint').hidden = watch || net;
+  $('act-hint').hidden = watch || net || back;
   const undoBtn = $('act-undo'), asking = net && online.asking;
   undoBtn.querySelector('span').textContent = asking ? 'Asking' : 'Undo';
   undoBtn.title = net ? (asking ? 'Stop asking to take back' : 'Ask to take back your move (U)') : 'Take back (U)';
@@ -1863,7 +1879,10 @@ function bindTools() {
   click('act-moves', () => toggleLedger());
   click('act-coords', () => toggleCoords());
   click('ledger-close', () => toggleLedger(false));
-  click('res-again', () => { sound.play('click'); if (onlineGame()) askRematch(); else if (lookingOn()) openMenu(); else newGame(app.used || app.setup); });
+  click('act-fork', () => openFork());
+  click('act-back', () => askBack());
+  click('res-back', () => { sound.play('click'); goBack(); });
+  click('res-again', () => { sound.play('click'); if (onlineGame()) askRematch(); else if (app.fork) tryAgain(); else if (lookingOn()) openMenu(); else newGame(app.used || app.setup); });
   click('res-switch', () => {
     const u = app.used || app.setup;
     if (u.mode === 'watch') {   // the two computers trade skills
@@ -2334,7 +2353,7 @@ function recordNames() {
   if (recorded()) return app.used.names;
   const names = { [WOOD]: '', [STONE]: '' };
   for (const p of [WOOD, STONE]) {
-    if (app.seats[p] === 'cpu') names[p] = `Computer, ${levelName(levelOf(p))}`;
+    if (app.seats[p] === 'cpu') names[p] = computerName(levelOf(p));
     else if (!online.choosesNames) continue;
     else if (spectating()) names[p] = nameThere(p);
     else if (onlineGame()) names[p] = app.seats[p] === 'remote' ? online.oppName : online.myName;
@@ -2469,6 +2488,186 @@ function linkedRecord() {
   const rec = fromLink(location.href);
   try { history.replaceState(null, '', location.pathname + location.search); } catch { /* a sandboxed page: leave it */ }
   return rec;
+}
+
+// ---- playing on from a move --------------------------------------------------------------------
+// A finished game being looked back over can be played on, from any of its positions, against the
+// computer: a try (fork.js). The board stands there already, so play just goes on. The real game waits as
+// it was, to be gone back to at any time. A try has no clock, earns no crest and can't be taken back past
+// where it began.
+
+const lookingBack = () => app.phase === 'over' && canStudy() && !puzzling() && !touring();
+const plyShown = () => (app.review >= 0 ? app.review : app.game.moves.length);
+const canPlayOn = () => lookingBack() && (app.review >= 0 || app.game.reason !== 'connect');
+
+function nudge(b) { b.classList.remove('pulse'); void b.offsetWidth; b.classList.add('pulse'); }
+
+function bindFork() {
+  const form = $('fork-form'), d = $('fork');
+  // the same rail as in the menu, but for the names its parts go by there
+  const rail = $('f-level').cloneNode(true);
+  for (const el of [rail, ...rail.querySelectorAll('[id]')]) el.removeAttribute('id');
+  $('fork-level').replaceWith(rail);
+  initControls(form, { reduced: reducedMotion, sound: k => sound.play('peg', { k }) });
+  form.addEventListener('change', showForkForm);
+  $('fork-close').addEventListener('click', () => d.close());
+  d.addEventListener('click', e => { if (e.target === d) d.close(); });          // beside the card: changed their mind
+  form.addEventListener('submit', e => {
+    e.preventDefault();
+    sound.unlock();
+    d.close();
+    const val = name => form.querySelector(`input[name=${name}]:checked`)?.value;
+    playOn({ side: val('side') === 'stone' ? 'stone' : 'wood', level: readLevel(val('level')), coach: $('fork-coach').checked });
+  });
+}
+function showForkForm() {
+  const side = $('fork-form').querySelector('input[name=side]:checked').value;
+  showControls($('fork-form'), { seats: { wood: side === 'wood' ? 'You' : 'Computer', stone: side === 'stone' ? 'You' : 'Computer' }, yours: side, n: app.game.n });
+}
+
+// Who plays whom, to begin with: as in the game itself if it was against the computer (or its record says
+// so), or else you take the side that builds next, against the computer you last chose.
+function openFork() {
+  if (!canPlayOn()) return;
+  const k = plyShown(), next = k % 2 ? STONE : WOOD, f = $('fork-form');
+  const them = recorded() ? computerIn(app.used.names) : null;
+  const me = them ? other(them.side) : humanSide() || next;
+  const level = them ? them.level : vsCpu() || watching() ? levelOf(other(me)) : app.setup.level;
+  f.querySelector(`input[name=side][value=${KIND[me]}]`).checked = true;
+  f.querySelector(`input[name=level][value="${level}"]`).checked = true;
+  $('fork-coach').checked = !!(vsCpu() ? app.used.coach : app.setup.coach);
+  $('fork-at').innerHTML = `${mark(KIND[next])}Move ${k + 1}: the ${NAME[next]} builds`;
+  sound.play('click');
+  $('fork').showModal();
+  showForkForm();
+}
+
+function playOn({ side, level, coach: coached }) {
+  const g = canPlayOn() ? gameAt(app.game, plyShown()) : null;
+  if (!g) return;
+  const real = app.fork ? app.fork.real : realGame();
+  leaveOnline(false);
+  online.unwatch();
+  const ended = app.review < 0;
+  halt();
+  if (ended) { stage.board.clearVictory(); stage.cast.wood.goHome(); stage.cast.stone.goHome(); }
+  app.review = -1;
+  app.fork = { from: g.moves.length, real };
+  const setup = { ...DEFAULT_SETUP, mode: 'cpu', n: g.n, swap: g.swapRule, clock: 0, side, level, coach: coached }, sat = seatsFor(setup);
+  app.used = { ...setup, human: sat.side };
+  app.seats = sat.seats;
+  beginTry(g);
+}
+
+const nameHere = p => (spectating() ? nameThere(p) : app.seats[p] === 'remote' ? online.oppName : online.myName) || '';
+// The game on the board, as it is to be found again. An online match is over once it is left, and is
+// looked back over like any other game of someone's.
+function realGame() {
+  const away = onlineGame() || spectating();
+  const used = away ? { ...DEFAULT_SETUP, mode: 'record', n: app.game.n, swap: app.game.swapRule, clock: 0, names: recordNames() } : app.used;
+  if (away) used.shown = { [WOOD]: nameHere(WOOD), [STONE]: nameHere(STONE) };          // on the cards, though a saved game may leave them out
+  const { log, turns } = app.coach;
+  return { game: app.game, used, seats: away ? seatsFor(used).seats : app.seats, started: app.started, ended: app.ended, aided: app.aided, log, turns: Array.isArray(turns) ? turns : null };
+}
+
+// Stop whatever the game on the board was about.
+function halt() {
+  app.startTok++; app.token++;
+  brain.cancel();
+  resetCoach();
+  if (app.cancelCelebration) app.cancelCelebration();
+  app.celebrating = false; app.skipCelebration = null;
+  app.thinking = false; app.hinting = false;
+  clearPending();
+}
+
+function beginTry(g) {
+  app.phase = 'idle';
+  app.game = g;
+  hideResult();
+  if (!$('ledger').hidden) toggleLedger(false);
+  app.aided = new Set(['fork']); app.newMark = null;
+  app.watchPaused = false;
+  app.swapNudged = false;
+  app.cursor = -1;
+  app.clock = null;
+  calmClocks();
+  sound.music.ready();
+  app.phase = 'play';
+  app.started = Date.now();
+  stage.board.setLastMove(g.lastCell);
+  updateLight(); updateCards(); updateLedger(); renderClocks(true);
+  faceIt(WOOD, 'hello', 'hello');
+  sound.play('start');
+  announce(`Playing on from ${g.moves.length ? `move ${g.moves.length}` : 'the start'}. You are the ${NAME[humanSide()]}.`);
+  save();
+  nextTurn();
+}
+
+// The same try once more, from where it began.
+async function tryAgain() {
+  const f = app.fork, g = f && gameAt(app.game, f.from);
+  if (g && await windBack(g)) beginTry(g);
+}
+
+function askBack() {
+  if (!app.fork) return;
+  const built = app.game.moves.slice(app.fork.from).filter(m => app.seats[m.player] === 'human').length;
+  if (app.phase !== 'play' || built < 4) { sound.play('click'); goBack(); return; }
+  ask({ title: 'Back to the game?', text: 'You won\'t be able to come back to this try.', ok: 'Go back', danger: false }, goBack);
+}
+
+// Back to the real game, at the move it was left from.
+async function goBack() {
+  const f = app.fork;
+  if (!f) return;
+  const { real } = f, g = real.game, k = wayBack(f, app.game), at = gameAt(g, k);
+  if (!at || !await windBack(at)) return;
+  app.fork = null;
+  app.game = g;
+  app.used = real.used; app.seats = real.seats;
+  app.started = real.started; app.ended = real.ended;
+  app.aided = real.aided; app.newMark = null;
+  app.coach.log = real.log; app.coach.turns = real.turns;
+  app.clock = null;
+  app.cursor = -1;
+  app.phase = 'over';
+  updateCards(); renderClocks(true);
+  if (k < g.moves.length) atPly(k);
+  else { stage.board.setLastMove(g.lastCell); updateLight(); if (g.over) lightWin(g, false); else setSign(countMoves(k), null, { swing: false }); }
+  updateTools();
+  toggleLedger(true);
+  save();
+  announce(`Back in the game, at move ${k}.`);
+}
+
+// Take the board back to an earlier position of the game: what has been built since comes off again, the
+// newest first. False if something else began meanwhile.
+async function windBack(g) {
+  const board = stage.board, since = app.game.moves.slice(g.moves.length).reverse().map(m => (m.kind === 'swap' ? m.to : m.cell));
+  halt();
+  const startTok = app.startTok;
+  hideResult();
+  app.review = -1;
+  app.phase = 'idle';
+  board.clearVictory();
+  board.setLastMove(-1);
+  stage.cast.wood.goHome(); stage.cast.stone.goHome();
+  dim(board);
+  setSign(countMoves(g.moves.length), null, { swing: false });
+  updateTools();
+  const off = since.filter(c => board.cells[c] !== EMPTY && board.cells[c] !== g.cells[c]);
+  if (off.length) {
+    const calm = reducedMotion(), step = Math.min(0.045, 0.6 / off.length);
+    sound.play('clear', { count: calm ? Math.min(3, off.length) : off.length, span: calm ? 0.1 : off.length * step + 0.15 });
+    if (!calm) {
+      off.forEach((cell, k) => board.tweens.add(k * step, 0, () => { if (board.cells[cell] !== EMPTY) board.remove(cell, { fast: true, silent: true }); }));
+      await sleep(((off.length - 1) * step + 0.32) * 1000 + 40);
+      if (app.startTok !== startTok) return false;
+    }
+  }
+  board.sync(g.cells);
+  return true;
 }
 
 // ---- puzzles ---------------------------------------------------------------------------------
@@ -2925,7 +3124,7 @@ function updateLedger() {
         const m = g.moves[j];
         if (!m) return '<span></span>';
         const label = m.kind === 'swap' ? 'swap' : cellName(g.n, m.cell);
-        return `<button type="button" data-ply="${j + 1}" class="${cur === j + 1 ? 'current' : ''}" aria-label="Move ${j + 1}, ${NAME[m.player]}, ${label}">${mark(KIND[m.player])}${label}</button>`;
+        return `<button type="button" data-ply="${j + 1}" class="${cur === j + 1 ? 'current' : ''}${j < firstOwn() ? ' real' : ''}" aria-label="Move ${j + 1}, ${NAME[m.player]}, ${label}">${mark(KIND[m.player])}${label}</button>`;
       };
       rows.push(`<li><span class="num">${k / 2 + 1}.</span>${cell(k)}${cell(k + 1)}</li>`);
     }
@@ -2962,14 +3161,19 @@ function showPly(k) {
     board.clearVictory();
     stage.cast.wood.goHome(); stage.cast.stone.goHome();
   }
-  app.review = k;
   dim(board);
   if (!step) board.sync(g.cellsAt(k));
   else if (k > from) board.place(step.cell, step.player, { fast: true });
   else board.remove(step.cell, { fast: true });
-  const m = g.moves[k - 1];
-  board.setLastMove(!m ? -1 : m.kind === 'swap' ? m.to : m.cell);
   hideResult();
+  atPly(k);
+}
+
+// The board stands as it was after k moves: the sign, the light and the list say so.
+function atPly(k) {
+  const g = app.game, board = stage.board, m = g.moves[k - 1];
+  app.review = k;
+  board.setLastMove(!m ? -1 : m.kind === 'swap' ? m.to : m.cell);
   setSign(k ? `Move ${k} of ${g.moves.length}` : 'Before the first move', m ? KIND[m.player] : null, { swing: false });
   updateLight();
   updateLedger();
@@ -3192,26 +3396,33 @@ function poof([x, y, z], w) {
 function showResult() {
   const g = app.game, w = g.winner, l = other(w);
   if (!g || !g.over) return;
+  if (!$('ledger').hidden) {                    // the list of moves and this card take turns
+    if (app.review >= 0) return;                // looking back already: the card comes when the list is put away
+    $('ledger').hidden = true;
+    $('act-moves').setAttribute('aria-expanded', 'false');
+  }
   const net = onlineGame();
   const you = vsCpu() || net ? app.seats[w] === 'human' : null;
   const title = $('result-title');
   title.className = 'result-title ' + KIND[w];
   title.textContent = you === true ? 'You win!' : net ? `${oppName()} wins` : nameThere(w) ? `${nameThere(w)} wins` : `The ${NAME[w]} wins`;
-  const moves = countMoves(g.moves.length), time = lookingOn() ? '' : ` (${fmtDuration((app.ended || Date.now()) - app.started)})`;
+  const moves = countMoves(g.moves.length), time = lookingOn() || app.fork ? '' : ` (${fmtDuration((app.ended || Date.now()) - app.started)})`;
   let sub;
   if (g.reason === 'connect') sub = w === WOOD ? `The bridge reaches the far bank after ${moves}${time}.` : `The wall runs from falls to falls after ${moves}${time}.`;
   else if (g.reason === 'resign') sub = `The ${NAME[l]} resigned after ${moves}.`;
   else if (g.reason === 'left') sub = net && you ? `${oppName()} left the game after ${moves}.` : `The ${NAME[l]} left the game after ${moves}.`;
   else sub = `The ${NAME[l]}'s clock ran out after ${moves}.`;
-  if (you === false && !net) sub += ' Try again?';
+  if (you === false && !net && !app.fork) sub += ' Try again?';
   if (watching()) sub = `${levelName(levelOf(w))} over ${levelName(levelOf(l))}. ${sub}`;
   $('result-sub').textContent = sub;
   const sw = $('res-switch'), u = app.used || app.setup;
-  sw.hidden = !(vsCpu() || (watching() && levelOf(WOOD) !== levelOf(STONE)));
+  sw.hidden = !!app.fork || !(vsCpu() || (watching() && levelOf(WOOD) !== levelOf(STONE)));
   sw.textContent = watching() ? 'Swap skills' : 'Switch sides';
   // an online match may have left it waiting on a rematch, or off because the other player had gone
   const again = $('res-again');
-  again.textContent = watching() ? 'Watch again' : recorded() ? 'New game' : 'Play again';
+  again.textContent = app.fork ? 'Try again' : watching() ? 'Watch again' : recorded() ? 'New game' : 'Play again';
+  $('res-back').hidden = !app.fork;
+  $('res-back').parentElement.classList.toggle('pairs', !!app.fork);
   again.disabled = false;
   again.hidden = spectating();         // the next game of their match, if they play one, comes by itself
   $('res-leave').hidden = !net && !spectating();
@@ -3301,7 +3512,7 @@ const FOE_NOTE = {
   beaten: 'You have earned this one.',
   past: 'You have beaten a tougher one on this board.',
 };
-const foeOf = (p, n, mine) => ({ title: `${levelName(levelOf(p))} on ${n}×${n}`, note: vsCpu() ? FOE_NOTE[standing(mine, n, levelOf(p))] : '' });
+const foeOf = (p, n, mine) => ({ title: `${levelName(levelOf(p))} on ${n}×${n}`, note: vsCpu() && !app.fork ? FOE_NOTE[standing(mine, n, levelOf(p))] : '' });
 
 // Hover, focus or tap a crest for what it stands for.
 let tipOwner = null, tipTimer = 0;
@@ -3687,7 +3898,7 @@ async function boot(data) {
   }
   window.__farbankStarted = true;
   decorate();
-  bindSettings(); bindMenu(); bindTools(); bindBoardInput(); bindKeys(); bindZoomTools(); bindInstall(); bindRecords(); tour.bind();
+  bindSettings(); bindMenu(); bindTools(); bindBoardInput(); bindKeys(); bindZoomTools(); bindInstall(); bindRecords(); bindFork(); tour.bind();
   stage.onZoom = zoomed => updateZoomTools(zoomed);
   await fontsReady();
   const linked = netResume === 'resume' ? null : linkedRecord();
@@ -3785,7 +3996,7 @@ function updateAges() {
   // reload; and a game counts towards the rare sights once it has run to ten moves
   const seed = gameSeed(g);
   wild.setSeed(seed);
-  if (seed != null && g.moves.length >= 10 && !recorded() && !puzzling() && !touring()) sightings.countGame(seed);
+  if (seed != null && g.moves.length >= 10 && !app.fork && !recorded() && !puzzling() && !touring()) sightings.countGame(seed);
   const born = new Int32Array(g.n * g.n).fill(-1);
   g.moves.slice(0, k).forEach((m, j) => {
     if (m.kind === 'swap') { born[m.from] = -1; born[m.to] = j; } else born[m.cell] = j;

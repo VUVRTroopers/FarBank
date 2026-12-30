@@ -368,6 +368,7 @@ button, input, select { font: inherit; color: inherit; }
 .result-sub { margin: 3px 0 0; font-size: 16px; color: var(--ink-soft); }
 .result-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
 .result-actions .wbtn { flex: 1 1 auto; }
+.result-actions.pairs .wbtn { flex-basis: calc(50% - 5px); }
 .keep { display: flex; gap: 8px; margin-left: auto; flex: none; }
 .solved .result-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px 14px; }     /* the reason runs on under the goal */
 .solved-says { display: contents; }
@@ -553,6 +554,8 @@ dialog.menu[inert] { z-index: 36; }
 .ledger-list button:hover { background: var(--parch-2); }
 .ledger-list button:focus-visible { outline: 3px solid var(--red); outline-offset: -3px; }
 .ledger-list button.current { background: var(--timber-3); color: var(--cream); }
+.ledger-list button.real { opacity: 0.55; }     /* in a try: the moves it has from the real game */
+.ledger-list button.real:is(.current, :hover, :focus-visible) { opacity: 1; }
 .ledger-empty { padding: 12px; color: var(--ink-soft); }
 
 /* a file held over the page: let go anywhere to open it */
@@ -599,6 +602,20 @@ dialog.menu.first[open], .menu-hang.first.down i { animation-delay: 0.3s; }   /*
   100% { opacity: 0.999; transform: translateY(calc(-1 * var(--haul, 100vh))); }
 }
 dialog.small-sheet { width: min(404px, calc(100vw - 36px - 2 * max(var(--safe-left), var(--safe-right)))); }
+/* playing on from a move: who you are, how strong the computer is, and the coach */
+.fork-at { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--ink-soft); }
+.fork-at .px-mark { flex: none; width: 18px; height: 17px; }
+#fork { width: min(440px, calc(100vw - 36px - 2 * max(var(--safe-left), var(--safe-right)))); }
+#fork::backdrop { background: rgba(14, 8, 3, 0.36); }              /* the position stays in sight */
+#fork .sheet-head { flex-wrap: wrap; gap: 0 12px; margin-bottom: 14px; }
+#fork .fork-at { order: 1; flex: 1 0 100%; }
+#fork .seats { margin-top: 0; }
+#fork .seats .opts { gap: 12px; }
+#fork .rail-in { grid-template-columns: 78px minmax(0, 1fr); }
+#fork .rail-face { grid-row: 1 / span 2; }
+#fork .rail-says { display: flex; align-items: baseline; gap: 8px; padding-left: 4px; margin: 0; }
+#fork .toggles { margin-top: 10px; }
+#fork .menu-actions { margin-top: 14px; }
 dialog h2 { margin: 0; font-size: 28px; line-height: 1.05; }
 dialog h3 { margin: 18px 0 4px; font-size: 19px; }
 dialog p, dialog li { font-size: 17px; }
@@ -644,6 +661,7 @@ fieldset.seg:disabled { opacity: 0.45; }
 /* who plays what: the players' cards as they are in the game, and a die between them for either */
 .seats { margin-top: 14px; padding: 0 3px; }
 .seats .opts { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 12px; }
+.seats.two .opts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .seat > span { display: flex; align-items: center; gap: 12px; padding: 7px 10px 7px 7px; background: linear-gradient(#4a3120, #3a2415); box-shadow: 0 0 0 3px var(--timber-1); transition: filter 0.15s, box-shadow 0.15s; }
 .seat .portrait-frame { flex: none; width: 56px; height: 56px; padding: 4px; box-shadow: inset 0 0 0 3px var(--timber-1); }
 .seat.wood .portrait-frame { background: linear-gradient(#e8a27c, #c8735a); }
@@ -766,6 +784,8 @@ fieldset.seg:disabled { opacity: 0.45; }
   .zoom { left: 8px; bottom: 80px; }
   .wbtn.tool { width: 46px; min-height: 46px; padding: 4px; }
   .wbtn.tool span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  #act-fork { flex-direction: row; gap: 7px; width: auto; padding: 4px 12px; font-size: 16px; }     /* room for its words, with so few beside it */
+  #act-fork span { position: static; width: auto; height: auto; clip: auto; white-space: nowrap; }
   .result { bottom: 12px; padding: 10px 12px 12px; }
   .result-title { font-size: 22px; }
   .coach-note { bottom: 8px; padding: 8px 10px 10px; display: block; }
@@ -896,6 +916,17 @@ fieldset.seg:disabled { opacity: 0.45; }
   .tools { bottom: 6px; gap: 6px; padding: 5px; }
   .wbtn.tool { width: 44px; min-height: 44px; padding: 3px; }
   .wbtn.tool span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  #act-fork { flex-direction: row; gap: 7px; width: auto; padding: 3px 12px; font-size: 16px; }
+  #act-fork span { position: static; width: auto; height: auto; clip: auto; white-space: nowrap; }
+  #fork { width: min(660px, calc(100vw - 36px - 2 * max(var(--safe-left), var(--safe-right)))); }
+  #fork .sheet-head { flex-wrap: nowrap; margin-bottom: 10px; }
+  #fork .sheet-head h2 { font-size: 22px; white-space: nowrap; }
+  #fork .fork-at { order: 0; flex: 1 1 auto; font-size: 15px; }
+  #fork-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 18px; align-items: center; }
+  #fork-form > .sheet-head { grid-column: 1 / -1; margin: 0; }
+  #fork :is(.rail, .toggles, .menu-actions) { margin-top: 0; }
+  #fork .rail-in { grid-template-columns: 54px minmax(0, 1fr); }
+  #fork .menu-actions .wbtn { min-height: 46px; padding: 6px 20px; }
   /* the end card stands at the side, under the card there, and leaves the rest of the screen to the board */
   .result { left: auto; right: 18px; bottom: 18px; transform: none; width: clamp(240px, 38%, 300px); max-height: calc(100% - var(--bar-h) - 82px); overflow: hidden auto; scrollbar-width: thin; display: flex; flex-direction: column; gap: 8px; padding: 9px 10px 10px; animation-name: from-side; }
   .hud.aside .result { transform: translateX(calc(100% + 40px)); }
@@ -920,10 +951,19 @@ fieldset.seg:disabled { opacity: 0.45; }
   .turns-head #turns-note { font-size: 13px; white-space: nowrap; }
   .turns-list button { grid-template-columns: 1fr auto; }
   .turns-list .tn-why { display: none; }
-  .ledger { top: calc(var(--bar-h) + 70px); bottom: 64px; }
+  .ledger { top: calc(var(--bar-h) + 70px); bottom: 64px; left: auto; right: 14px; width: 230px; height: auto; }     /* at the side, however small */
 }
 @media (max-height: 520px) and (min-aspect-ratio: 4/3) and (max-width: 600px) {
   .result { padding: 7px 9px 8px; gap: 6px; }
+  .ledger { width: 212px; right: 9px; }
+  .ledger-head { padding-left: 9px; }
+  .review-bar { padding: 5px 4px; gap: 3px; }
+  .rv-pos { font-size: 14px; letter-spacing: -0.02em; }
+  .review-bar .wbtn.sq { width: 37px; min-width: 37px; }
+  #fork .seat > span { gap: 6px; padding: 4px; }
+  #fork .seat .portrait-frame { width: 32px; height: 32px; }
+  #fork .seat-who b { font-size: 13px; }
+  #fork .seat-who i { font-size: 12px; }
   .result:not(.solved) .result-head .portrait { display: none; }
   .result:not(.solved) .result-head { grid-template-columns: minmax(0, 1fr) auto; }
   .result:not(.solved) .result-title { grid-column: 1 / -1; font-size: 17px; }

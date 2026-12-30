@@ -125,7 +125,7 @@ export class HexGame {
     this.cells = new Int8Array(this.n * this.n);
     this.moves = [];          // {kind:'place', cell, player} | {kind:'swap', from, to, player}
     this.winner = EMPTY;
-    this.reason = null;       // 'connect' | 'resign' | 'time'
+    this.reason = null;       // 'connect' | 'resign' | 'time' | 'left'
     this.path = null;         // winning chain, start edge → end edge
   }
 
@@ -229,7 +229,7 @@ export class HexGame {
       const ok = t === 'swap' ? g.swap() : g.play(parseCell(n, t));
       if (!ok) return null;
     }
-    if (!g.over && (data.reason === 'resign' || data.reason === 'time') && (data.winner === WOOD || data.winner === STONE)) {
+    if (!g.over && ['resign', 'time', 'left'].includes(data.reason) && (data.winner === WOOD || data.winner === STONE)) {
       g.winner = data.winner; g.reason = data.reason;
     }
     return g;

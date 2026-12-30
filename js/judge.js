@@ -38,11 +38,13 @@ const sigmoid = x => 1 / (1 + Math.exp(-x));
 export async function quickJudge(w, core, blocks) {
   const { instance: { exports: E } } = await WebAssembly.instantiate(bytes(core), {});
   new Float32Array(E.memory.buffer, E.weights(), w.length).set(w);
-  const V = new Uint8Array(E.memory.buffer, E.view(), 196), H = new Float32Array(E.memory.buffer, E.logits(), 196);
+  const ROOM = 196;                 // cells: MAXS in judge.c
+  const V = new Uint8Array(E.memory.buffer, E.view(), ROOM), H = new Float32Array(E.memory.buffer, E.logits(), ROOM);
   let size = 0;
   return {
     slow: false,
     run(n, view, hunches) {
+      if (n * n > ROOM) throw new RangeError(`no room for a ${n}×${n} board`);     // or it would write over its own memory
       if (size !== n) { E.setup(n, blocks); size = n; }
       const S = n * n;
       for (let i = 0; i < S; i++) V[i] = view[i];

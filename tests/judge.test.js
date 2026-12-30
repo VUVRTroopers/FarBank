@@ -61,6 +61,7 @@ test('the judge can tell who stands better, from either side', () => {
 test('every level asks the judge, and so does the coach', () => {
   for (const n of [7, 9, 11, 13]) for (const level of [1, 5, 10, 'hint', 'coach']) assert.equal(asksJudge(level, n), true);
   assert.equal(asksJudge('nobody', 13), false);
+  for (const n of [15, 19]) for (const level of [1, 10, 'hint', 'coach']) assert.equal(asksJudge(level, n), false, 'an opened record can be bigger than the judge has room for');
 });
 
 test('all ten levels play legal moves on every board, with the judge or without it', () => {

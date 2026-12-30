@@ -57,7 +57,10 @@ export const LEVELS = {
   review: { iterations: 30000, ms: 900, temp: 0, judge: { from: 0, ms: 900, iterations: 6000 } },
 };
 function masterMs(n) { return 6000 - 700 * Math.max(0, 13 - n); }      // the big boards need the most thought
-export const asksJudge = (level, n) => { const L = LEVELS[level]; return !!(L && L.judge && n >= L.judge.from); };
+// It has room for boards up to 14×14. The menu's go to 13×13, but an opened record can be bigger: there the
+// search manages on its own.
+const JUDGE_TO = 14;
+export const asksJudge = (level, n) => { const L = LEVELS[level]; return !!(L && L.judge && n >= L.judge.from && n <= JUDGE_TO); };
 
 const MAX_SLOTS = 1_400_000;   // child records shared by all nodes (about 45 MB in all)
 const RAVE_K = 900;            // RAVE weight: beta = sqrt(K / (3n + K))

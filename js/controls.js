@@ -4,6 +4,7 @@
 //    climb of ten, shows the crest there is to win, Board a small board that grows, Clock a dial that
 //    fills, Trail (how hard to train, ten as well) the way up the gorge, with a flag as far as it goes.
 //  - seats: the two players' cards, to sit down at one, with a die between them for either.
+// The card for playing on from a move (main.js) has some of the same ones, so each form keeps its own.
 
 import { icon, markArt, pegArt, studArt, climbArt, numeralPeg, paintArt } from './sprites.js';
 import { GRADES } from './puzzles.js';
@@ -11,9 +12,8 @@ import { Face } from './builder-life.js';
 import { levelName } from './levels.js';
 
 const SIZES = [7, 9, 11, 13];
-const rails = [], faces = {};
-let sat = null;
-let calm = () => false, tick = () => {}, sizeNow = 2;
+const forms = new Map();                  // form → { rails, faces, sat: who sat down last, size: a place in SIZES }
+let calm = () => false, tick = () => {};
 
 const tight = () => innerWidth <= 760 || innerHeight <= 520;        // little room between ten pegs
 const clamp01 = v => Math.min(1, Math.max(0, v));
@@ -90,8 +90,8 @@ function drawDial(canvas, min) {
 const KINDS = {
   skill: {
     value: v => levelName(Number(v)),
-    pic: (rail, v) => paintArt(rail.pic, markArt({ level: Number(v), size: sizeNow }), 2),
-    peg: (canvas, v, on) => paintArt(canvas, on ? markArt({ level: Number(v), size: sizeNow }, true) : studArt(Number(v)), on ? 2.5 : 1.5),
+    pic: (rail, v) => paintArt(rail.pic, markArt({ level: Number(v), size: rail.own.size }), 2),
+    peg: (canvas, v, on, rail) => paintArt(canvas, on ? markArt({ level: Number(v), size: rail.own.size }, true) : studArt(Number(v)), on ? 2.5 : 1.5),
   },
   grade: {
     value: v => GRADES[v].name,
@@ -110,9 +110,9 @@ const KINDS = {
   },
 };
 
-function makeRail(field) {
+function makeRail(field, own) {
   const kind = KINDS[field.dataset.rail], opts = field.querySelector('.opts'), inputs = [...field.querySelectorAll('input')];
-  const rail = { field, kind, inputs, opts, pic: field.querySelector('.rail-pic'), value: field.querySelector('.rail-value'), key: '' };
+  const rail = { own, field, kind, inputs, opts, pic: field.querySelector('.rail-pic'), value: field.querySelector('.rail-value'), key: '' };
   opts.style.setProperty('--n', inputs.length);
   for (const el of inputs) el.nextElementSibling.innerHTML = '<canvas></canvas>';
   // Slide along it. A press alone is left to the radio button under it, and a drag up or down to the
@@ -140,14 +140,14 @@ function makeRail(field) {
 
 function showRail(rail) {
   const at = rail.inputs.findIndex(i => i.checked), v = rail.inputs[at].value;
-  const key = `${v}|${rail.kind === KINDS.skill ? sizeNow : ''}|${window.devicePixelRatio || 1}|${tight()}`;
+  const key = `${v}|${rail.kind === KINDS.skill ? rail.own.size : ''}|${window.devicePixelRatio || 1}|${tight()}`;
   if (key === rail.key) return;
   const moved = rail.key && rail.key.split('|')[0] !== v;
   rail.key = key;
   rail.value.textContent = rail.kind.value(v);
   rail.opts.style.setProperty('--at', at);
   rail.kind.pic(rail, v);
-  rail.inputs.forEach((el, k) => rail.kind.peg(el.nextElementSibling.firstChild, el.value, k === at));
+  rail.inputs.forEach((el, k) => rail.kind.peg(el.nextElementSibling.firstChild, el.value, k === at, rail));
   if (moved && !calm()) {
     rail.pic.classList.remove('nudge');
     void rail.pic.offsetWidth;
@@ -160,22 +160,26 @@ function showRail(rail) {
 // `reduced` says whether motion is reduced; `sound` is called with the peg's place as one is chosen.
 export function initControls(form, { reduced, sound }) {
   calm = reduced; tick = sound;
-  form.querySelectorAll('.seat .portrait').forEach(c => { faces[c.dataset.who] = new Face(c, c.dataset.who, { still: reduced, mood: 'menu' }); });
+  const own = { rails: [], faces: {}, sat: null, size: 2 };
+  forms.set(form, own);
+  form.querySelectorAll('.seat .portrait').forEach(c => { own.faces[c.dataset.who] = new Face(c, c.dataset.who, { still: reduced, mood: 'menu' }); });
   form.querySelectorAll('[data-pic]').forEach(el => { el.innerHTML = icon(el.dataset.pic); });
-  form.querySelectorAll('.rail').forEach(field => rails.push(makeRail(field)));
-  addEventListener('resize', () => rails.forEach(showRail));       // a new pixel ratio, or more room, redraws
+  form.querySelectorAll('.rail').forEach(field => own.rails.push(makeRail(field, own)));
+  addEventListener('resize', () => own.rails.forEach(showRail));       // a new pixel ratio, or more room, redraws
 }
 
-// Bring the looks up to date with what is chosen. `seats` says who sits at each side, { wood, stone }.
-export function showControls(form, { seats, yours }) {
-  sizeNow = SIZES.indexOf(Number(form.querySelector('input[name=n]:checked').value));
-  rails.forEach(showRail);
+// Bring the looks up to date with what is chosen. `seats` says who sits at each side, { wood, stone }; `n` is
+// the board's size where the form doesn't ask for it (the nearest one that has crests).
+export function showControls(form, { seats, yours, n }) {
+  const own = forms.get(form), size = n || Number(form.querySelector('input[name=n]:checked').value);
+  own.size = Math.max(0, SIZES.filter(s => s <= size).length - 1);
+  own.rails.forEach(showRail);
   for (const who of ['wood', 'stone']) {
     const seat = form.querySelector(`.seat.${who}`);
     seat.querySelector('i').textContent = seats[who];
     seat.classList.toggle('yours', yours === who || yours === 'both');
     seat.classList.toggle('maybe', yours === 'either');
   }
-  if (sat !== null && sat !== yours && faces[yours]) faces[yours].does('picked');      // the one just asked to play is glad of it
-  sat = yours;
+  if (own.sat !== null && own.sat !== yours && own.faces[yours]) own.faces[yours].does('picked');      // the one just asked to play is glad of it
+  own.sat = yours;
 }

@@ -27,7 +27,7 @@
 <meta property="og:image:alt" content="FarBank: a hex board spanning a river gorge at golden hour, red timber decks and blue stone towers racing across it, with a log cabin, pines and a campfire on the banks.">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preload" href="fonts/pixelify-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=4e3b4ba130">
+<link rel="stylesheet" href="style.css?v=4b1f4bc46d">
 </head>
 <body>
 <div id="safe-probe" class="safe-probe" aria-hidden="true"></div>
@@ -89,6 +89,7 @@
     </div>
     <div class="result-actions">
       <button id="res-again" class="wbtn primary" type="button">Play again</button>
+      <button id="res-back" class="wbtn" type="button" hidden>Back to the game</button>
       <button id="res-switch" class="wbtn" type="button">Switch sides</button>
       <button id="res-review" class="wbtn" type="button">Review moves</button>
       <button id="res-turns" class="wbtn" type="button" hidden>Where it turned</button>
@@ -142,6 +143,8 @@
   <nav class="tools" aria-label="Game actions">
     <button id="act-pause" class="wbtn tool" type="button" data-icon="pause" data-state="false" title="Pause (P)" aria-pressed="false" hidden><span>Pause</span></button>
     <button id="act-speed" class="wbtn tool" type="button" data-icon="pace-normal" data-pace="normal" title="Pace between moves (F)" hidden><span>Normal</span></button>
+    <button id="act-fork" class="wbtn tool primary" type="button" data-icon="fork" title="Play from here (P)" aria-label="Play from here, against the computer" hidden><span>Play on</span></button>
+    <button id="act-back" class="wbtn tool" type="button" data-icon="back" title="Back to the game (B)" aria-label="Back to the game" hidden><span>Back</span></button>
     <button id="act-swap" class="wbtn tool" type="button" data-icon="swap" title="Claim the opening (S)"><span>Swap</span></button>
     <button id="act-undo" class="wbtn tool" type="button" data-icon="undo" title="Take back (U)"><span>Undo</span></button>
     <button id="act-hint" class="wbtn tool" type="button" data-icon="hint" title="Ask for a hint (H)"><span>Hint</span></button>
@@ -409,7 +412,30 @@
       <li>Zoom in to see the building up close: pinch the board, or scroll over it with a mouse or trackpad. Drag to look around while zoomed in; the corner button, or 0, shows the whole board again.</li>
       <li>Keyboard: arrow keys move the cursor, Enter builds, U takes back, H gives a hint, G shows the strong spots (with the Coach on), S swaps, M lists the moves, C shows labels, + and − zoom, Esc opens the menu.</li>
       <li>Watching two computers: P pauses and resumes, F changes the pace between moves. While paused, open Moves to step back through the game.</li>
+      <li>Looking back over a finished game: the arrow keys step through the moves, P plays on from the one shown, against the computer, and B goes back to the game as it was.</li>
     </ul>
+  </form>
+</dialog>
+
+<dialog id="fork" class="sheet small-sheet" aria-labelledby="fork-title">
+  <form method="dialog" id="fork-form">
+    <div class="sheet-head"><h2 id="fork-title">Play from here</h2><p id="fork-at" class="fork-at"></p><button id="fork-close" class="wbtn sq small" type="button" aria-label="Close" data-icon="close"></button></div>
+    <fieldset class="seats two">
+      <legend class="sr-only">You play</legend>
+      <div class="opts">
+        <label class="seat wood"><input type="radio" name="side" value="wood" checked aria-label="Woodsman">
+          <span><span class="portrait-frame"><canvas class="portrait" data-who="wood" aria-hidden="true"></canvas></span><span class="seat-who"><b>Woodsman</b><i></i></span></span></label>
+        <label class="seat stone"><input type="radio" name="side" value="stone" aria-label="Mason">
+          <span><span class="portrait-frame"><canvas class="portrait" data-who="stone" aria-hidden="true"></canvas></span><span class="seat-who"><b>Mason</b><i></i></span></span></label>
+      </div>
+    </fieldset>
+    <div id="fork-level"></div>
+    <div class="toggles">
+      <label class="toggle" title="Shows your chances as you play, explains a move that throws them away, and can mark the strong spots."><input type="checkbox" name="coach" id="fork-coach"><span><i data-pic="hint"></i><span><b>Coach</b><small>Tips as you play.</small></span></span></label>
+    </div>
+    <div class="menu-actions">
+      <button id="fork-go" class="wbtn primary big" value="go" autofocus>Play on</button>
+    </div>
   </form>
 </dialog>
 
@@ -463,85 +489,86 @@
 <script type="importmap">
 {
   "imports": {
-    "./js/ahead.js": "./js/ahead.js?v=4e3b4ba130",
-    "./js/ai-worker.js": "./js/ai-worker.js?v=4e3b4ba130",
-    "./js/ai.js": "./js/ai.js?v=4e3b4ba130",
-    "./js/analysis.js": "./js/analysis.js?v=4e3b4ba130",
-    "./js/audio.js": "./js/audio.js?v=4e3b4ba130",
-    "./js/birds.js": "./js/birds.js?v=4e3b4ba130",
-    "./js/board.js": "./js/board.js?v=4e3b4ba130",
-    "./js/bow.js": "./js/bow.js?v=4e3b4ba130",
-    "./js/brain.js": "./js/brain.js?v=4e3b4ba130",
-    "./js/builder-face.js": "./js/builder-face.js?v=4e3b4ba130",
-    "./js/builder-life.js": "./js/builder-life.js?v=4e3b4ba130",
-    "./js/characters.js": "./js/characters.js?v=4e3b4ba130",
-    "./js/coach-face.js": "./js/coach-face.js?v=4e3b4ba130",
-    "./js/coach-voice.js": "./js/coach-voice.js?v=4e3b4ba130",
-    "./js/coach-weights.js": "./js/coach-weights.js?v=4e3b4ba130",
-    "./js/coach-words.js": "./js/coach-words.js?v=4e3b4ba130",
-    "./js/coach.js": "./js/coach.js?v=4e3b4ba130",
-    "./js/controls.js": "./js/controls.js?v=4e3b4ba130",
-    "./js/cranes.js": "./js/cranes.js?v=4e3b4ba130",
-    "./js/drills.js": "./js/drills.js?v=4e3b4ba130",
-    "./js/fauna.js": "./js/fauna.js?v=4e3b4ba130",
-    "./js/finish.js": "./js/finish.js?v=4e3b4ba130",
-    "./js/firebase-config.js": "./js/firebase-config.js?v=4e3b4ba130",
-    "./js/firebase-room.js": "./js/firebase-room.js?v=4e3b4ba130",
-    "./js/fx.js": "./js/fx.js?v=4e3b4ba130",
-    "./js/geo.js": "./js/geo.js?v=4e3b4ba130",
-    "./js/gorge.js": "./js/gorge.js?v=4e3b4ba130",
-    "./js/growth.js": "./js/growth.js?v=4e3b4ba130",
-    "./js/hex.js": "./js/hex.js?v=4e3b4ba130",
-    "./js/hurry.js": "./js/hurry.js?v=4e3b4ba130",
-    "./js/judge-weights.js": "./js/judge-weights.js?v=4e3b4ba130",
-    "./js/judge.js": "./js/judge.js?v=4e3b4ba130",
-    "./js/keeper.js": "./js/keeper.js?v=4e3b4ba130",
-    "./js/ladder-set.js": "./js/ladder-set.js?v=4e3b4ba130",
-    "./js/ladders.js": "./js/ladders.js?v=4e3b4ba130",
-    "./js/levels.js": "./js/levels.js?v=4e3b4ba130",
-    "./js/main.js": "./js/main.js?v=4e3b4ba130",
-    "./js/marks.js": "./js/marks.js?v=4e3b4ba130",
-    "./js/music.js": "./js/music.js?v=4e3b4ba130",
-    "./js/named.js": "./js/named.js?v=4e3b4ba130",
-    "./js/netplay.js": "./js/netplay.js?v=4e3b4ba130",
-    "./js/online.js": "./js/online.js?v=4e3b4ba130",
-    "./js/orders.js": "./js/orders.js?v=4e3b4ba130",
-    "./js/pebble.js": "./js/pebble.js?v=4e3b4ba130",
-    "./js/pixel.js": "./js/pixel.js?v=4e3b4ba130",
-    "./js/props.js": "./js/props.js?v=4e3b4ba130",
-    "./js/puzzle-worker.js": "./js/puzzle-worker.js?v=4e3b4ba130",
-    "./js/puzzles.js": "./js/puzzles.js?v=4e3b4ba130",
-    "./js/raise.js": "./js/raise.js?v=4e3b4ba130",
-    "./js/reasons.js": "./js/reasons.js?v=4e3b4ba130",
-    "./js/record.js": "./js/record.js?v=4e3b4ba130",
-    "./js/reedplan.js": "./js/reedplan.js?v=4e3b4ba130",
-    "./js/reeds.js": "./js/reeds.js?v=4e3b4ba130",
-    "./js/ring.js": "./js/ring.js?v=4e3b4ba130",
-    "./js/runners.js": "./js/runners.js?v=4e3b4ba130",
-    "./js/safely.js": "./js/safely.js?v=4e3b4ba130",
-    "./js/score.js": "./js/score.js?v=4e3b4ba130",
-    "./js/setter.js": "./js/setter.js?v=4e3b4ba130",
-    "./js/sightings.js": "./js/sightings.js?v=4e3b4ba130",
-    "./js/solve.js": "./js/solve.js?v=4e3b4ba130",
-    "./js/spot.js": "./js/spot.js?v=4e3b4ba130",
-    "./js/sprites.js": "./js/sprites.js?v=4e3b4ba130",
-    "./js/stage.js": "./js/stage.js?v=4e3b4ba130",
-    "./js/strings.js": "./js/strings.js?v=4e3b4ba130",
-    "./js/structures.js": "./js/structures.js?v=4e3b4ba130",
-    "./js/taps.js": "./js/taps.js?v=4e3b4ba130",
-    "./js/telling.js": "./js/telling.js?v=4e3b4ba130",
-    "./js/textures.js": "./js/textures.js?v=4e3b4ba130",
-    "./js/three.js": "./js/three.js?v=4e3b4ba130",
-    "./js/timber.js": "./js/timber.js?v=4e3b4ba130",
-    "./js/tour.js": "./js/tour.js?v=4e3b4ba130",
-    "./js/trail.js": "./js/trail.js?v=4e3b4ba130",
-    "./js/tunes.js": "./js/tunes.js?v=4e3b4ba130",
-    "./js/wildlife.js": "./js/wildlife.js?v=4e3b4ba130",
-    "./js/world.js": "./js/world.js?v=4e3b4ba130"
+    "./js/ahead.js": "./js/ahead.js?v=4b1f4bc46d",
+    "./js/ai-worker.js": "./js/ai-worker.js?v=4b1f4bc46d",
+    "./js/ai.js": "./js/ai.js?v=4b1f4bc46d",
+    "./js/analysis.js": "./js/analysis.js?v=4b1f4bc46d",
+    "./js/audio.js": "./js/audio.js?v=4b1f4bc46d",
+    "./js/birds.js": "./js/birds.js?v=4b1f4bc46d",
+    "./js/board.js": "./js/board.js?v=4b1f4bc46d",
+    "./js/bow.js": "./js/bow.js?v=4b1f4bc46d",
+    "./js/brain.js": "./js/brain.js?v=4b1f4bc46d",
+    "./js/builder-face.js": "./js/builder-face.js?v=4b1f4bc46d",
+    "./js/builder-life.js": "./js/builder-life.js?v=4b1f4bc46d",
+    "./js/characters.js": "./js/characters.js?v=4b1f4bc46d",
+    "./js/coach-face.js": "./js/coach-face.js?v=4b1f4bc46d",
+    "./js/coach-voice.js": "./js/coach-voice.js?v=4b1f4bc46d",
+    "./js/coach-weights.js": "./js/coach-weights.js?v=4b1f4bc46d",
+    "./js/coach-words.js": "./js/coach-words.js?v=4b1f4bc46d",
+    "./js/coach.js": "./js/coach.js?v=4b1f4bc46d",
+    "./js/controls.js": "./js/controls.js?v=4b1f4bc46d",
+    "./js/cranes.js": "./js/cranes.js?v=4b1f4bc46d",
+    "./js/drills.js": "./js/drills.js?v=4b1f4bc46d",
+    "./js/fauna.js": "./js/fauna.js?v=4b1f4bc46d",
+    "./js/finish.js": "./js/finish.js?v=4b1f4bc46d",
+    "./js/firebase-config.js": "./js/firebase-config.js?v=4b1f4bc46d",
+    "./js/firebase-room.js": "./js/firebase-room.js?v=4b1f4bc46d",
+    "./js/fork.js": "./js/fork.js?v=4b1f4bc46d",
+    "./js/fx.js": "./js/fx.js?v=4b1f4bc46d",
+    "./js/geo.js": "./js/geo.js?v=4b1f4bc46d",
+    "./js/gorge.js": "./js/gorge.js?v=4b1f4bc46d",
+    "./js/growth.js": "./js/growth.js?v=4b1f4bc46d",
+    "./js/hex.js": "./js/hex.js?v=4b1f4bc46d",
+    "./js/hurry.js": "./js/hurry.js?v=4b1f4bc46d",
+    "./js/judge-weights.js": "./js/judge-weights.js?v=4b1f4bc46d",
+    "./js/judge.js": "./js/judge.js?v=4b1f4bc46d",
+    "./js/keeper.js": "./js/keeper.js?v=4b1f4bc46d",
+    "./js/ladder-set.js": "./js/ladder-set.js?v=4b1f4bc46d",
+    "./js/ladders.js": "./js/ladders.js?v=4b1f4bc46d",
+    "./js/levels.js": "./js/levels.js?v=4b1f4bc46d",
+    "./js/main.js": "./js/main.js?v=4b1f4bc46d",
+    "./js/marks.js": "./js/marks.js?v=4b1f4bc46d",
+    "./js/music.js": "./js/music.js?v=4b1f4bc46d",
+    "./js/named.js": "./js/named.js?v=4b1f4bc46d",
+    "./js/netplay.js": "./js/netplay.js?v=4b1f4bc46d",
+    "./js/online.js": "./js/online.js?v=4b1f4bc46d",
+    "./js/orders.js": "./js/orders.js?v=4b1f4bc46d",
+    "./js/pebble.js": "./js/pebble.js?v=4b1f4bc46d",
+    "./js/pixel.js": "./js/pixel.js?v=4b1f4bc46d",
+    "./js/props.js": "./js/props.js?v=4b1f4bc46d",
+    "./js/puzzle-worker.js": "./js/puzzle-worker.js?v=4b1f4bc46d",
+    "./js/puzzles.js": "./js/puzzles.js?v=4b1f4bc46d",
+    "./js/raise.js": "./js/raise.js?v=4b1f4bc46d",
+    "./js/reasons.js": "./js/reasons.js?v=4b1f4bc46d",
+    "./js/record.js": "./js/record.js?v=4b1f4bc46d",
+    "./js/reedplan.js": "./js/reedplan.js?v=4b1f4bc46d",
+    "./js/reeds.js": "./js/reeds.js?v=4b1f4bc46d",
+    "./js/ring.js": "./js/ring.js?v=4b1f4bc46d",
+    "./js/runners.js": "./js/runners.js?v=4b1f4bc46d",
+    "./js/safely.js": "./js/safely.js?v=4b1f4bc46d",
+    "./js/score.js": "./js/score.js?v=4b1f4bc46d",
+    "./js/setter.js": "./js/setter.js?v=4b1f4bc46d",
+    "./js/sightings.js": "./js/sightings.js?v=4b1f4bc46d",
+    "./js/solve.js": "./js/solve.js?v=4b1f4bc46d",
+    "./js/spot.js": "./js/spot.js?v=4b1f4bc46d",
+    "./js/sprites.js": "./js/sprites.js?v=4b1f4bc46d",
+    "./js/stage.js": "./js/stage.js?v=4b1f4bc46d",
+    "./js/strings.js": "./js/strings.js?v=4b1f4bc46d",
+    "./js/structures.js": "./js/structures.js?v=4b1f4bc46d",
+    "./js/taps.js": "./js/taps.js?v=4b1f4bc46d",
+    "./js/telling.js": "./js/telling.js?v=4b1f4bc46d",
+    "./js/textures.js": "./js/textures.js?v=4b1f4bc46d",
+    "./js/three.js": "./js/three.js?v=4b1f4bc46d",
+    "./js/timber.js": "./js/timber.js?v=4b1f4bc46d",
+    "./js/tour.js": "./js/tour.js?v=4b1f4bc46d",
+    "./js/trail.js": "./js/trail.js?v=4b1f4bc46d",
+    "./js/tunes.js": "./js/tunes.js?v=4b1f4bc46d",
+    "./js/wildlife.js": "./js/wildlife.js?v=4b1f4bc46d",
+    "./js/world.js": "./js/world.js?v=4b1f4bc46d"
   }
 }
 </script>
-<script type="module" src="js/main.js?v=4e3b4ba130"></script>
+<script type="module" src="js/main.js?v=4b1f4bc46d"></script>
 <!-- stamp: end -->
 </body>
 </html>
