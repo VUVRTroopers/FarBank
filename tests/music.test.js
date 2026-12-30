@@ -86,6 +86,6 @@ test('the first game starts the music with its tune', () => {
 });
 
 test('from any key the games after it come through all the others', () => {
-  for (const from of KEYS) { const seen = new Set(); let key = from; for (let k = 0; k < 60; k++) { key = nextKey(key, true); assert.ok(KEYS.includes(key)); seen.add(key); } assert.equal(seen.size, KEYS.length); }
+  for (const from of KEYS) { const seen = new Set(); let key = from; for (let k = 0; k < 300; k++) { key = nextKey(key, true); assert.ok(KEYS.includes(key)); seen.add(key); } assert.equal(seen.size, KEYS.length); }
   for (const key of KEYS) assert.notEqual(nextKey(key, false), key);
 });

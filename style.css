@@ -493,8 +493,10 @@ dialog.menu[inert] { z-index: 36; }
 .turns-list button:hover { background: #ecdab4; }
 .turns-list button:focus-visible { outline: 3px solid var(--red); outline-offset: 1px; }
 .turns-list .tn-move { font-weight: 700; white-space: nowrap; }
+.turns-list .tn-move .px-mark { width: 14px; height: 13px; margin-right: 6px; vertical-align: -1px; }     /* whose move, where it could be either's */
 .turns-list .tn-why { line-height: 1.25; }
 .turns-list .tn-odds { font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--red-d); font-weight: 600; }
+.turns-list .stone .tn-odds { color: var(--blue-d); }
 .turns-list .tn-empty { font-size: 14px; color: var(--ink-soft); padding: 2px 0; }
 
 /* ---- online: the lobby in the menu, the waiting card, an absent player ---------------------- */
@@ -836,6 +838,8 @@ fieldset.seg:disabled { opacity: 0.45; }
 }
 /* the pegs go under what they say */
 @media (max-width: 560px) {
+  .turns-list button { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; padding: 5px 9px 7px; }       /* the words get the whole width, under the move */
+  .turns-list .tn-why { grid-area: 2 / 1 / auto / -1; }
   .solved .wide { display: none; }
   .solved .result-actions { flex-wrap: nowrap; }
   .solved .wbtn { padding-left: 12px; padding-right: 12px; }

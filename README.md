@@ -64,7 +64,7 @@ The depth is in shapes like the one Hex players call a *bridge*: two pieces that
   - **Win bar:** a bar under the turn sign shows each side's chances as you play.
   - **Slip notes:** a move that throws yours away gets a short note saying what it missed ("The Mason had cut into your bridge between c4 and e3: it needed answering at d3"). Take it back to try again, or have the better move marked.
   - **Spots:** lights up the strong moves, brightest for the best.
-  - **Where it turned:** after the game, your three biggest swings, each a tap away in the review.
+  - **Where it turned:** after the game, your three biggest swings, each a tap away in the review. In a game between two people, online or on one device, and in any game you watched or opened, it shows the three biggest by either side.
   - **Hints:** they come from a search as strong as the Master's, with or without the coach, and say why ("it bridges to your deck on d6", "it blocks the Mason from a distance").
   - **Ladders:** the race along an edge where every step has to be answered, and whoever has a piece waiting at the end wins. It's what separates good players from very good ones. The coach reads each one to its end, tells you where it gets home or runs out, and draws the run on the board, step by step.
   - **Cells you can find:** when he names a cell, such as d3, it lights up on the board as he says it, with its name on it: red for the Woodsman's, blue for the Mason's, gold for an empty one. Tap the word to pick it out again.

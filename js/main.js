@@ -1288,6 +1288,7 @@ function undo() {
   if (vsCpu()) app.aided.add('undo');
   const c = app.coach;
   c.gen++; c.judging = null; c.ponder = null; c.turns = null;
+  turnsButtonIdle();
   hideNote();
   setHeat(false);
   $('turns').hidden = true;
@@ -1518,7 +1519,7 @@ function tipFor(name) {
 function slipWords(n, e) {
   const why = explain(e.cells, n, e.p, e.best);
   const slip = critique(e.cells, n, e.p, e.move, e.best, e.lastQ);
-  const say = text => (recorded() ? aboutThem(text, e.p) : text);
+  const say = text => (e.p === humanSide() ? text : aboutThem(text, e.p));
   if (slip && slip.kind === 'cut' && slip.cell === e.best) return { text: say(slip.text), why, slip, tip: slip.tip };
   const text = `${slip ? slip.text + ' ' : ''}${fill(SAY.better, { here: cellName(n, e.best), why: why.text })}`;
   return { text: say(text), why, slip, tip: (slip && slip.tip) || why.tip };
@@ -1653,77 +1654,90 @@ async function hint() {
   }
 }
 
-// ---- where it turned: the player's biggest swings in a finished game ---------------------------
+// ---- where it turned: the biggest swings in a finished game -------------------------------------
 
-// The player's moves the coach can judge: every build, bar an opening made under the swap rule.
-function judgedPlies(g, p) {
+// Whose swings to look for: the player's own against the computer, and in any other game both sides'.
+const TWO_SIDED = ['local', 'online', 'watch', 'record', 'spectate'];
+const bothTurn = () => !!app.used && TWO_SIDED.includes(app.used.mode);
+const turnsSides = () => (vsCpu() ? [humanSide()] : bothTurn() && app.game && app.game.n <= 13 ? [WOOD, STONE] : []);
+
+// Their moves the coach can judge: every build, bar an opening made under the swap rule.
+function judgedPlies(g, sides) {
   const out = [];
   for (let k = firstOwn(); k < g.moves.length; k++) {
     const m = g.moves[k];
-    if (m.player === p && m.kind === 'place' && !(k === 0 && g.swapRule)) out.push(k);
+    if (sides.includes(m.player) && m.kind === 'place' && !(k === 0 && g.swapRule)) out.push(k);
   }
   return out;
 }
-
-// Whose swings to look for: this player's, or in a saved game those of the side that lost it.
-const turnsSide = () => (vsCpu() ? humanSide() : recorded() && app.game && app.game.over && app.game.n <= 13 ? other(app.game.winner) : 0);
 
 function turnsButtonIdle() { const b = $('res-turns'); b.disabled = false; b.textContent = 'Where it turned'; }
 
 // Fill in what the coach didn't see during play, then show the three biggest swings on the result card.
 async function whereItTurned() {
-  const g = app.game, p = turnsSide();
-  if (!g || !g.over || !p || app.coach.turns) return;
+  const g = app.game;
+  if (!g || !g.over || app.coach.turns) return;
   const gen = app.coach.gen;
-  const plies = judgedPlies(g, p);
+  const plies = judgedPlies(g, turnsSides());
   const missing = plies.filter(k => !app.coach.log[k]);
   const btn = $('res-turns');
   if (missing.length) {
     btn.disabled = true;
     app.coach.turns = 'working';
-    // the chance of the side to move before each move it lacks, and after it (the reply's position)
+    // the chance of the side to move before each move it lacks, and after it (the reply's position). A
+    // finished crossing is certain; after a last move that ended nothing, the board still has to be read
+    const end = g.moves.length, won = g.reason === 'connect';
     const need = new Set();
-    for (const k of missing) { need.add(k); if (k + 1 < g.moves.length) need.add(k + 1); }
+    for (const k of missing) { need.add(k); if (k + 1 < end || !won) need.add(k + 1); }
     const order = [...need].sort((a, b) => a - b);
-    const posAt = k => ({ n: g.n, cells: g.cellsAt(k), toMove: g.moves[k].player });
+    const posAt = k => ({ n: g.n, cells: g.cellsAt(k), toMove: k < end ? g.moves[k].player : other(g.moves[end - 1].player) });
     const values = new Map();
     let res;
     try {
       res = await coach.goOver(order.map(posAt), (i, r) => {
         values.set(order[i], r);
+        if (app.game !== g || app.coach.gen !== gen) return;        // undone, or a new game, while he was at it
         btn.textContent = `Going over it… ${Math.round(((i + 1) / order.length) * 100)}%`;
       }, () => app.game !== g || app.coach.gen !== gen);
     } catch { res = null; }
     if (app.game !== g || app.coach.gen !== gen) return;
     if (!res) { app.coach.turns = null; turnsButtonIdle(); toast('Couldn\'t go over the game this time.'); return; }
     for (const k of missing) {
-      const r0 = values.get(k), r1 = values.get(k + 1), m = g.moves[k];
+      const r0 = values.get(k), r1 = values.get(k + 1), m = g.moves[k], p = m.player;
       if (!r0) continue;
-      const after = k + 1 >= g.moves.length ? (g.winner === p ? 1 : 0) : r1 ? 1 - r1.value : r0.value;
+      const after = k + 1 >= end && won ? 1 : r1 ? 1 - r1.value : r0.value;
       app.coach.log[k] = { ply: k, p, move: m.cell, before: r0.value, after, best: r0.best, cells: g.cellsAt(k), lastQ: k > 0 && g.moves[k - 1].kind === 'place' ? g.moves[k - 1].cell : -1 };
     }
   }
   app.coach.turns = plies.map(k => app.coach.log[k]).filter(Boolean);
   btn.hidden = true; turnsButtonIdle();
-  renderTurns();
+  renderTurns(true);
 }
 
-function renderTurns() {
+// `fresh` when they have just been found, to bring them into view.
+function renderTurns(fresh = false) {
   const g = app.game, list = app.coach.turns;
   if (!g || !Array.isArray(list)) { $('turns').hidden = true; return; }
   const swings = list.filter(e => e.best >= 0 && e.best !== e.move && e.before - e.after >= 0.08)
     .sort((a, b) => (b.before - b.after) - (a.before - a.after)).slice(0, 3).sort((a, b) => a.ply - b.ply);
-  const won = g.winner === turnsSide(), lost = !!app.fork && list.length && list[0].before < 0.2;      // a try can start in deep water
+  const both = bothTurn(), you = humanSide(), won = g.winner === you, lost = !!app.fork && list.length && list[0].before < 0.2;      // a try can start in deep water
+  const none = won && !both ? 'No big swings: every move held up. Well played!'
+    : lost ? 'No slips from you: it was nearly lost when you took over.'
+      : `No single big slip: ${won ? 'you' : both ? `the ${NAME[g.winner]}` : 'the computer'} pulled ahead a little at a time.`;
   $('turns-note').textContent = swings.length ? 'Tap one to see it' : '';
   paintArt($('turns-face'), faceArt(swings.length ? 'plain' : won ? 'glad' : 'nod'), faceUnit()());
-  $('turns-list').innerHTML = !swings.length
-    ? `<li class="tn-empty">${won ? 'No big swings: every move held up. Well played!' : lost ? 'No slips from you: it was nearly lost when you took over.' : `No single big slip: the ${recorded() ? NAME[g.winner] : 'computer'} pulled ahead a little at a time.`}</li>`
+  const html = !swings.length ? `<li class="tn-empty">${none}</li>`
     : swings.map(e => {
-      const words = slipWords(g.n, e);
-      return `<li><button type="button" data-turn="${e.ply}"><span class="tn-move">Move ${e.ply + 1} · ${esc(cellName(g.n, e.move))}</span>` +
+      const words = slipWords(g.n, e), who = both ? `${mark(KIND[e.p])}<span class="sr-only">${NAME[e.p]}, </span>` : '';
+      return `<li><button type="button" class="${both ? KIND[e.p] : ''}" data-turn="${e.ply}"><span class="tn-move">${who}Move ${e.ply + 1} · ${esc(cellName(g.n, e.move))}</span>` +
         `<span class="tn-why">${esc(words.text)}</span><span class="tn-odds">${pct(e.before)} → ${pct(e.after)}</span></button></li>`;
     }).join('');
+  // an online game's card is brought up to date with every word from the other player: leave a list that is
+  // already right alone, under a finger or not
+  const ul = $('turns-list');
+  if (ul.said !== html) { ul.said = html; ul.innerHTML = html; }
   $('turns').hidden = false;
+  if (!fresh) return;
   measureAndLayout(true);
   $('turns').scrollIntoView({ block: 'nearest' });       // the card itself scrolls on a short screen
 }
@@ -3427,9 +3441,9 @@ function showResult() {
   again.hidden = spectating();         // the next game of their match, if they play one, comes by itself
   $('res-leave').hidden = !net && !spectating();
   if (net) updateRematch();
-  // against the computer: where the game turned, at once if the coach saw every move, else on request
-  const p = turnsSide(), judged = p ? judgedPlies(g, p) : [];
-  $('res-turns').hidden = !judged.length || !!app.coach.turns;
+  // where the game turned: at once if the coach saw every move, else on request
+  const judged = judgedPlies(g, turnsSides());
+  $('res-turns').hidden = !judged.length || Array.isArray(app.coach.turns);       // while he goes over it, it says how far he is
   if (Array.isArray(app.coach.turns)) renderTurns();
   else $('turns').hidden = true;
   if (judged.length && !app.coach.turns && judged.every(k => app.coach.log[k])) whereItTurned();
