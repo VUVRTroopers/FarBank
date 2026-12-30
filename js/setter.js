@@ -1,9 +1,10 @@
-// Sets the puzzles: asks for them to be made, in a worker of their own, and keeps the next one of a kind in
-// hand, so there is hardly ever a wait. Those in hand, and the marks of those already played, are kept
-// between visits.
+// Sets the puzzles: takes one from the stock (stock.js) where there is one, or asks for it to be made, in a
+// worker of their own, and keeps the next one of a kind in hand, so there is hardly ever a wait. Those in hand,
+// and the marks of those already played, are kept between visits.
 
 import { createPuzzler, puzzleKey, GRADES } from './puzzles.js';
 import { loadCoachJudge } from './judge.js';
+import { pick } from './stock.js';
 
 const KEY = 'farbank-puzzles', KNOWN = 400, IN_HAND = 16;
 const GRADING = 2;             // goes up when the grades change what they ask for: those in hand are then made anew
@@ -24,8 +25,9 @@ export function readPuzzle(q) {
 }
 
 export class Setter {
-  constructor(store = globalThis.localStorage) {
+  constructor(store = globalThis.localStorage, stock = null) {
     this.store = store;
+    this.stock = stock;          // in place of the game's own stock, for testing
     this.worker = null;
     this.workerOk = typeof Worker !== 'undefined';
     this.seq = 0;
@@ -91,13 +93,17 @@ export class Setter {
     if (this.making && this.making.kind === k) return this.making.promise;
     if (this.making) this.cancel();
     const mine = this.making = { kind: k, promise: null };
-    mine.promise = this.ask('make', { n, grade, known: this.known }).then(q => {
+    mine.promise = this.kept(n, grade).then(q => q || (this.making === mine ? this.ask('make', { n, grade, known: this.known }) : null)).then(q => {
       if (this.making === mine) this.making = null;
       if (q) { this.hand.set(k, q); this.save(); }
       return q;
     }, err => { if (this.making === mine) this.making = null; throw err; });
     mine.promise.catch(() => {});
     return mine.promise;
+  }
+  // One from the stock that hasn't come up yet, or null.
+  async kept(n, grade) {
+    try { const q = await pick(n, grade, this.known, this.stock); return q && readPuzzle(q); } catch { return null; }
   }
   has(n, grade) { return this.hand.has(kind(n, grade)); }
 
