@@ -281,7 +281,7 @@ The config values are public by design; the database rules are what keep the dat
 ## Credits
 
 - Hex was invented by Piet Hein in 1942 and, independently, by John Nash in 1948.
-- Rendering by [three.js](https://threejs.org/). Lettering in [Pixelify Sans](https://fonts.google.com/specimen/Pixelify+Sans) by the Pixelify Sans Project Authors, under the SIL Open Font License ([`fonts/OFL.txt`](fonts/OFL.txt)). FarBank's copy has a redrawn 2 and 5, so they can't be taken for S or 8; [`tools/redraw-digits.py`](tools/redraw-digits.py) makes it.
+- Rendering by [three.js](https://threejs.org/). Lettering in [Pixelify Sans](https://fonts.google.com/specimen/Pixelify+Sans) by the Pixelify Sans Project Authors, under the SIL Open Font License ([`fonts/OFL.txt`](fonts/OFL.txt)). FarBank's copy has a redrawn 2, 5 and 7, so they can't be taken for S, 8 or 1, and a dotted j that keeps clear of the 1 in a cell's name; [`tools/redraw-digits.py`](tools/redraw-digits.py) makes it.
 - For more on the game: [Hex on Wikipedia](https://en.wikipedia.org/wiki/Hex_(board_game)), Ryan Hayward's [Hex page](https://webdocs.cs.ualberta.ca/~hayward/hex/), and *Hex: The Full Story* by Ryan Hayward and Bjarne Toft.
 
 ## Licence

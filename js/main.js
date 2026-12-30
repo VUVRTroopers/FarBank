@@ -4,7 +4,7 @@
 import { Stage, PIXEL_TARGETS } from './stage.js';
 import { Sound } from './audio.js';
 import { Brain } from './brain.js';
-import { HexGame, WOOD, STONE, EMPTY, cellName, other } from './hex.js';
+import { HexGame, WOOD, STONE, EMPTY, cellName, neighbours, other } from './hex.js';
 import { drawEmblem, icon, mark, mug, markArt, paintArt, climbArt, pipArt } from './sprites.js';
 import { initControls, showControls } from './controls.js';
 import { TOP, levelName, readLevel } from './levels.js';
@@ -28,6 +28,8 @@ import { Hurry, urgency } from './hurry.js';
 import { GRADES } from './puzzles.js';
 import { Setter } from './setter.js';
 import { Solve } from './solve.js';
+import { spotFor } from './spot.js';
+import { cellsNamed, Plates } from './named.js';
 import { Tour, SIZE as TOUR_SIZE, position as tourPosition } from './tour.js';
 
 const $ = id => document.getElementById(id);
@@ -130,12 +132,34 @@ function toast(msg, ms = 2800) {
   const t = $('toast');
   teller.hush(t);
   t.classList.remove('spoken');
+  unname();
   t.textContent = msg;
   t.classList.add('show');
+  placeToast();
   clearTimeout(toastTimer);
   toastTimer = setTimeout(hideToast, ms);
 }
-function hideToast() { teller.hush($('toast')); $('toast').classList.remove('show'); }
+function hideToast() {
+  const t = $('toast');
+  teller.hush(t); t.classList.remove('show');
+  if (app.naming === t) unname();
+}
+
+// A message goes where there is room for it beside the board, near the sign (spot.js).
+function placeToast() {
+  const t = $('toast'), board = stage && !$('hud').hidden && stage.boardShape();
+  t.removeAttribute('style');
+  if (!board || !t.classList.contains('show')) return;
+  const bar = restingBox($('hud').querySelector('.bar')).bottom, sign = restingBox($('sign')), under = signBox();
+  const seen = el => !el.hidden && el.offsetWidth > 0;
+  const boxes = [sign, under, ...[$('card-1'), $('card-2'), $('ledger'), $('coach-note'), $('result'), $('solved'), $('hud').querySelector('.tools')].filter(seen).map(restingBox)];
+  const widths = [0, 340, 290, 240];
+  const sizes = widths.map(w => () => { t.style.maxWidth = w ? `${w}px` : ''; return { w: Math.ceil(t.getBoundingClientRect().width), h: t.offsetHeight }; });
+  const at = spotFor(sizes, { W: innerWidth, H: innerHeight, top: under.bottom + 9, bar, boxes, board });
+  const hud = $('hud').getBoundingClientRect();
+  t.classList.toggle('over', at.over);
+  Object.assign(t.style, { maxWidth: widths[at.size] ? `${widths[at.size]}px` : '', left: `${at.x - hud.left}px`, top: `${at.y - hud.top}px`, transform: 'none' });
+}
 
 function loadLocal() {
   try { const raw = localStorage.getItem(STORE_KEY); return raw ? JSON.parse(raw) : null; } catch { return null; }
@@ -677,7 +701,7 @@ async function setUpGame(setup, opts) {
     if (app.game !== g || app.startTok !== startTok) return;
   }
   stage.cast.wood.goHome(); stage.cast.stone.goHome();
-  board.setHint(-1);
+  dim(board);
   updateCards();
   if (opts.puzzle) {
     g = await layPuzzle(opts.puzzle, () => app.startTok === startTok);
@@ -901,7 +925,7 @@ function playMove(cell) {
   if (app.seats[p] === 'human') { hideNote(); setHeat(false); }
   if (before) safely('The coach', () => judgeMove(g, before, cell, ply, lastQ));
   drawMove(board => {
-    board.setHint(-1);
+    dim(board);
     board.place(cell, p);
     board.setLastMove(cell);
     if (app.cursor === cell) board.setHover(-1, p, false);
@@ -924,7 +948,7 @@ function doSwap() {
   hideNote();
   setHeat(false);
   drawMove(board => {
-    board.setHint(-1);
+    dim(board);
     board.swap(m.from, m.to);
     board.setLastMove(m.to);
   });
@@ -1280,7 +1304,7 @@ function undo() {
     if (g.cells[i] !== EMPTY) board.place(i, g.cells[i], { fast: true });
   }
   board.setLastMove(g.lastCell);
-  board.setHint(-1);
+  dim(board);
   c.log.length = Math.min(c.log.length, g.moves.length);
   announce('Move taken back.');
   updateLight();
@@ -1407,7 +1431,9 @@ function coachSays(text, mood = 'plain') {
   t.classList.add('spoken', 'show');
   t.replaceChildren(bubbleFace, bubbleWords);
   const takes = tells(text, mood, bubbleWords, bubbleFace.firstChild);
-  toastTimer = setTimeout(hideToast, Math.min(9000, Math.max(3600, 1800 + 55 * text.length)) + takes * 0.6);
+  placeToast();
+  const looks = 500 * bubbleWords.querySelectorAll('.key').length;        // to the board and back
+  toastTimer = setTimeout(hideToast, Math.min(9000, Math.max(3600, 1800 + 55 * text.length)) + looks + takes * 0.6);
   announce(text);
 }
 
@@ -1416,7 +1442,35 @@ const smallScreen = matchMedia('(max-width: 760px), (max-height: 520px)');
 const faceUnit = (big = false) => () => (smallScreen.matches ? 1.7 : big ? 2.4 : 2);
 function tells(text, mood, words, face, { big = false, wait, told, marks, reach } = {}) {
   if (stage) stage.speaks(mood);
+  unname();
+  if (!marks && stage && app.game) {                    // the cells he names light up as he says them
+    marks = cellsNamed(app.game.n, text);
+    const card = app.naming = words.closest('.toast, .coach-note, .result');
+    reach = ({ cell, name }, el) => {
+      el.classList.add('cell', 'lit', nameCell(cell, name));
+      el.addEventListener('click', () => { if (app.naming === card) nameCell(cell, name); });
+    };
+  }
   return teller.tell({ text, mood, words, face, unit: faceUnit(big), wait, told, marks, reach });
+}
+
+// Light up a cell with its name on it, in its owner's colour: hands back which that is.
+function nameCell(cell, name) {
+  const board = stage.board, look = KIND[board.cells[cell]] || 'gold';
+  board.nameCell(cell);
+  app.plates ||= new Plates($('plates'), c => stage.cellOnScreen(c), c => neighbours(stage.board.n, c).filter(b => stage.board.cells[b]));
+  app.plates.add(cell, name, look);
+  return look;
+}
+// The coach's marks off the board, bar the cells of a note that is still to be answered.
+function dim(board) {
+  board.setHint(-1);
+  if (app.naming !== $('coach-note')) unname();
+}
+function unname() {
+  app.naming = null;
+  if (stage && stage.board) stage.board.nameCell(null);
+  if (app.plates) app.plates.clear();
 }
 
 // The move the coach would make, marked on the board, and the ladder it is about if it is one.
@@ -1483,6 +1537,7 @@ function hideNote(layout = true) {
   app.coach.note = null;
   if ($('coach-note').hidden) return;
   teller.hush($('coach-note'));
+  if (app.naming === $('coach-note')) unname();
   $('coach-note').hidden = true;
   $('hud').classList.remove('noting');
   if (layout) measureAndLayout(true);
@@ -1660,6 +1715,7 @@ function renderTurns() {
     }).join('');
   $('turns').hidden = false;
   measureAndLayout(true);
+  $('turns').scrollIntoView({ block: 'nearest' });       // the card itself scrolls on a short screen
 }
 
 // Step back to the position before a swing, with the better move marked.
@@ -1670,6 +1726,7 @@ function showTurn(ply) {
   showPly(ply);
   const { text, why, slip } = slipWords(g.n, e);
   pointOut(e.best, why.run || (slip && slip.run));
+  for (const c of [e.move, e.best]) nameCell(c, cellName(g.n, c));
   setSign(`Move ${ply + 1}: ${cellName(g.n, e.best)} was better than ${cellName(g.n, e.move)}`, KIND[e.p], { swing: false });
   announce(`Move ${ply + 1}. ${text}`);
 }
@@ -1884,7 +1941,7 @@ async function showWaiting() {
   const board = stage.board;
   board.clearVictory();
   board.sync(new Int8Array(s.n * s.n));
-  board.setLastMove(-1); board.setHint(-1);
+  board.setLastMove(-1); dim(board);
   stage.cast.wood.goHome(); stage.cast.stone.goHome();
   updateLight();
   updateWait();
@@ -1977,7 +2034,7 @@ function replaceGame(truth) {
     if (truth.cells[i] !== EMPTY) board.place(i, truth.cells[i], { fast: true });
   }
   board.setLastMove(truth.lastCell);
-  board.setHint(-1);
+  dim(board);
   updateLight();
   updateLedger();
   if (truth.over) { app.phase = 'over'; updateCards(); updateTools(); endGame(); } else nextTurn();
@@ -2481,7 +2538,7 @@ function showGoal() {
 // Whatever comes after a puzzle, nothing of it stays: not its goal, its hints or its last words, nor its hold
 // on the board while a move is being judged.
 function dropPuzzle() {
-  if (app.puzzle) { stage.board.setHint(-1); hideToast(); }
+  if (app.puzzle) { dim(stage.board); hideToast(); }
   app.puzzle = null;
   showGoal();
 }
@@ -2496,7 +2553,7 @@ async function solveMove(cell) {
   clearPending(); setHeat(false);
   hideToast();
   drawMove(board => {
-    board.setHint(-1);
+    dim(board);
     board.place(cell, p);
     board.setLastMove(cell);
     if (app.cursor === cell) board.setHover(-1, p, false);
@@ -2905,7 +2962,7 @@ function showPly(k) {
     stage.cast.wood.goHome(); stage.cast.stone.goHome();
   }
   app.review = k;
-  board.setHint(-1);
+  dim(board);
   if (!step) board.sync(g.cellsAt(k));
   else if (k > from) board.place(step.cell, step.player, { fast: true });
   else board.remove(step.cell, { fast: true });
@@ -2915,6 +2972,7 @@ function showPly(k) {
   setSign(k ? `Move ${k} of ${g.moves.length}` : 'Before the first move', m ? KIND[m.player] : null, { swing: false });
   updateLight();
   updateLedger();
+  updateTools();                         // nothing to take back while looking over the moves
   const cur = $('ledger-list').querySelector('.current');
   cur && cur.scrollIntoView({ block: 'nearest' });
 }
@@ -2925,7 +2983,8 @@ function exitReview(restore) {
   const g = app.game, board = stage && stage.board;
   const step = restore && g ? stepMove(app.review, g.moves.length) : null;
   app.review = -1;
-  if (board) board.setHint(-1);
+  if (board) dim(board);
+  updateTools();
   if (!restore || !g) return;
   if (step) board.place(step.cell, step.player, { fast: true });
   else board.sync(g.cells);
@@ -2977,7 +3036,7 @@ async function endGame() {
   setHeat(false);
   showOdds(false);
   stage.board.setHover(-1, WOOD, false);
-  stage.board.setHint(-1);
+  dim(stage.board);
   const w = g.winner;
   earnMark(g, w);
   updateCards(); updateTools();
@@ -3515,6 +3574,7 @@ function measureAndLayout(smooth = false, ifChanged = false) {
   if (!stage) return;
   const W = innerWidth, H = innerHeight;
   const hud = $('hud'), safe = safeInsets();
+  let ended = false;
   let ins = { top: 24 + safe.top, bottom: 24 + safe.bottom, left: 12 + safe.left, right: 12 + safe.right };
   if (!hud.hidden) {
     const r = el => el.getBoundingClientRect();
@@ -3541,7 +3601,12 @@ function measureAndLayout(smooth = false, ifChanged = false) {
         if (cr.left < W * 0.62 && cr.right > W * 0.38) top = Math.max(top, cr.bottom);
       }
       ins.top = top + 10;
-      ins.bottom = H - result.offsetTop + 10;
+      ended = true;
+      const at = restingBox(result);
+      if (at.width < W * 0.5 && at.left > W * 0.5) {        // at the side, on a phone on its side
+        ins.right = W - at.left + 16;
+        ins.bottom = 14 + safe.bottom;
+      } else ins.bottom = H - at.top + 10;
     }
   }
   if (!$('tour').hidden) ins.bottom = H - $('tour').offsetTop + 12;     // the old man's card, wherever else things are
@@ -3551,10 +3616,14 @@ function measureAndLayout(smooth = false, ifChanged = false) {
   stage.cards = [$('card-1'), $('card-2')].map(c => { const b = restingBox(c); return { left: b.left, top: b.top, right: b.right, bottom: b.bottom }; });
   if (away) hud.hidden = true;
   const dpr = Math.min(devicePixelRatio || 1, 3);
-  const key = [W, H, dpr, ins.top, ins.bottom, ins.left, ins.right].map(v => Math.round(v * 4)).join();
+  // where the old man has a lot to say, room for it above the board if there is any
+  const headroom = !hud.hidden && !ended && $('coach-note').hidden && hud.matches('.coached, .solving') ? 76 : 0;
+  const key = [W, H, dpr, ins.top, ins.bottom, ins.left, ins.right, headroom].map(v => Math.round(v * 4)).join();
   if (ifChanged && key === app.layoutKey) return;
   app.layoutKey = key;
+  stage.headroom = headroom;
   stage.fit(W, H, dpr, ins, smooth);
+  placeToast();
 }
 
 // ---- start-up --------------------------------------------------------------------------------

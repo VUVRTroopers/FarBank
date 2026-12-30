@@ -16,6 +16,9 @@ export const WATER_Y = -2.2;
 export const KERB = { landIn: 0.277, landTop: -0.03, plankH: 0.05, kerbIn: 0.655, out: 0.83, base: -0.32, top: 0.19, capH: 0.035 };
 const BANK_CUT = SQ3 / 4 - (KERB.kerbIn + KERB.out) / 2;   // that line, as height()'s distance in from the board's side
 export const UPPER_WATER_Y = 2.0;
+// The land goes on past the part that is played and lived in, in bigger pieces: a small board on a tall
+// phone, or beside an open panel, shows a good deal of what lies around it. [left, right, back]
+const OUTER = { left: 22.5, right: 40.5, back: 18, step: 0.9 };
 const CLOUD_Y = -8.6;   // top of the cloud bank that fills the gorge below the lower falls
 const LIP = 0.3;        // the lower river ends this far back from the escarpment's edge
 // The upper cliff's edge runs along the board's upper edge (a lattice row), which lies at 30° to the
@@ -188,7 +191,7 @@ export class World {
     const X0 = -bw - 20, X1 = bw + 20, Z0 = -half - 28, Z1 = half + 16, step = 0.45;
     this.extent = { X0, X1, Z0, Z1 };
     this.buildTerrain(height, X0, X1, Z0, Z1, step);
-    this.buildWater(height, info, X0, X1, Z0, Z1, step);
+    this.buildWater(height, info);
     this.buildFalls(height, info);
     this.buildClouds(X0, X1, Z1);
     this.buildVegetation(height, info);
@@ -207,10 +210,18 @@ export class World {
   }
 
   buildTerrain(height, X0, X1, Z0, Z1, step) {
-    const nx = Math.ceil((X1 - X0) / step), nz = Math.ceil((Z1 - Z0) / step);
-    const H = new Float32Array((nx + 1) * (nz + 1));
-    for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) H[j * (nx + 1) + i] = height(X0 + i * step, Z0 + j * step);
-    this.grid = { H, nx, nz, X0, Z0, step };
+    const sample = (X0, Z0, nx, nz, step) => {
+      const H = new Float32Array((nx + 1) * (nz + 1));
+      for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) H[j * (nx + 1) + i] = height(X0 + i * step, Z0 + j * step);
+      return { H, nx, nz, X0, Z0, step };
+    };
+    // (even counts, so the outer land's bigger pieces meet this one's edges corner to corner)
+    const nx = 2 * Math.ceil((X1 - X0) / step / 2), nz = 2 * Math.ceil((Z1 - Z0) / step / 2);
+    const { H } = this.grid = sample(X0, Z0, nx, nz, step);
+    // the outer land, and the piece of it that this grid already covers
+    const o = OUTER, k = o.step, il = Math.round(o.left / k), ib = Math.round(o.back / k), iw = nx * step / k, ih = nz * step / k;
+    this.outer = sample(X0 - il * k, Z0 - ib * k, il + iw + Math.round(o.right / k), ib + ih, k);
+    this.outer.hole = { i0: il, j0: ib, i1: il + iw, j1: ib + ih };
     const pos = [], col = [], uv = [];
     const c = new THREE.Color();
     const GR = [0x3f7a33, 0x4d8c3a, 0x5c9c41, 0x6fae49].map(h => new THREE.Color(h));
@@ -284,21 +295,39 @@ export class World {
         quad(x0 + a * d, z0 + b * d, x0 + (a + 1) * d, z0 + (b + 1) * d, hs[k], hs[k + 1], hs[k + F + 1], hs[k + F + 2], (i * F + a + j * F + b) % 2);
       }
     }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    g.computeVertexNormals();
     if (!this.mat.terrain) {
       this.detail.repeat.set(1, 1);
       this.mat.terrain = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, map: this.detail });
     }
-    const mesh = new THREE.Mesh(g, this.mat.terrain);
-    mesh.receiveShadow = true;
-    mesh.castShadow = true;
-    mesh.name = 'terrain';
-    mesh.userData.tap = 'ground';
-    this.root.add(mesh);
+    const land = (name, castShadow) => {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      g.computeVertexNormals();
+      const mesh = new THREE.Mesh(g, this.mat.terrain);
+      mesh.receiveShadow = true;
+      mesh.castShadow = castShadow;
+      mesh.name = name;
+      mesh.userData.tap = 'ground';
+      this.root.add(mesh);
+      pos.length = col.length = uv.length = 0;
+    };
+    land('terrain', true);
+
+    // The outer land runs a little way in under the edge, sinking, so no gap shows where the two meet.
+    const O = this.outer, q = O.hole, IN = 2;
+    const sunk = (i, j) => {
+      const h = O.H[j * (O.nx + 1) + i], d = Math.min(i - q.i0, q.i1 - i, j - q.j0);
+      return d > 0 ? h - 0.3 * d : h;
+    };
+    for (let j = 0; j < O.nz; j++) for (let i = 0; i < O.nx; i++) {
+      if (i >= q.i0 + IN && i < q.i1 - IN && j >= q.j0 + IN) continue;
+      const h00 = sunk(i, j), h10 = sunk(i + 1, j), h01 = sunk(i, j + 1), h11 = sunk(i + 1, j + 1);
+      if (Math.max(h00, h10, h01, h11) < -23.5) continue;
+      quad(O.X0 + i * k, O.Z0 + j * k, O.X0 + (i + 1) * k, O.Z0 + (j + 1) * k, h00, h10, h01, h11, (i + j) % 2);
+    }
+    land('terrain-outer', false);
 
     // The abyss floor, far below, lost in mist.
     const abyss = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshBasicMaterial({ color: 0x2a3140 }));
@@ -309,6 +338,7 @@ export class World {
 
   heightAt(x, z) {
     const { H, nx, nz, X0, Z0, step } = this.grid;
+    if (x < X0 || z < Z0 || x > X0 + nx * step || z > Z0 + nz * step) return this.height(x, z);     // out on the outer land
     const fx = (x - X0) / step, fz = (z - Z0) / step;
     const i = clamp(Math.floor(fx), 0, nx - 1), j = clamp(Math.floor(fz), 0, nz - 1);
     const u = clamp(fx - i, 0, 1), v = clamp(fz - j, 0, 1);
@@ -316,16 +346,15 @@ export class World {
     return lerp(lerp(a, b, u), lerp(c, d, u), v);
   }
 
-  buildWater(height, info, X0, X1, Z0, Z1, step) {
-    const { H, nx } = this.grid;
+  buildWater(height, info) {
     // `under`: the river where the board stands over it, seen only while a board goes up or comes down (raise.js)
     const bodies = { low: { pos: [], depth: [] }, high: { pos: [], depth: [] }, under: { pos: [], depth: [] } };
-    const nz = this.grid.nz;
     const lip = x => this.zEsc(x) - LIP;   // the lower river's surface ends here; the lower falls start at it
     // The upper river ends on the line of the upper cliff's edge, through the upper falls' lip.
     const top = this.upperLip(height), V = UP_OUT;
     const toLip = (x, z) => { const o = (x - top.x) * V.x + (z - top.z) * V.z; return o > 0 ? [x - V.x * o, z - V.z * o] : [x, z]; };
-    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    for (const { H, nx, nz, X0, Z0, step, hole } of [this.grid, this.outer]) for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+      if (hole && i >= hole.i0 && i < hole.i1 && j >= hole.j0) continue;
       const x0 = X0 + i * step, z0 = Z0 + j * step, cx = x0 + step / 2, cz = z0 + step / 2;
       if (z0 > Math.min(lip(x0), lip(x0 + step)) - 0.02) continue;
       const { tN, tF, dU, dD } = info(cx, cz);
@@ -529,11 +558,12 @@ export class World {
   // opaque, drawn in a few flat tones, and drifts slowly downstream.
   buildClouds(X0, X1, Z1) {
     this.cloudMat = makeCloudMaterial();
-    const z0 = this.layout.half - 8, z1 = Z1 + 40;   // starts under the plateau, so it meets the cliff wherever it recedes
-    const g = new THREE.PlaneGeometry(X1 - X0 + 40, z1 - z0, 1, 1);
+    const z0 = this.layout.half - 14, z1 = Z1 + 40;   // starts under the plateau, so it meets the cliff wherever it recedes
+    const x0 = X0 - OUTER.left - 10, x1 = X1 + OUTER.right + 10;
+    const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0, 1, 1);
     g.rotateX(-Math.PI / 2);
     const m = new THREE.Mesh(g, this.cloudMat);
-    m.position.set((X0 + X1) / 2, CLOUD_Y, (z0 + z1) / 2);
+    m.position.set((x0 + x1) / 2, CLOUD_Y, (z0 + z1) / 2);
     m.name = 'cloud';
     m.layers.set(1);
     m.layers.enable(3);
@@ -636,6 +666,18 @@ export class World {
       if (!this.clearOfBoard(px, y, pz, s * 0.6, s * 0.4)) continue;
       rocks[i % 3].push([px, wet ? Math.max(y, WATER_Y - 0.25) : y, pz, s, r() * 6.28]);
       avoid.push([px, pz, s * 0.4]);
+    }
+    // the woods go on over the outer land (their own dice again)
+    const ro = rng(8642 + this.n), O = this.outer, OX1 = O.X0 + O.nx * O.step;
+    for (let z = O.Z0 + 1; z < Z1; z += 1.05) for (let x = O.X0 + 1; x < OX1 - 1; x += 1.05) {
+      if (x > X0 && x < X1 && z > Z0) continue;
+      const px = x + (ro() - 0.5) * 0.9, pz = z + (ro() - 0.5) * 0.9, dens = fbm(px * 0.11, pz * 0.11, 21), roll = ro(), big = 0.85 + ro() * 0.75, turn = ro() * 6.28, pine = ro() < 0.82;
+      if (roll > (dens > 0.47 ? 0.75 : dens > 0.38 ? 0.28 : 0.06) || pz > this.zEsc(px) - 0.9) continue;
+      const y = height(px, pz);
+      if (y < -0.6 || slope(px, pz) > 0.55) continue;
+      const { tN, tF, dU } = info(px, pz);
+      if (-dU - this.Lup > 0 && Math.abs(tN - tF) / 2 < 2.4) continue;          // not in the river
+      (pine ? pines : rounds).push([px, y - 0.05, pz, big, turn]);
     }
     const inst = (geo, list, color) => {
       if (!list.length) return;

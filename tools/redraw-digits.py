@@ -1,16 +1,23 @@
 #!/usr/bin/env python3
-"""Pixelify Sans with a clearer 2 and 5, for FarBank.
+"""Pixelify Sans with a clearer 2, 5 and 7, for FarBank.
 
 Pixelify Sans draws its digits like a seven-segment display: its 2 is a mirrored 5, and its 5 is
-almost exactly its S, so at small sizes 2, 5, S and 8 run together. This redraws just those two on
-the font's own pixel grid, at both ends of its weight axis (Regular 400 and Bold 700):
+almost exactly its S, so at small sizes 2, 5, S and 8 run together. Its 7 is its 1 drawn wider, hook
+and all, and passes for one. This redraws those three on the font's own pixel grid, at both ends of
+its weight axis (Regular 400 and Bold 700):
 
   2: the usual hooked top, then a stepped diagonal (drawn like the font's own z) down to a flat,
      square-cornered base.
   5: a flat top with square corners, a straight back down to a square corner at the waist, and
      the round lower bowl of the 3.
+  7: a flat top with no hook, and a stepped diagonal down from its right end to an upright foot in
+     the middle.
 
-Every other glyph, the spacing and the kerning stay as they are.
+It also takes back the kerning before a 1. The font tucks a 1 in under most letters, so far that in
+the name of a cell, such as j1 or a1, the two run together. And it gives the j a dot, like the i's:
+without one it is all hook.
+
+Every other glyph, the spacing and the rest of the kerning stay as they are.
 
     pip install fonttools brotli
     python3 tools/redraw-digits.py pixelify-sans-latin-wght-normal.woff2 fonts/pixelify-sans-latin.woff2
@@ -18,6 +25,7 @@ Every other glyph, the spacing and the kerning stay as they are.
 The source is the Latin subset of the variable font, as Google Fonts and @fontsource-variable/pixelify-sans
 (5.3.1) serve it. Pixelify Sans is under the SIL Open Font License 1.1: see fonts/OFL.txt.
 """
+import copy
 import sys
 from fontTools.ttLib import TTFont
 from fontTools.pens.ttGlyphPen import TTGlyphPen
@@ -64,25 +72,39 @@ FIVE = [
     ('Ri', 'Mb'), ('L', 'Mb'), ('L', 'T'), ('R', 'T'), ('R', 'Ti'), ('Li', 'Ti'), ('Li', 'Mt'),
     ('Rn', 'Mt'), ('Rn', 'Mn'), ('R', 'Mn'), ('R', 'Bn'), ('Rn', 'Bn'), ('Rn', 'B'),
 ]
+SEVEN = [
+    ('s2L', 'B'), ('s2L', 's2T'), ('s3L', 's2T'), ('s3L', 's3T'), ('Ri', 's3T'), ('Ri', 'Ti'), ('L', 'Ti'),
+    ('L', 'T'), ('R', 'T'), ('R', 'Rb'), ('s3R', 'Rb'), ('s3R', 's3B'), ('s2R', 's3B'), ('s2R', 'B'),
+]
+# The j as it is, and its dot: (Regular, Bold) points as they are.
+JAY = [
+    ((151, 149), (-13, -12)), ((151, 149), (78, 74)), ((60, 61), (78, 74)), ((60, 61), (179, 211)),
+    ((161, 188), (179, 211)), ((161, 188), (88, 125)), ((333, 326), (88, 125)), ((333, 326), (450, 467)),
+    ((434, 454), (450, 467)), ((434, 454), (78, 74)), ((343, 365), (78, 74)), ((343, 365), (-13, -12)),
+]
+DOT = [((333, 326), (530, 501)), ((333, 326), (631, 638)), ((434, 454), (631, 638)), ((434, 454), (530, 501))]
+CLOSEST = -20        # the most a 1 may be drawn in towards the letter or digit before it
 
 
 def points(path, w):
-    return [(X[x][w], Y[y][w]) for x, y in path]
+    return [(X.get(x, x)[w], Y.get(y, y)[w]) for x, y in path]
 
 
-def redraw(font, name, path):
+def redraw(font, name, *paths):
     glyf, gvar = font['glyf'], font['gvar']
     # read the old Bold variation while the old outline is still there (its point count decodes it)
     old = [t for t in gvar.variations.get(name, []) if t.axes == {'wght': (0.0, 1.0, 1.0)}]
     if len(old) != 1 or len(old[0].coordinates) != len(glyf[name].coordinates) + 4:
         raise SystemExit(f'{name}: expected one Bold variation covering every point')
     phantom = old[0].coordinates[-4:]
-    regular, bold = points(path, 0), points(path, 1)
+    regular, bold = ([p for path in paths for p in points(path, w)] for w in (0, 1))
     pen = TTGlyphPen(None)
-    pen.moveTo(regular[0])
-    for p in regular[1:]:
-        pen.lineTo(p)
-    pen.closePath()
+    for path in paths:
+        first, *rest = points(path, 0)
+        pen.moveTo(first)
+        for p in rest:
+            pen.lineTo(p)
+        pen.closePath()
     glyph = pen.glyph()
     glyph.recalcBounds(glyf)
     glyf[name] = glyph
@@ -93,6 +115,39 @@ def redraw(font, name, path):
     font['hmtx'][name] = (advance, glyph.xMin)
 
 
+# No letter or digit pulls the 1 after it in by more than CLOSEST.
+def loosen(font, one, before):
+    changed = 0
+    for lookup in font['GPOS'].table.LookupList.Lookup:
+        for st in lookup.SubTable:
+            if st.LookupType != 2:
+                continue
+            if st.Format == 1:
+                for left, pairs in zip(st.Coverage.glyphs, st.PairSet):
+                    for r in pairs.PairValueRecord:
+                        if left in before and r.SecondGlyph == one and r.Value1.XAdvance < CLOSEST:
+                            r.Value1.XAdvance = CLOSEST
+                            changed += 1
+                continue
+            # by classes: the 1 shares its with the T, so it gets one of its own. (An upright bar, classed with
+            # the H before it, loosens with it.)
+            right, left = st.ClassDef2.classDefs, st.ClassDef1.classDefs
+            if one not in right:
+                continue
+            old, new = right[one], st.Class2Count
+            right[one] = new
+            st.Class2Count += 1
+            for i, record in enumerate(st.Class1Record):
+                pair = copy.deepcopy(record.Class2Record[old])
+                record.Class2Record.append(pair)
+                members = {g for g in st.Coverage.glyphs if left.get(g, 0) == i}
+                if pair.Value1 and pair.Value1.XAdvance < CLOSEST and members & before:
+                    pair.Value1.XAdvance = CLOSEST
+                    changed += 1
+    if not changed:
+        raise SystemExit('expected kerning before the 1')
+
+
 def main(src, out):
     font = TTFont(src)
     if [a.axisTag for a in font['fvar'].axes] != ['wght']:
@@ -100,10 +155,13 @@ def main(src, out):
     cmap = font.getBestCmap()
     redraw(font, cmap[ord('2')], TWO)
     redraw(font, cmap[ord('5')], FIVE)
+    redraw(font, cmap[ord('7')], SEVEN)
+    redraw(font, cmap[ord('j')], JAY, DOT)
+    loosen(font, cmap[ord('1')], {g for u, g in cmap.items() if chr(u).isalnum()})
     names = font['name']
     for rec in names.names:
         if rec.nameID == 5:
-            names.setName(f'{rec.toUnicode()}; FarBank: 2 and 5 redrawn', 5, rec.platformID, rec.platEncID, rec.langID)
+            names.setName(f'{rec.toUnicode()}; FarBank: 2, 5 and 7 redrawn, j dotted, 1 not tucked in', 5, rec.platformID, rec.platEncID, rec.langID)
     font.flavor = 'woff2'
     font.save(out)
     print('wrote', out)

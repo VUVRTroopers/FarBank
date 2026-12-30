@@ -451,6 +451,7 @@ export class Board3D {
     this.lastRing = new THREE.Mesh(hexRing(HEX_R * 0.95, HEX_R * 0.86), this.mat.last);
     this.lastRing.visible = false; this.lastRing.renderOrder = 4; this.lastRing.layers.set(1);
     this.root.add(this.lastRing);
+    this.named = [];                               // the cells being talked about, see nameCell()
     this.ghost = {
       [WOOD]: new THREE.Mesh(this.geo.deck, this.mat.ghost[WOOD]),
       [STONE]: new THREE.Mesh(this.geo.tower, this.mat.ghost[STONE]),
@@ -563,6 +564,21 @@ export class Board3D {
     this.hintRing.visible = cell >= 0;
     if (!this.trail && (cell < 0 || !run)) return [];
     return safely('A ladder drawn out', () => (this.trail ||= new Trail(this)).show(cell >= 0 ? run : null, cell), []);
+  }
+
+  // The cells being talked about, each in a ring of its owner's colour (gold where nobody has built). Named
+  // again, a ring opens out and closes in once more. Null puts them all out.
+  nameCell(cell) {
+    if (cell === null) { for (const r of this.named) r.visible = false; return; }
+    let r = this.named.find(m => m.visible && m.userData.cell === cell) || this.named.find(m => !m.visible);
+    if (!r) {
+      r = new THREE.Mesh(this.named.geo ||= hexRing(HEX_R * 0.95, HEX_R * 0.8), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }));
+      r.renderOrder = 4; r.layers.set(1);
+      this.root.add(r); this.named.push(r);
+    }
+    r.userData.cell = cell; r.userData.in = 1;
+    r.material.color.setHex({ [WOOD]: 0xff8f4d, [STONE]: 0x7dbbff }[this.cells[cell]] || 0xffd873);
+    r.visible = true;
   }
 
   setLastMove(cell) {
@@ -1174,6 +1190,13 @@ export class Board3D {
       g.mesh.visible = g.on > 0;
       g.flare = Math.max(0, (g.flare || 0) - dt * 1.4);
       g.mesh.material.opacity = Math.min(1, g.on * (0.34 + 0.16 * breath(3.4) + 0.6 * g.flare));
+    }
+    for (const r of this.named) if (r.visible) {
+      const u = r.userData, [x, y, z] = this.cellPos(u.cell);
+      u.in = this.reduced ? 0 : Math.max(0, u.in - dt * 2.6);
+      r.position.set(x, y + (this.cells[u.cell] ? 0.066 : 0.016), z);
+      r.scale.setScalar(1 + 0.75 * u.in * u.in);
+      r.material.opacity = 1 - 0.5 * u.in;
     }
     if (this.lastRing.visible && this.last >= 0) {
       const [x, y, z] = this.cellPos(this.last);

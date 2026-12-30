@@ -63,6 +63,7 @@ export class Stage {
     // closer gives everything more pixels: the small things resolve instead of growing chunkier.
     this.base = null;                              // the fitted (whole-board) view, see layout()
     this.baseTween = null;
+    this.headroom = 0;                             // CSS px to leave above the board where there is room to spare
     this.zoom = { z: 1, ox: 0, oy: 0 };            // magnification, and the view centre's offset from the board's (view units)
     this.zoomGoal = null;                          // eased towards: { z, ox, oy } or { z, anchor }
     this.onZoom = null;                            // told when the view goes from whole-board to zoomed in, or back
@@ -113,6 +114,16 @@ export class Stage {
     return { w: x1 - x0, h: y1 - y0, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 };
   }
 
+  // The board's four corners, border and all, in view units.
+  outline(yaw) {
+    const n = this.n, L = this.board.layout, grow = 1 + 1.35 / (0.75 * (n - 1));
+    const cy = Math.cos(yaw), sy = Math.sin(yaw), se = Math.sin(CAMERA_ELEVATION), ce = Math.cos(CAMERA_ELEVATION);
+    return [[0, 0], [0, n - 1], [n - 1, n - 1], [n - 1, 0]].map(([r, c]) => {
+      const p = L.pos(r, c), x = p.x * grow, z = p.z * grow;
+      return { x: x * cy - z * sy, y: 0.4 * ce - (x * sy + z * cy) * se };
+    });
+  }
+
   // Fit the board in the space the HUD leaves, picking whichever camera turn gives bigger cells.
   // When the screen itself changes shape (a phone turned on its side) and the other turn now fits
   // better, the camera swings round to it, keeping any zoom on the same spot.
@@ -150,7 +161,11 @@ export class Stage {
     // Small tiles on a small screen, often in daylight, are the hardest to make out after dark: a phone gets
     // all of the evening's extra light, either way up, and a big screen a third of it.
     this.world.clarity = 0.35 + 0.65 * clamp((800 - Math.min(W, H)) / 380, 0, 1);
-    const s = pick.s * 1.02;
+    // Room to leave above the board's peak for what is said: where a slightly smaller board makes it, it is
+    // made. (The frame has some of its own up there, for tall pieces.)
+    const cap = pick.e.cy + pick.e.h / 2 - Math.max(...this.outline(pick.yaw).map(p => p.y));
+    const roomy = this.headroom ? (pick.e.h - cap) / Math.max(1, availH - this.headroom - 4) : 0;
+    const s = Math.max(pick.s * 1.02, roomy <= pick.s * 1.07 ? roomy : 0);
     // The art-pixel size follows the board's natural fit, so easing or zooming the view never changes it.
     const s0 = smooth && this.base ? this.base.s0 : s;
     const artPixel = target => Math.max(1, Math.round(dpr / (s0 * target)));
@@ -164,7 +179,14 @@ export class Stage {
     this.pr.setSize(W, H, dpr, P);
     const e = pick.e;
     // the fitted view: scale, the board's centre in view units and the free area's centre on screen
-    const to = { s, cx: e.cx, cy: e.cy, scx: ins.left + availW / 2, scy: ins.top + availH / 2, aw: availW, ah: availH, ew: e.w, eh: e.h, s0, W, H };
+    // On an upright screen the board's left side runs along the cliff, whose face is turned away: with room to
+    // spare at the sides (a panel is open), the board stands nearer the left, so the woods on its other side
+    // fill the screen instead of a strip of bare cloud.
+    const spare = (availW - e.w / s) / 2;
+    const lean = pick.yaw === PORTRAIT_YAW ? clamp(spare - Math.max(8, 0.3 / s), 0, availW * 0.24) : 0;
+    // With room to spare above and below, it stands low enough to leave that room above it.
+    const slack = (availH - e.h / s) / 2, drop = this.headroom ? clamp(this.headroom - cap / s - slack, 0, Math.max(0, slack - 4)) : 0;
+    const to = { s, cx: e.cx, cy: e.cy, scx: ins.left + availW / 2 - lean, scy: ins.top + availH / 2 + drop, aw: availW, ah: availH, ew: e.w, eh: e.h, s0, W, H };
     if (this.turn) {                               // the swing frames each step itself, towards this
       this.turn.fit = to;
       this.baseTween = null;
@@ -409,6 +431,20 @@ export class Stage {
     const cam = this.camera, w = this.view, s = w.s;
     const v = new THREE.Vector3(x, y, z).applyMatrix4(cam.matrixWorldInverse);
     return { x: (v.x - w.x) / s, y: this.cssH - (v.y - w.y) / s };
+  }
+
+  // The board's outline on the screen, borders and all, as it stands when the view isn't zoomed. (Where it is
+  // going, if it is on its way.)
+  boardShape() {
+    const b = (this.turn && this.turn.fit) || (this.baseTween && this.baseTween.to) || this.base;
+    if (!b || !this.n) return null;
+    return this.outline(this.yaw).map(p => ({ x: b.scx + (p.x - b.cx) / b.s, y: b.scy - (p.y - b.cy) / b.s }));
+  }
+
+  // A cell on the screen: its middle, and half its width and height.
+  cellOnScreen(cell) {
+    const [x, y, z] = this.board.cellPos(cell), at = this.toScreen(x, y, z), k = 1 / this.view.s;
+    return { x: at.x, y: at.y, rx: 0.95 * k, ry: 0.95 * k * Math.sin(CAMERA_ELEVATION) };
   }
 
   // The place on the screen of something in the scenery, as much of it as shows between `top` and `bottom`, or
