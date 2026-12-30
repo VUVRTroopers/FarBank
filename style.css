@@ -3,7 +3,8 @@
 
 /* The lettering: Pixelify Sans (SIL Open Font License, fonts/OFL.txt), served with the game. Its 2, 5
    and 7 are redrawn so they can't be taken for S, a backwards S, 8 or 1, and j1 is kept from running
-   together (tools/redraw-digits.py); the rest of the font is as its makers drew it. One variable font per script, Regular to Bold. */
+   together (tools/redraw-digits.py); the rest of the font is as its makers drew it. One variable font
+   per script, Regular to Bold. */
 @font-face {
   font-family: 'Pixelify Sans';
   font-style: normal;
@@ -790,7 +791,7 @@ fieldset.seg:disabled { opacity: 0.45; }
   .turns-list button { font-size: 13px; gap: 7px; }
   .result-head .portrait { width: 48px; height: 48px; }
   .keep { flex-direction: column; }
-  .ledger { left: 8px; right: 8px; width: auto; top: auto; bottom: 72px; height: clamp(150px, 100vh - 470px, 280px); }
+  .ledger { left: 8px; right: 8px; width: auto; top: auto; bottom: 72px; height: clamp(150px, 100vh - 470px, 280px); height: clamp(150px, 100dvh - 470px, 280px); }
   dialog.sheet form { padding: 7px 7px 7px; }
   .menu h1 { font-size: 40px; }
   #menu-emblem { width: 50px; height: 41px; }

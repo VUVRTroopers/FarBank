@@ -20,7 +20,7 @@ const SIDES = [[0, -1], [0, 1], [1, 0], [-1, 0]];
 export function sideFor(c, w, h, set, mind) {
   let best = null;
   SIDES.forEach(([dx, dy], i) => {
-    const q = { x: c.x + dx * (c.rx + w / 2 + 1) - w / 2, y: c.y + dy * (c.ry + h / 2 + 1) - h / 2, w, h };
+    const q = { x: c.x + dx * (c.rx + w / 2 + 4) - w / 2, y: c.y + dy * (c.ry + h / 2 + 4) - h / 2, w, h };
     const lap = (x, y, W, H) => Math.max(0, Math.min(q.x + w, x + W) - Math.max(q.x, x)) * Math.max(0, Math.min(q.y + h, y + H) - Math.max(q.y, y)) / (w * h);
     q.cost = 0.12 * i;
     for (const o of set) q.cost += 9 * lap(o.x - 1, o.y - 1, o.w + 2, o.h + 2);

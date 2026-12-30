@@ -148,8 +148,9 @@ function hideToast() {
 // A message goes where there is room for it beside the board, near the sign (spot.js).
 function placeToast() {
   const t = $('toast'), board = stage && !$('hud').hidden && stage.boardShape();
+  if (!t.classList.contains('show')) return;                 // on its way out: it goes from where it stood
   t.removeAttribute('style');
-  if (!board || !t.classList.contains('show')) return;
+  if (!board) return;
   const bar = restingBox($('hud').querySelector('.bar')).bottom, sign = restingBox($('sign')), under = signBox();
   const seen = el => !el.hidden && el.offsetWidth > 0;
   const boxes = [sign, under, ...[$('card-1'), $('card-2'), $('ledger'), $('coach-note'), $('result'), $('solved'), $('hud').querySelector('.tools')].filter(seen).map(restingBox)];

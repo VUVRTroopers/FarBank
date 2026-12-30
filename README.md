@@ -67,6 +67,7 @@ The depth is in shapes like the one Hex players call a *bridge*: two pieces that
   - **Where it turned:** after the game, your three biggest swings, each a tap away in the review.
   - **Hints:** they come from a search as strong as the Master's, with or without the coach, and say why ("it bridges to your deck on d6", "it blocks the Mason from a distance").
   - **Ladders:** the race along an edge where every step has to be answered, and whoever has a piece waiting at the end wins. It's what separates good players from very good ones. The coach reads each one to its end, tells you where it gets home or runs out, and draws the run on the board, step by step.
+  - **Cells you can find:** when he names a cell, such as d3, it lights up on the board as he says it, with its name on it: red for the Woodsman's, blue for the Mason's, gold for an empty one. Tap the word to pick it out again.
   - **The coach himself:** he's the old man from the cabin. His portrait sits beside whatever he says, and his face goes with it: pleased, thoughtful, wincing, or hat off for a puzzle solved clean. His words write out as he says them, to notes on a hollowed log and one of the game's strings: up when he's pleased, sagging for a slip, left hanging when he's thinking, and always in the music's key. Tap to have the rest at once. If he's out on his step, he'll say it with his hands too.
 - **A tutorial**, given by the old man himself. You build a bridge with him on a small board, then he takes you round the menu and the settings and sees you off to a first game, to Training, or to look around by yourself. The words that matter turn red, blue or gold as he says them, and what they're about lights up on the board or the menu; tap a word to pick out the one thing it's about. Go back a step, or skip it whenever you like. A game you had going is kept for you.
 - **Two builders with faces of their own:** the Woodsman and the Mason, on their cards, on the menu and at the end. They blink, look the board over, stroke their beards while the computer thinks, sweat when the other is a move from crossing, cheer when they win and hang their heads when they don't. Tap one and he'll notice. With reduced motion they sit still, though a win or a loss still shows.
@@ -193,6 +194,7 @@ npm run stamp
 - `js/reasons.js`: finds the reason for a move: bridges, cuts and their answers, edge links, blocks, ladders.
 - `js/ladders.js`: finds the ladders on a board and runs each to its end; `js/trail.js` draws the run for a hint.
 - `js/coach-words.js`: what the coach says about each of them.
+- `js/named.js`, `js/spot.js`: the names on the cells he talks about, and where his bubble goes so it doesn't cover the board.
 - `js/builder-face.js`, `js/builder-life.js`: the two builders' portraits in layers, their moods, and the small things they do.
 - `js/coach-face.js`, `js/telling.js`, `js/coach-voice.js`: the coach's portrait in seven moods, his words written out as he says them, and the notes he talks in.
 - `js/tour.js`: the tutorial: its steps, the little game in it, and what the coloured words light up; `js/ring.js` draws the light round a button.

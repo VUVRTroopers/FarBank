@@ -441,10 +441,12 @@ export class Stage {
     return this.outline(this.yaw).map(p => ({ x: b.scx + (p.x - b.cx) / b.s, y: b.scy - (p.y - b.cy) / b.s }));
   }
 
-  // A cell on the screen: its middle, and half its width and height.
+  // A cell on the screen, with what is built on it: its middle, and half its width and height.
   cellOnScreen(cell) {
     const [x, y, z] = this.board.cellPos(cell), at = this.toScreen(x, y, z), k = 1 / this.view.s;
-    return { x: at.x, y: at.y, rx: 0.95 * k, ry: 0.95 * k * Math.sin(CAMERA_ELEVATION) };
+    const turned = this.yaw === PORTRAIT_YAW, wide = turned ? 0.5 : 0.577, deep = (turned ? 0.577 : 0.5) * Math.sin(CAMERA_ELEVATION);
+    const tall = this.board.cells[cell] ? 0.14 : 0;
+    return { x: at.x, y: at.y - tall / 2 * k, rx: wide * k, ry: (deep + tall / 2) * k };
   }
 
   // The place on the screen of something in the scenery, as much of it as shows between `top` and `bottom`, or
