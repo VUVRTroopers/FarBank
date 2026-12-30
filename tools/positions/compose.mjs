@@ -1,13 +1,14 @@
 // Makes Training's positions ahead of time, for js/stock-set.js (js/stock.js says what they are for).
 //   node tools/positions/compose.mjs make size grades want seconds out.jsonl     until there are enough, or time is up
 //   node tools/positions/compose.mjs ladders size out.jsonl                      the ladders (tools/ladders), looked at ahead
-//   node tools/positions/compose.mjs write out1.jsonl out2.jsonl ...             writes the set
+//   node tools/positions/compose.mjs sift in.jsonl out.jsonl [part/parts]        looks at those made once more, and keeps the good
+//   node tools/positions/compose.mjs write out1.jsonl out2.jsonl ... faults.txt    writes the set, without those verify found fault with
 //   node tools/positions/compose.mjs verify [part/parts]                         goes over the whole set once more
 //
 // Several can make at once, for the same file: each goes on with the grade there are fewest of. The game's own
 // generator does the making, holding each grade to all that it asks. Then each one is gone over harder than there is
 // time for while somebody waits: where one move is to win, no other may, nor look to a long search as if it might;
-// and where nothing can be proved, a search several times as long has to agree on which moves are the strongest.
+// and where nothing can be proved, long searches have to agree on which moves are the strongest, by a clear margin.
 
 import { readFileSync, writeFileSync, appendFileSync, existsSync } from 'node:fs';
 import { createPuzzler, puzzleKey, GRADES, lineIn, measure } from '../../js/puzzles.js';
@@ -26,18 +27,23 @@ const boardOf = ({ n, moves }) => { const c = new Int8Array(n * n); moves.forEac
 const rightsOf = look => look.moves.filter(m => measure(m.w, look) !== 'weak').map(m => m.move).sort((a, b) => a - b);
 const LONG = 6000;             // positions looked at after each move, where the game looks at 800 to 2800
 const CLOSE = 0.65;            // how good another move may look after that, where one is to win
+const TIMES = 3, MARGIN = 0.08, LEAST = 0.05;   // with nothing to prove: how many such looks, and how far the wrong moves have to fall behind on average
 const MOST = 0.45;             // how full the board may be: with more there is too much to take in
 
 const judge = await loadCoachJudge(), makers = new Map();
 const makerFor = n => { if (!makers.has(n)) makers.set(n, { P: createPuzzler({ judge }), S: createSearcher(n), R: createReader(n), F: createFinisher(n) }); return makers.get(n); };
 
 // How good `move` is for p after a long look: what the search thinks of the position the other side is left with.
-function worth(n, cells, p, move) {
+function worth(n, cells, p, move, times = 1) {
   const { S } = makerFor(n), after = Int8Array.from(cells);
+  let sum = 0;
   after[move] = p;
-  const s = S.start({ judge, cells: after, toMove: 3 - p, level: 'coach', study: true });
-  while (!s.done && s.iterations < LONG) s.run(20);
-  return 1 - (s.done ? s.result : s.stop().result).value;
+  for (let k = 0; k < times; k++) {
+    const s = S.start({ judge, cells: after, toMove: 3 - p, level: 'coach', study: true });
+    while (!s.done && s.iterations < LONG) s.run(20);
+    sum += 1 - (s.done ? s.result : s.stop().result).value;
+  }
+  return sum / times;
 }
 function favourite(n, cells, p) {
   const s = makerFor(n).S.start({ judge, cells, toMove: p, level: 'coach', study: true, prove: false });
@@ -66,8 +72,9 @@ async function through(q) {
   return '';
 }
 
-// What is wrong with one, or '' if nothing is. The look of one that can't be proved is made truer on the way.
-function fault(q) {
+// What is wrong with one, or '' if nothing is. The look of one that can't be proved is made truer on the way. `margin`:
+// how far the wrong moves have to fall behind there. More is asked of a new one than of one looked at again.
+function fault(q, margin = MARGIN) {
   const { n, grade, toMove: p, look } = q, G = GRADES[grade], cells = boardOf(q), { R, F } = makerFor(n), rights = rightsOf(look), empty = [...cells.keys()].filter(i => cells[i] === EMPTY);
   if (q.moves.length > MOST * n * n) return 'crowded';
   if (F.gaps(cells, p) >= 0 && G.deep) return 'won already';
@@ -85,8 +92,8 @@ function fault(q) {
   }
   const also = favourite(n, cells, p);
   if (!look.moves.some(m => m.move === also)) return 'a move not thought of';
-  const again = look.moves.map(m => ({ ...m, w: worth(n, cells, p, m.move) })).sort((a, b) => b.w - a.w), fits = G.fits + (n >= 11 ? 1 : 0);
-  const line = lineIn(again.map(m => m.w), G.near, fits), seen = { value: again[0].w, best: again[0].move, line, moves: again, left: 0 };
+  const again = look.moves.map(m => ({ ...m, w: worth(n, cells, p, m.move, TIMES) })).sort((a, b) => b.w - a.w), fits = G.fits + (n >= 11 ? 1 : 0);
+  const line = lineIn(again.map(m => m.w), G.near, fits, margin), seen = { value: again[0].w, best: again[0].move, line, moves: again, left: 0 };
   if (!line || again[0].w < 0.42 || again[0].w > 0.97) return 'no clear line';
   if (!rights.includes(seen.best) || rightsOf(seen).some(m => !rights.includes(m))) return 'not so sure';
   q.look = seen;
@@ -122,9 +129,21 @@ async function ladders(size, file) {
   }
 }
 
+async function sift(from, to, part = '1/1') {
+  const [k, of] = part.split('/').map(Number), why = {};
+  for (const q of lines(from).filter((_, i) => i % of === k - 1)) {
+    const bad = fault(q) || (q.look.left > 1 && GRADES[q.grade].deep ? await through(q) : '');
+    why[`${q.grade} ${bad || 'good'}`] = (why[`${q.grade} ${bad || 'good'}`] || 0) + 1;
+    if (!bad) appendFileSync(to, JSON.stringify(q) + '\n');
+  }
+  console.log(why);
+}
+
 function write(files) {
   const set = {}, alike = (a, b) => { const x = boardOf(a), y = boardOf(b), off = z => x.reduce((sum, v, i) => sum + (v !== z[i]), 0); return Math.min(off(y), off([...y].reverse())) < 7; };
-  for (const q of files.flatMap(lines)) {
+  const faulty = new Set(files.filter(f => f.endsWith('.txt')).flatMap(f => readFileSync(f, 'utf8').split(/\s+/)));
+  for (const q of files.filter(f => !f.endsWith('.txt')).flatMap(lines)) {
+    if (faulty.has(text(q))) continue;
     const list = ((set[q.n] ||= {})[q.grade] ||= [[], []])[q.drill ? 1 : 0];
     if (!q.drill && list.some(o => alike(o, q))) continue;
     list.push(q);
@@ -140,12 +159,12 @@ async function verify(part = '1/1') {
   let at = 0, count = 0, bad = 0;
   for (const [n, by] of Object.entries(STOCK)) for (const [grade, kinds] of Object.entries(by)) for (const [drill, texts] of kinds.entries()) for (const t of texts.split(' ').filter(Boolean)) {
     if (at++ % of !== k - 1) continue;
-    const q = read(Number(n), Number(grade), t, { turned: at % 2 === 0, drill: !!drill }), f = fault(q) || (q.look.left > 1 && GRADES[grade].deep ? await through(q) : '');
+    const q = read(Number(n), Number(grade), t, { turned: at % 2 === 0, drill: !!drill }), f = fault(q, LEAST) || (q.look.left > 1 && GRADES[grade].deep ? await through(q) : '');
     count++;
     if (f) { bad++; console.log(n, grade, drill ? 'ladder' : '', f, t); }
   }
   console.log(`${count} looked over, ${bad} with faults`);
 }
 
-if (job === 'make') await make(...args); else if (job === 'ladders') await ladders(...args); else if (job === 'write') write(args); else if (job === 'verify') await verify(...args); else console.log('make, ladders, write or verify?');
+if (job === 'make') await make(...args); else if (job === 'ladders') await ladders(...args); else if (job === 'sift') await sift(...args); else if (job === 'write') write(args); else if (job === 'verify') await verify(...args); else console.log('make, ladders, sift, write or verify?');
 process.exit(0);
