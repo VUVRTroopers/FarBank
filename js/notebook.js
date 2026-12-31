@@ -112,11 +112,14 @@ export class Notebook {
   // A Training position solved, at stage `s` on an n×n board.
   solved(n, s) {
     if (!SIZES.includes(n) || !within(s, 1, GRADES.length - 1)) return false;
-    return this.write(b => {
+    let first = false;
+    this.write(b => {
       const e = b.stages[s] ||= { t: this.now(), by: {} };
+      first = !e.by[n];
       e.by[n] = (e.by[n] || 0) + 1;
       b.sum.solved++;
     });
+    return first;
   }
 
   // One of the gorge's rarer sights, for the first time.

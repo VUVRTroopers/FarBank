@@ -1,4 +1,4 @@
-// The old man's notebook, open on his desk. It is picked up off the desk in the cabin's window (nook.js), laid
+// The old man's notebook, open on his desk. It is picked up off the table in the cabin's window (window-seat.js), laid
 // on a table that fills the screen, and its cover opens. Two pages lie side by side where there is room, one
 // where there isn't; leaves turn on the spine. What it holds comes from notebook.js, and his words from
 // notebook-words.js.

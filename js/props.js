@@ -2,6 +2,7 @@
 
 import THREE from './three.js';
 import { part, merge, box, cyl, cone, ico, dodeca } from './geo.js';
+import { FRONT, END, around } from './window-seat.js';
 import { rng } from './textures.js';
 
 export const C = {
@@ -56,6 +57,7 @@ export function rockGeometry(seed = 1) {
   ]);
 }
 
+export const CHIMNEY = { x: 1.4, y: 2.72, z: -0.45 };
 export function cabinGeometry() {
   const P = [];
   const W = 2.3, D = 1.8, H = 1.15, r = 0.1;
@@ -64,39 +66,43 @@ export function cabinGeometry() {
   for (let i = 0; i < 6; i++) {
     const y = 0.3 + i * 0.19;
     const shade = i % 2 ? C.bark : C.barkDark;
-    P.push(log(W + 0.36, r, { at: [0, y, D / 2], bark: shade }));
+    for (const [a, b] of around(FRONT, W + 0.36, y, r)) P.push(log(b - a, r, { at: [(a + b) / 2, y, D / 2], bark: shade }));
     P.push(log(W + 0.36, r, { at: [0, y, -D / 2], bark: shade }));
-    P.push(log(D + 0.36, r, { at: [W / 2, y + 0.095, 0], rot: [0, Math.PI / 2, 0], bark: shade }));
+    for (const [a, b] of around(END, D + 0.36, y + 0.095, r)) P.push(log(b - a, r, { at: [W / 2, y + 0.095, (a + b) / 2], rot: [0, Math.PI / 2, 0], bark: shade }));
     P.push(log(D + 0.36, r, { at: [-W / 2, y + 0.095, 0], rot: [0, Math.PI / 2, 0], bark: shade }));
   }
   // gables: stacked shorter logs on the side walls
   for (let i = 0; i < 4; i++) {
     const y = 0.3 + H + i * 0.19, len = D * (1 - (i + 0.6) / 4.2);
-    P.push(log(len, r * 0.95, { at: [W / 2, y, 0], rot: [0, Math.PI / 2, 0] }));
+    for (const [a, b] of around(END, len, y, r * 0.95)) P.push(log(b - a, r * 0.95, { at: [W / 2, y, (a + b) / 2], rot: [0, Math.PI / 2, 0] }));
     P.push(log(len, r * 0.95, { at: [-W / 2, y, 0], rot: [0, Math.PI / 2, 0] }));
   }
   // roof: two slabs + ridge
   const pitch = 0.62, slab = (D / 2 + 0.35) / Math.cos(pitch);
   const ridgeY = 0.3 + H + 0.95;
-  for (const s of [1, -1]) {
-    P.push(part(box(W + 0.7, 0.12, slab), { color: C.roof, at: [0, ridgeY - Math.sin(pitch) * slab / 2, s * Math.cos(pitch) * slab / 2], rot: [s * pitch, 0, 0] }));
+  // (x from a to b, and d from the ridge down: the front one is in three parts, cut short over the window there)
+  const slope = (s, a, b, d0, d1, over = 0) => {
+    const d = (d0 + d1) / 2;
+    P.push(part(box(b - a, 0.12, d1 - d0), { color: C.roof, at: [(a + b) / 2, ridgeY - Math.sin(pitch) * d, s * Math.cos(pitch) * d], rot: [s * pitch, 0, 0] }));
     for (let k = 0; k < 4; k++) {   // shingle rows
-      const d = (k + 0.5) / 4 * slab;
-      P.push(part(box(W + 0.72, 0.04, 0.05), { color: C.roofDark, at: [0, ridgeY - Math.sin(pitch) * d + 0.07, s * Math.cos(pitch) * d], rot: [s * pitch, 0, 0] }));
+      const row = (k + 0.5) / 4 * slab;
+      if (row > d0 && row < d1) P.push(part(box(b - a + over, 0.04, 0.05), { color: C.roofDark, at: [(a + b) / 2, ridgeY - Math.sin(pitch) * row + 0.07, s * Math.cos(pitch) * row], rot: [s * pitch, 0, 0] }));
     }
-  }
+  };
+  // in front the eaves come out only as far as that window's own gable does
+  const E = W / 2 + 0.35, gap = [FRONT.from - 0.07, FRONT.to + 0.07], cut = 0.8 / Math.cos(pitch), eave = 1.1 / Math.cos(pitch);
+  slope(-1, -E, E, 0, slab, 0.02);
+  slope(1, -E, E, 0, cut, 0.02);
+  slope(1, -E, gap[0], cut, eave); slope(1, gap[1], E, cut, eave);
   P.push(log(W + 0.8, 0.08, { at: [0, ridgeY + 0.04, 0], bark: C.roofDark, end: C.logEndDark }));
   // chimney
-  P.push(part(box(0.42, 2.6, 0.42), { color: C.stone, at: [W / 2 + 0.25, 1.3, -0.25] }));
-  P.push(part(box(0.5, 0.12, 0.5), { color: C.stoneDark, at: [W / 2 + 0.25, 2.62, -0.25] }));
+  P.push(part(box(0.42, 2.6, 0.42), { color: C.stone, at: [CHIMNEY.x, 1.3, CHIMNEY.z] }));
+  P.push(part(box(0.5, 0.12, 0.5), { color: C.stoneDark, at: [CHIMNEY.x, 2.62, CHIMNEY.z] }));
   // door frame and step (the door itself hangs on its own hinge: cabinDoorGeometry)
   P.push(part(box(0.06, 0.86, 0.07), { color: C.barkDark, at: [-0.61, 0.69, D / 2 + 0.1] }));
   P.push(part(box(0.06, 0.86, 0.07), { color: C.barkDark, at: [-0.09, 0.69, D / 2 + 0.1] }));
   P.push(part(box(0.58, 0.07, 0.08), { color: C.barkDark, at: [-0.35, 1.115, D / 2 + 0.1] }));
   P.push(part(box(0.7, 0.1, 0.35), { color: C.plank, at: [-0.35, 0.24, D / 2 + 0.38] }));
-  // shutters by the window
-  P.push(part(box(0.14, 0.42, 0.04), { color: C.redDark, at: [0.25, 0.82, D / 2 + 0.12] }));
-  P.push(part(box(0.14, 0.42, 0.04), { color: C.redDark, at: [0.87, 0.82, D / 2 + 0.12] }));
   return merge(P);
 }
 // The cabin door, in the cabin's own frame: it hangs from a hinge on its left edge; open, it swings out.
@@ -121,14 +127,9 @@ export function cabinDoorwayGeometry() {
   }
   return g;
 }
-// Window panes for the cabin (drawn with an unlit, glowing material).
-export function cabinWindowGeometry() {
-  const D = 1.8;
-  return merge([
-    part(box(0.44, 0.38, 0.04), { color: 0xffffff, at: [0.56, 0.82, D / 2 + 0.11] }),
-    part(box(0.04, 0.32, 0.4), { color: 0xffffff, at: [-1.16, 0.82, -0.3] }),
-  ]);
-}
+// The pane of the small window at the far end (drawn with an unlit, glowing material). The two that can be
+// looked in at are in window-seat.js.
+export const cabinWindowGeometry = () => part(box(0.04, 0.32, 0.4), { color: 0xffffff, at: [-1.16, 0.82, -0.3] });
 
 export function campfireGeometry() {
   const P = [];

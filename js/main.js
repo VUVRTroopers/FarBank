@@ -53,7 +53,7 @@ const SAMPLE = 'f6 e7 g5 f7 h4 c8 g4 d7 e5 d6 c5 c6 i3 g8';
 
 const sound = new Sound();
 const notebook = new Notebook();       // the old man's: finished games, crests, stages cleared, what has been seen
-sightings.heard = id => notebook.saw(id);
+sightings.heard = id => { if (notebook.saw(id) && stage) stage.jotted(); };
 sound.music.mood = gameHeat;
 const brain = new Brain();
 const online = new Online();
@@ -1034,7 +1034,7 @@ function refreshHover() {
   if (!stage || !app.game) return;
   if (app.pending >= 0) { stage.board.setHover(app.pending, app.game.toMove); return; }
   const canvas = $('view');
-  const book = lastPointer.type === 'mouse' && lastPointer.x >= 0 && !!stage.n && stage.cellAt(lastPointer.x, lastPointer.y) < 0 && stage.keeper.onNook(lastPointer.x, lastPointer.y);
+  const book = lastPointer.type === 'mouse' && lastPointer.x >= 0 && !!stage.n && stage.cellAt(lastPointer.x, lastPointer.y) < 0 && stage.keeper.onWindow(lastPointer.x, lastPointer.y);
   if (!humanCanAct() || lastPointer.type !== 'mouse' || lastPointer.x < 0) {
     if (app.cursor < 0 || document.activeElement !== canvas) stage.board.setHover(-1, WOOD, false);
     canvas.classList.toggle('can-build', book);
@@ -2530,7 +2530,7 @@ const book = new Book({
   play: rec => openRecord(rec),
   keep: b => saveFile(b, { name: 'FarBank-notebook.json', text: toFile(notebook.read(), { mark: loadMark() || myMark, sights: sightings.all }), type: 'application/json', plain: 'FarBank-notebook.txt', copied: 'Notebook copied', saved: 'Notebook saved.' }),
   bring: () => $('open-file').click(),
-  from: () => stage && stage.keeper.nookAt(),
+  from: () => stage && stage.keeper.windowAt(),
   opening: () => leanIn(true),
   covers: on => { stage.unseen = on; },            // nobody sees the gorge under the desk: leave it undrawn, and the pages turn the smoother
   closed: away => leanIn(false, away),
@@ -2546,14 +2546,14 @@ function showBook() {
 
 let leaning = null;                    // the view as it was
 function leanIn(on, away = false) {
-  const desk = stage.world.deskBook, at = on && stage.keeper.nookAt();
+  const at = on && stage.keeper.windowAt();
   if (on) {
     leaning = { z: stage.zoom.z, ox: stage.zoom.ox, oy: stage.zoom.oy };
     if (at && !reducedMotion()) stage.zoomAt(1.7, at.x, at.y);
-    if (desk) desk.visible = false;
+    stage.keeper.lent = true;
     return;
   }
-  setTimeout(() => { if (desk && !book.up) desk.visible = true; }, reducedMotion() ? 0 : 760);
+  setTimeout(() => { stage.keeper.lent = book.up; }, reducedMotion() ? 0 : 760);
   if (leaning && !away && !reducedMotion()) stage.zoomGoal = leaning;
   leaning = null;
 }
@@ -2992,7 +2992,7 @@ async function solved(g) {
   clearPending();
   stage.board.setHover(-1, WOOD, false);
   updateCards(); updateTools();
-  safely('The notebook', () => { notebook.solved(q.n, q.grade); stage.jotted(); });
+  safely('The notebook', () => { if (notebook.solved(q.n, q.grade)) stage.jotted(); });      // the first time, he writes it down
   if (S.harder) setter.prepare(q.n, q.grade).then(() => { if (live()) setter.prepare(q.n, q.grade + 1).catch(() => {}); }, () => {});
   if (g.over && !reducedMotion()) sound.music.lead(0.53);
   await sleep(reducedMotion() ? 150 : 450);
@@ -4001,7 +4001,7 @@ async function boot(data) {
   decorate();
   bindSettings(); bindMenu(); bindTools(); bindBoardInput(); bindKeys(); bindZoomTools(); bindInstall(); bindRecords(); bindFork(); tour.bind();
   stage.onZoom = zoomed => updateZoomTools(zoomed);
-  stage.onNook = openBook;
+  stage.onWindow = openBook;
   markUnread();
   await fontsReady();
   const linked = netResume === 'resume' ? null : linkedRecord();

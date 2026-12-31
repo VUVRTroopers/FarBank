@@ -187,7 +187,7 @@ export class Stage {
     // With room to spare above and below, it stands low enough to leave that room above it.
     const slack = (availH - e.h / s) / 2, drop = this.headroom ? clamp(this.headroom - cap / s - slack, 0, Math.max(0, slack - 4)) : 0;
     const to = { s, cx: e.cx, cy: e.cy, scx: ins.left + availW / 2 - lean, scy: ins.top + availH / 2 + drop, aw: availW, ah: availH, ew: e.w, eh: e.h, s0, W, H };
-    to.scx -= this.clearNook(to, pick.yaw, spare);
+    to.scx -= this.clearWindow(to, pick.yaw, spare);
     if (this.turn) {                               // the swing frames each step itself, towards this
       this.turn.fit = to;
       this.baseTween = null;
@@ -199,14 +199,14 @@ export class Stage {
     this.applyView();
   }
 
-  // How far to the left the board had better stand so that the old man's desk, in the cabin's window, isn't
+  // How far to the left the board had better stand so that the cabin's window isn't
   // behind a player's card: on a phone on its side the cabin can come right up under one. Never so far that
   // the board itself goes under the other card, or off the screen.
-  clearNook(v, yaw, spare) {
-    const at = yaw === PORTRAIT_YAW ? null : this.keeper.nookSpot(), [mine, theirs] = this.cards || [];
+  clearWindow(v, yaw, spare) {
+    const at = yaw === PORTRAIT_YAW ? null : this.keeper.windowSpot(), [mine, theirs] = this.cards || [];
     if (!at || !theirs) return 0;
     const cy = Math.cos(yaw), sy = Math.sin(yaw), se = Math.sin(CAMERA_ELEVATION), ce = Math.cos(CAMERA_ELEVATION);
-    const x = v.scx + (at.x * cy - at.z * sy - v.cx) / v.s, y = v.scy - (at.y * ce - (at.x * sy + at.z * cy) * se - v.cy) / v.s, r = 0.55 / v.s + 6;
+    const x = v.scx + (at.x * cy - at.z * sy - v.cx) / v.s, y = v.scy - (at.y * ce - (at.x * sy + at.z * cy) * se - v.cy) / v.s, r = 0.42 / v.s + 5;
     if (y - r > theirs.bottom || x + r < theirs.left || x - r > theirs.right) return 0;
     const pts = this.outline(yaw).map(p => ({ x: v.scx + (p.x - v.cx) / v.s, y: v.scy - (p.y - v.cy) / v.s }));
     const top = pts.reduce((a, b) => (b.y < a.y ? b : a)), left = pts.reduce((a, b) => (b.x < a.x ? b : a));
@@ -442,7 +442,7 @@ export class Stage {
   // He is the coach, too: what he makes of what he is saying (one of the moods in coach-face.js).
   speaks(mood) { safely('The keeper', () => this.keeper.speak(mood)); }
   greets() { safely('The keeper', () => this.keeper.greet()); }
-  // Something was built, or a game is over: worth a look up from the desk, or a line in the notebook.
+  // Something was built, or a game is over: worth a look up, or a line in the notebook.
   noticed() { safely('The keeper', () => this.keeper.notice()); }
   jotted() { safely('The keeper', () => this.keeper.jot()); }
 

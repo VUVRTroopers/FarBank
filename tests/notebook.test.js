@@ -85,7 +85,7 @@ test('a full browser loses its oldest games, not the book', () => {
 
 test('stages, crests and sights: the first time is what counts', () => {
   const B = bookOn(shelf());
-  B.solved(9, 3); B.solved(9, 3); B.solved(13, 3); B.saw('otter');
+  assert.deepEqual([B.solved(9, 3), B.solved(9, 3), B.solved(13, 3), B.saw('otter')], [true, false, true, true], 'the old man only sits down to write for a first');
   const at = B.read().seen.otter;
   assert.equal(B.saw('otter'), false);
   assert.equal(B.solved(9, 11), false);

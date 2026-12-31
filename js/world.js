@@ -7,8 +7,7 @@ import THREE from './three.js';
 import { Layout, SQ3, part, merge, box, fbm, noise2, smooth, lerp, clamp } from './geo.js';
 import { rng, canvasTexture } from './textures.js';
 import * as P from './props.js';
-import * as N from './nook.js';
-import { LAMP as NOOK_LAMP } from './nook.js';
+import * as N from './window-seat.js';
 
 export const WATER_Y = -2.2;
 // The Woodsman's banks, in distances out from the edge cells' centres and heights: the plank landing (from
@@ -118,7 +117,6 @@ export class World {
       window: new THREE.MeshBasicMaterial({ color: 0xffb54d }),
       doorway: new THREE.MeshBasicMaterial({ color: 0x1c130c, vertexColors: true }),
       lampglass: new THREE.MeshBasicMaterial({ color: 0xffd98a, fog: false }),       // the lamp on the keeper's desk
-      glint: new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.4, depthWrite: false }),
       flame: new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }),
       cloth: { red: new THREE.MeshLambertMaterial({ color: 0xb8322a, side: THREE.DoubleSide }), blue: new THREE.MeshLambertMaterial({ color: 0x2f62a8, side: THREE.DoubleSide }) },
     };
@@ -591,14 +589,14 @@ export class World {
     return true;
   }
 
-  // Would something this tall stand between the camera and the keeper's nook, from either turn?
-  hidesNook(x, y, z, top, radius) {
+  // Would something this tall stand between the camera and the keeper's window, from either turn?
+  hidesWindow(x, y, z, top, radius) {
     const c = this.spots.cabin, sin = Math.sin(CAMERA_ELEVATION), cos = Math.cos(CAMERA_ELEVATION);
-    const [nx, nz] = [c.x + N.MID.x * Math.cos(CABIN_TURN) + N.MID.z * Math.sin(CABIN_TURN), c.z - N.MID.x * Math.sin(CABIN_TURN) + N.MID.z * Math.cos(CABIN_TURN)], ny = this.heightAt(c.x, c.z);
-    for (const yaw of [0, PORTRAIT_YAW]) {
+    for (const [yaw, wx, wz] of [[0, (N.FRONT.from + N.FRONT.to) / 2, 1], [PORTRAIT_YAW, 1.25, (N.END.from + N.END.to) / 2]]) {
+      const nx = c.x + wx * Math.cos(CABIN_TURN) + wz * Math.sin(CABIN_TURN), nz = c.z - wx * Math.sin(CABIN_TURN) + wz * Math.cos(CABIN_TURN), ny = this.heightAt(c.x, c.z);
       const cy = Math.cos(yaw), sy = Math.sin(yaw), right = (px, pz) => px * cy - pz * sy, near = (px, pz) => px * sy + pz * cy;
       const d = near(x, z) - near(nx, nz), up = (py, dd) => py * cos - dd * sin;
-      if (d > 0 && Math.abs(right(x, z) - right(nx, nz)) < 0.75 + radius && up(y + top, d) > up(ny + 0.1, 0.5)) return true;
+      if (d > 0 && Math.abs(right(x, z) - right(nx, nz)) < 0.5 + radius && up(y + top, d) > up(ny + 0.7, 0)) return true;
     }
     return false;
   }
@@ -653,7 +651,7 @@ export class World {
       if (!free(px, pz, 0.45 * big)) continue;
       if (!this.clearOfBoard(px, y, pz, tall, 0.5 * big)) continue;
       const turn = r() * 6.28;
-      if (!this.hidesNook(px, y, pz, tall, 0.5 * big)) (isPine ? pines : rounds).push([px, y - 0.05, pz, big, turn]);
+      if (!this.hidesWindow(px, y, pz, tall, 0.5 * big)) (isPine ? pines : rounds).push([px, y - 0.05, pz, big, turn]);
       avoid.push([px, pz, 0.35 * big]);
     }
     // a few low bushes along both banks, just past the Woodsman's kerb: too low to hide a cell, and cover
@@ -771,8 +769,8 @@ export class World {
       hinge.add(door);
       cabin.add(hinge);
       this.cabinDoor = hinge;
-      this.addNook(cabin);
-      const chim = new THREE.Vector3(2.3 / 2 + 0.25, 2.75, -0.25).applyAxisAngle(new THREE.Vector3(0, 1, 0), -0.5);
+      this.furnish(cabin);
+      const chim = new THREE.Vector3(P.CHIMNEY.x, 2.75, P.CHIMNEY.z).applyAxisAngle(new THREE.Vector3(0, 1, 0), -0.5);
       const cx = x + chim.x, cz = z + chim.z, cy = y + chim.y;
       this.emitters.push(dt => {
         if (Math.random() < dt * 5) this.fx.emit(cx + (Math.random() - 0.5) * 0.1, cy, cz, {
@@ -782,14 +780,14 @@ export class World {
       });
       const lamp = new THREE.PointLight(0xffa84a, 0, 5, 2);
       cabin.updateMatrixWorld(true);
-      lamp.position.copy(cabin.localToWorld(new THREE.Vector3(NOOK_LAMP.x + 0.02, NOOK_LAMP.y + 0.95, NOOK_LAMP.z + 0.3)));
+      lamp.position.copy(cabin.localToWorld(new THREE.Vector3(0.66, 1.75, 0.42)));
       this.addLamp(lamp, 3.2, 0.08, 'window');
       // firewood stacked beside the cabin's end wall, its cut ends to the board and well clear of the kerb
       const [px, pz] = near(S.cabin, -2.2, -0.82);
       add(P.logPileGeometry(5), px, pz, Math.PI / 3 + 0.04, 0.8);
       this.covers.push({ kind: 'pile', x: px, z: pz, s: 0.8 });
       this.firewood = { x: px, z: pz };       // where the keeper goes to look it over (keeper.js)
-      add(P.fenceGeometry(1.5, 3), ...near(S.cabin, 2.85, 2.2), -0.5);
+      add(P.fenceGeometry(2.2, 3), ...near(S.cabin, 1.6, 1.6), -0.5);
       add(P.stumpGeometry(), ...near(S.cabin, 1.9, 0.2), 1.2, 0.9);
     }
 
@@ -869,24 +867,20 @@ export class World {
     fire.light.position.y = fire.y + 0.5 * fire.scale * v;
   }
 
-  // The keeper's writing nook on the end of the cabin (nook.js). A tap on it is a tap on the notebook.
-  addNook(cabin) {
+  // The keeper's windows, and the corner of the cabin behind them (window-seat.js). A tap there is a tap on
+  // his notebook. What gets moved about in there (stool, mug, book) is the keeper's to move (keeper.js).
+  furnish(cabin) {
     const put = (geo, mat, cast = true) => {
       const m = new THREE.Mesh(geo, mat);
-      m.castShadow = cast; m.receiveShadow = cast;
-      m.userData.tap = 'nook';
+      m.castShadow = cast; m.receiveShadow = true;
+      m.userData.tap = 'window';
       cabin.add(m);
       return m;
     };
-    put(N.nookGeometry(), this.mat.prop);
-    put(N.nookRoomGeometry(), this.mat.prop);
-    put(N.nookDoorwayGeometry(), this.mat.doorway, false);
-    put(N.nookLampGeometry(), this.mat.lampglass, false);
-    put(N.nookGlintGeometry(), this.mat.glint, false);
-    const book = put(N.deskBookGeometry(), this.mat.prop, false);
-    book.position.set(N.BOOK.x, N.BOOK.y, N.BOOK.z);
-    book.receiveShadow = true;
-    this.deskBook = book;
+    put(N.windowFrameGeometry(), this.mat.prop).userData.tap = 'cabin';
+    put(N.roomGeometry(), this.mat.prop, false);
+    put(N.lampGlassGeometry(), this.mat.lampglass, false);
+    this.room = { stool: put(N.stoolGeometry(), this.mat.prop, false), mug: put(N.mugGeometry(), this.mat.prop, false), book: put(N.shutBookGeometry(), this.mat.prop, false), open: put(N.openBookGeometry(), this.mat.prop, false) };
   }
 
   addLamp(light, base, flicker, kind) {
@@ -951,6 +945,7 @@ export class World {
     const w = clamp(cur.window, 0, 2);
     this.mat.window.color.setRGB(1.0 * Math.min(1, 0.45 + w * 0.5), 0.7 * Math.min(1, 0.4 + w * 0.5), 0.3 * Math.min(1, 0.3 + w * 0.5));
     // the room inside, seen through an open door: dark by day, warm with lamplight after dusk
+    this.mat.lampglass.color.copy(LAMP_OUT).lerp(LAMP_LIT, clamp(w, 0, 1));
     this.mat.doorway.color.copy(DOORWAY_DARK).lerp(DOORWAY_LIT, clamp((w - 0.5) / 1.1, 0, 1));
   }
 
@@ -1034,6 +1029,7 @@ function inPoly(poly, x, y) {
 }
 
 const _c1 = new THREE.Color(), _c2 = new THREE.Color();
+const LAMP_OUT = new THREE.Color(0xa79468), LAMP_LIT = new THREE.Color(0xffd98a);      // the lamps on the keeper's tables
 const DOORWAY_DARK = new THREE.Color(0x1a110a);
 const DOORWAY_LIT = new THREE.Color(0xa0581e);
 const _spray = new THREE.Color(), _white = new THREE.Color(1, 1, 1);
