@@ -101,6 +101,8 @@ export async function firebaseRoom(config, { name = '' } = {}) {
     // names are chosen by the players themselves here, so they can change: always the latest
     nameOf: id => names.get(id) || '',
     setName(n) { const c = cleanName(n); if (c === myName) return; myName = c; write(); },
+    // the page is being looked at again: a phone drops the connection while it isn't, and the next try can be a while off
+    wake() { if (!connected) { goOffline(db); goOnline(db); } },
     // for tests: drop the connection and bring it back, as a lost network would
     _offline(off) { if (off) goOffline(db); else goOnline(db); },
   };

@@ -94,6 +94,7 @@ const WOOD = {
   flush: wp(6, 12, 'ff'),
   drop: [at(17, 9, 'i', 'i')],
   hand: at(5, 16, '.kkkk.', 'kssSsk', 'ksSssk', '.kPPk.', '.kPPk.', '.kPPk.', '.kPPk.', '.kPPk.', '.kPPk.', '.kPPk.'),
+  palm: at(0, 9, '.k.k..', 'ksksk.', 'ksssSk', 'ksssSk', '.ksSk.', '.kPPk.', '.kPPk.', '.kPPk.', '.kPPk.', '.kPPk.', '.kPPk.'),
 };
 
 // ---- the Mason ------------------------------------------------------------------------------
@@ -162,14 +163,15 @@ const STONE = {
   flush: sp(8, 12, 'ff'),
   drop: [at(18, 10, 'i', 'i')],
   hand: at(14, 15, '.kkkk.', 'knnNnk', 'knNnnk', ...Array(8).fill('.kcck.')),
+  palm: at(18, 9, '..k.k.', '.knknk', 'kNnnnk', 'kNnnnk', '.kNnk.', ...Array(7).fill('.kcck.')),
 };
 
 export const BUILDERS = { wood: WOOD, stone: STONE };
 
 // A portrait as art to paint. The look says what is where: `brows`, `eyes` and `mouth` by name, `flush` and
 // `drop` (of sweat) by how far it has run, and how far each part has moved: the `head`, the `cap` on it and the
-// free `hand`, if it is up at the beard, [across, down]; the `body` and the `tool` down.
-export function builderArt(who, { brows = 'rest', eyes = 'rest', mouth = 'rest', flush = false, drop = -1, hand = null, head = [0, 0], cap = [0, 0], body = 0, tool = 0 } = {}) {
+// free `hand`, if it is up at the beard, or `palm`, if it is up to wave, [across, down]; the `body` and the `tool` down.
+export function builderArt(who, { brows = 'rest', eyes = 'rest', mouth = 'rest', flush = false, drop = -1, hand = null, palm = null, head = [0, 0], cap = [0, 0], body = 0, tool = 0 } = {}) {
   const b = BUILDERS[who], px = new Array(SIZE * SIZE).fill(null);
   const lay = ([x0, y0, rows], dx = 0, dy = 0) => rows.forEach((row, y) => [...row].forEach((ch, x) => {
     const X = x0 + x + dx, Y = y0 + y + dy;
@@ -186,5 +188,6 @@ export function builderArt(who, { brows = 'rest', eyes = 'rest', mouth = 'rest',
   if (drop >= 0) b.drop.forEach(([x, y, rows]) => lay([x, y + drop, rows], hx, hy));
   lay(b.cap, hx + cap[0], hy + cap[1]);
   if (hand !== null) lay(b.hand, hand[0], hand[1]);
+  if (palm !== null) lay(b.palm, palm[0], palm[1]);
   return { w: SIZE, h: SIZE, px };
 }

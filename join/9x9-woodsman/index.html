@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Come and get past my wall: a game of FarBank</title>
+<meta name="description" content="There's a seat waiting for you at a game of Hex, 9×9. You'd be the Woodsman, building a bridge from bank to bank. Open the link to sit down.">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#140d08">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="FarBank">
+<meta property="og:title" content="Come and get past my wall: a game of FarBank">
+<meta property="og:description" content="There's a seat waiting for you at a game of Hex, 9×9. You'd be the Woodsman, building a bridge from bank to bank. Open the link to sit down.">
+<meta property="og:url" content="https://vuvrtroopers.github.io/FarBank/join/9x9-woodsman/">
+<meta property="og:image" content="https://vuvrtroopers.github.io/FarBank/join/9x9-woodsman/card.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A postcard from FarBank: a blue stone wall coming down the river gorge from the falls, with a few red timber decks trying to get past. It says: Come and get past my wall.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="32x32" href="../../brand/favicon-32.png">
+<style>html, body { margin: 0; height: 100%; background: #140d08; color: #e8d6b0; font: 16px/1.5 system-ui, sans-serif } body { display: grid; place-items: center } a { color: #f0b54a } p { opacity: 0; animation: late 0.4s 2.5s forwards } @keyframes late { to { opacity: 1 } }</style>
+</head>
+<body>
+<p><a id="on" href="../../">Open FarBank</a></p>
+<script>
+// On to the game, with the rest of the link. Only once this page is really being looked at: some messaging apps
+// open it out of sight to make their preview, and would otherwise describe the game instead of the invitation.
+var on = '../../' + (location.hash.length > 1 ? '#join=9x9-woodsman.' + location.hash.slice(1) : '');
+document.getElementById('on').href = on;
+requestAnimationFrame(function () { requestAnimationFrame(function () { location.replace(on); }); });
+</script>
+</body>
+</html>

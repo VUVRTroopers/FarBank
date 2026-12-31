@@ -51,7 +51,7 @@ function canvas() {
   return c;
 }
 function live(fn) {
-  mock.timers.enable({ apis: ['setTimeout'] });
+  mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   try { fn(ms => { for (let t = 0; t < ms; t += 20) mock.timers.tick(20); }); } finally { mock.timers.reset(); }
 }
 
@@ -94,6 +94,17 @@ test('with reduced motion the builders keep still, but still look glad or sorry'
   f.feel('win'); pass(8000);
   assert.equal(c.draws, 2);
   assert.equal(f.drawn, JSON.stringify(MOODS.win.rest));
+}));
+
+test('a wave is given whatever mood they are in, and with reduced motion as one still picture', () => live(pass => {
+  for (const who of WHO) for (const mood of ['turn', 'win', 'lose', 'asleep'].filter(m => MOODS[m])) {
+    const f = new Face(canvas(), who, { still: () => false }); f.feel(mood); pass(50);
+    f.does('wave'); pass(40); assert.match(f.drawn, /"palm"/, `${who}, ${mood}`);
+    pass(4000); assert.doesNotMatch(f.drawn, /"palm"/, 'and the hand goes down again');
+  }
+  const c = canvas(), f = new Face(c, 'stone', { still: () => true }); f.feel('turn'); const before = c.draws;
+  f.does('wave'); assert.match(f.drawn, /"palm"/); pass(5000);
+  assert.equal(c.draws, before + 2); assert.doesNotMatch(f.drawn, /"palm"/);
 }));
 
 test('a face nobody can see is not drawn on, and wakes up when it is seen', () => live(pass => {

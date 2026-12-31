@@ -468,6 +468,22 @@ export class Sound {
         this.tone(t, { freq: 760, to: 700, type: 'triangle', gain: 0.1, decay: 0.06 });
         this.tone(t + 0.11, { freq: 1010, to: 950, type: 'triangle', gain: 0.08, decay: 0.06 });
         break;
+      case 'wave': {   // hello from the other side: two light taps up in that builder's own material, and a note
+        const wood = opts.wood !== false;
+        this.tapAt(t, wood, 1.35, 1.1); this.tapAt(t + 0.12, wood, 1.75, 1);
+        this.pluck(t + 0.2, 12 + HOME, { gain: 0.1, bright: 0.6, pan: wood ? -0.3 : 0.3, key: this.key });
+        break;
+      }
+      case 'caller':   // a friend at the door: knock, knock, knock
+        this.music.room4(t, 0.4, 0.7);
+        [0, 0.17, 0.34].forEach((s, i) => { this.tone(t + s, { freq: 232, to: 150, type: 'triangle', gain: 0.24, decay: 0.09 }); this.hit(t + s, { freq: 980, q: 2, gain: 0.16 + i * 0.02, decay: 0.05 }); });
+        [7, 12].forEach((s, i) => this.pluck(t + 0.62 + i * 0.1, s + HOME, { gain: 0.13, bright: 0.7, key: this.key }));
+        break;
+      case 'card':     // a postcard put down on the table: a soft slide, and a tap as it lies flat
+        this.hit(t, { type: 'bandpass', freq: 2600, q: 0.6, gain: 0.05, decay: 0.2 });
+        this.hit(t + 0.24, { freq: 700, q: 1.4, gain: 0.1, decay: 0.05 });
+        this.tone(t + 0.24, { freq: 180, to: 120, type: 'triangle', gain: 0.08, decay: 0.06 });
+        break;
       case 'hint':
         this.music.room4(t, 0.4);
         [4, 7, 12].forEach((s, i) => this.pluck(t + i * 0.06, s + HOME, { gain: 0.16, bright: 0.8, key: this.key }));

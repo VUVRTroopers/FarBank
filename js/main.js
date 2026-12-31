@@ -16,6 +16,8 @@ import { STAND } from './board.js';
 import { HEX_R, clamp } from './geo.js';
 import { Online } from './online.js';
 import { encodeMoves, cleanName } from './netplay.js';
+import { readInvite } from './invite.js';
+import { Postcard } from './postcard.js';
 import { toSgf, toLink, fromLink, readRecord, fileName } from './record.js';
 import { Coach } from './coach.js';
 import { faceArt } from './coach-face.js';
@@ -343,6 +345,7 @@ function setupFormState() {
     : { seats: { wood: side === 'wood' ? 'You' : them, stone: side === 'stone' ? 'You' : them }, yours: side });
   $('menu-start').textContent = watch ? 'Start watching' : net ? 'Host a game' : puzzle ? 'Start training' : 'New game';
   $('menu-start').disabled = net && !online.usable;
+  showInvite(net);
   if (net) { online.connect(); renderLobby(); }
   clearTimeout(readyTimer);
   if (puzzle) readyTimer = setTimeout(() => { const s = readSetupForm(); if (s.mode === 'puzzle') setter.prepare(s.n, s.grade).catch(() => {}); }, 500);
@@ -357,6 +360,7 @@ function renderLobby() {
   const st = online.status;
   $('lobby-here').textContent = st === 'ready' && online.here ? `${online.here} ${online.here === 1 ? 'other' : 'others'} here now` : '';
   $('menu-start').disabled = !online.usable;
+  showInvite(true);
   let html;
   if (st !== 'ready') {
     lobbyShown = []; tablesShown = [];
@@ -387,11 +391,23 @@ function renderLobby() {
     const text = `move ${tablesShown[k].moves + 1}`;
     if (el.textContent !== text) el.textContent = text;
   });
-  $('lobby-note').textContent = st !== 'ready' ? '' : online.service === 'firebase' ? 'To invite a friend, send them the address of this page.'
+  $('lobby-note').textContent = st !== 'ready' || online.canInvite ? ''
     : 'To invite someone new, share this page with them from the Share button at the top. They need to be signed in to Claude.';
   const nameRow = $('lobby-name-row');
   nameRow.hidden = !(st === 'ready' && online.choosesNames);
   if (!nameRow.hidden && document.activeElement !== $('lobby-name')) $('lobby-name').value = online.myName;
+}
+
+// The menu's envelope: ask a friend, or the postcard again while one is out, or on to the friend who has come.
+function showInvite(net) {
+  const b = $('menu-invite');
+  b.hidden = !net || !online.canInvite;
+  if (b.hidden) { $('menu-start').classList.add('primary'); return; }
+  b.disabled = !online.usable;
+  b.classList.toggle('primary', !!online.caller);
+  $('menu-start').classList.toggle('primary', !online.caller);
+  const says = online.caller ? `${friendsName()} is here` : online.outstanding ? 'Postcard' : 'Invite a friend', text = b.lastElementChild;
+  if (text.textContent !== says) text.textContent = says;
 }
 
 // Why online play is off here, and what to do about it.
@@ -405,11 +421,12 @@ function openMenu() {
   if (!stage) return;
   tour.leave('nowhere');
   syncSetupForm();
-  const inGame = (app.phase === 'play' && app.game) || app.phase === 'over' || !!online.m;
+  if (postcard.due) { postcard.answer(); return; }         // someone is waiting for an answer to that first
+  const inGame = (app.phase === 'play' && app.game) || app.phase === 'over' || onlineGame();
   const cont = $('menu-continue');
   cont.hidden = !(inGame || app.saved || online.offered);
-  cont.textContent = inGame ? (puzzling() && !online.m ? 'Back to training' : 'Back to the game') : app.saved ? 'Continue game' : 'Continue online game';
-  $('menu-saved').hidden = !(inGame && (lookingOn() || puzzling() || app.fork) && app.saved);      // a game of their own, put aside for this one
+  cont.textContent = inGame ? (puzzling() ? 'Back to training' : 'Back to the game') : app.saved ? 'Continue game' : 'Continue online game';
+  $('menu-saved').hidden = !(inGame && (lookingOn() || puzzling() || onlineGame() || app.fork) && app.saved);      // a game of their own, put aside for this one
   clearPending();
   if (!$('menu').open) letMenuDown();
 }
@@ -470,7 +487,7 @@ function leaveFirst(go) {
 }
 
 function bindMenu() {
-  const menu = $('menu'), behindMenu = () => app.phase === 'play' || app.phase === 'over' || !!online.m;   // is there a game to go back to?
+  const menu = $('menu'), behindMenu = () => app.phase === 'play' || app.phase === 'over' || onlineGame();   // is there a game to go back to?
   initControls($('setup-form'), { reduced: reducedMotion, sound: k => sound.play('peg', { k }) });
   $('setup-form').addEventListener('change', () => { setupFormState(); app.setup = readSetupForm(); save(); });
   $('setup-form').addEventListener('submit', e => {
@@ -481,6 +498,7 @@ function bindMenu() {
     if (net && !online.usable) return;
     const start = () => { closeMenu(); if (net) hostOnline(app.setup); else if (app.setup.mode === 'puzzle') newPuzzle(app.setup.n, app.setup.grade); else newGame(app.setup); };
     if (inOnlineGame()) leaveFirst(() => { leaveOnline(true); start(); });
+    else if (net) onlyMatch(() => { leaveOnline(false); start(); });          // one's own game is put aside, not lost
     else if (app.phase === 'play' && app.game && app.game.moves.length > 0 && app.setup.mode !== 'puzzle' && !watching() && !onlineGame() && !lookingOn() && !puzzling()) {   // a watched game is no one's to lose, and one's own is kept through a puzzle
       ask({ title: 'Start a new game?', text: 'The game in progress will be abandoned.', ok: 'New game', danger: false }, start);
     } else { leaveOnline(false); start(); }
@@ -493,12 +511,13 @@ function bindMenu() {
     const entry = !table && lobbyShown[Number(b.dataset.join)];
     if (!table && !entry) return;       // over, or taken, in the moment before the tap
     sound.unlock(); sound.play('click');
-    leaveFirst(() => {
+    const go = () => {
       leaveOnline(true);
       closeMenu();
       if (table) watchTable(table);
       else { online.join(entry); showWaiting(); }
-    });
+    };
+    leaveFirst(table ? go : () => onlyMatch(go));
   });
   // where players choose their own names (Firebase): kept as typed, sent once typing pauses
   let nameTimer = 0;
@@ -529,7 +548,8 @@ function bindMenu() {
     if (online.offered && online.adopt(online.offered)) { online.offered = null; resumeOnline(); return; }
     openMenu();
   });
-  $('menu-saved').addEventListener('click', () => { sound.unlock(); closeMenu(); if (!resume(app.saved)) openMenu(); });
+  $('menu-saved').addEventListener('click', () => { sound.unlock(); leaveFirst(() => { const mine = app.saved; leaveOnline(true); closeMenu(); if (!resume(mine)) openMenu(); }); });
+  $('menu-invite').addEventListener('click', inviteFriend);
   menu.addEventListener('cancel', e => {
     if (e.target !== menu) return;
     e.preventDefault();
@@ -668,7 +688,7 @@ async function newGame(setup, opts = {}) {
 
 async function setUpGame(setup, opts) {
   const startTok = app.startTok, shown = setup.mode === 'tour', keep = shown || setup.mode === 'record' || setup.mode === 'spectate' || setup.mode === 'puzzle';
-  const saved = keep ? myGame() || app.saved : null;   // someone else's game, a puzzle or the tour leaves this player's own to come back to
+  const saved = keep || setup.mode === 'online' ? myGame() || app.saved : null;   // someone else's game, one online, a puzzle or the tour leaves this player's own to come back to
   if (!shown) tour.leave('nowhere');
   app.token++;
   if (!opts.resumed && !opts.assemble && setup.mode !== 'record' && !shown) sound.music.ready();   // the music moves into the new game's key, and waits for its opening tune
@@ -1895,7 +1915,9 @@ function bindTools() {
   click('act-resign', () => askResign());
   click('act-claim', () => askClaim());
   click('res-leave', () => { sound.play('click'); leaveOnline(false); online.unwatch(); hideResult(); openMenu(); });
-  click('wait-cancel', () => { sound.play('click'); leaveOnline(false); hideWait(); openMenu(); });
+  click('wait-cancel', () => { sound.play('click'); if (online.outstanding) { postcard.host.withdraw(); return; } leaveOnline(false); hideWait(); app.used = null; openMenu(); });
+  click('wait-card', () => { sound.play('click'); postcard.send(); });
+  click('wait-menu', () => { sound.play('click'); openMenu(); });
   click('act-pause', () => setWatchPaused(!app.watchPaused));
   click('act-speed', () => cyclePace());
   click('act-moves', () => toggleLedger());
@@ -1937,11 +1959,23 @@ const CLAIM_AFTER = 60000;    // ms the other player must be gone before their g
 // Leave the online match, resigning a game still being played. The other player sees this page's
 // match vanish.
 function leaveOnline(resign) {
-  if (!online.m) return;
+  if (online.outstanding) hideWait();              // an invitation stands, whatever else is played meanwhile
+  if (!online.m || online.outstanding) return;
   const g = app.game;
   if (resign && onlineGame() && g && app.phase === 'play' && !g.over && online.phase === 'playing') online.resign();
   online.leave();
   closeNetAsk();
+  hideWait();
+}
+
+// There is one online match at a time, and an invitation still out counts as one.
+function onlyMatch(go) {
+  if (!online.outstanding) { go(); return; }
+  ask({ title: 'Withdraw your invitation?', text: 'You can only have one online game at a time. The link you sent will stop working.', ok: 'Withdraw', no: 'Keep it' }, () => { withdraw(); go(); });
+}
+function withdraw() {
+  if (online.outstanding) online.leave();
+  if (onlineGame() && !app.game) app.used = null;
   hideWait();
 }
 
@@ -1951,11 +1985,132 @@ function hostOnline(setup) {
   return showWaiting();
 }
 
+// ---- playing a friend ----
+// An invitation goes out as a link (invite.js), on a postcard (postcard.js). It stands until it is taken up or
+// withdrawn, so its sender can play something else meanwhile. A friend who comes then is announced, and waits.
+
+const postcard = new Postcard({
+  online, mark, icon,
+  click: () => sound.play('click'),
+  lands: () => sound.play('card'),
+  home: homePage,
+  canShare: () => !!navigator.share && !framed() && matchMedia('(pointer: coarse)').matches,
+  share: async (url, text) => { sound.play('click'); try { await navigator.share({ title: 'FarBank', text, url }); } catch { /* thought better of it */ } },
+  copy: url => { sound.play('click'); return copyText(url); },
+  rules: () => { sound.play('click'); $('rules').showModal(); },
+  withdraw: () => ask({ title: 'Withdraw your invitation?', text: 'The link you sent will stop working.', ok: 'Withdraw', no: 'Keep it' }, () => {
+    if (!online.outstanding) return;               // they came while you were wondering
+    withdraw();
+    postcard.close();
+    if (nothingUp()) openMenu(); else renderLobby();
+  }),
+  sit: inv => leaveFirst(() => {
+    const go = () => { leaveOnline(true); closeMenu(); app.net.inv = inv; online.accept(inv); if (online.m) showWaiting(); };
+    if (!online.outstanding) go();
+    else ask({ title: 'Withdraw your own invitation?', text: 'You can only have one online game at a time. The link you sent will stop working.', ok: 'Withdraw', no: 'Keep it' }, () => { withdraw(); go(); }, () => { postcard.bring(inv); postcard.answer(); });
+  }),
+  watch: table => leaveFirst(() => { leaveOnline(true); closeMenu(); watchTable(table); }),
+  back: rec => { if (rec) returnTo(rec); else if (nothingUp()) openMenu(); },
+  resume: rec => { postcard.close(); returnTo(rec); },
+  // the link has done its work: a reload is for coming back to the game
+  answered: () => { if (location.hash.startsWith('#join=')) try { history.replaceState(null, '', location.pathname + location.search); } catch { /* a sandboxed page: leave it */ } },
+  put: () => { if (nothingUp()) openMenu(); },
+});
+// Is there nothing on the screen but the gorge?
+const nothingUp = () => !$('menu').open && app.phase === 'idle' && !onlineGame();
+function returnTo(rec) {
+  leaveFirst(() => { leaveOnline(true); closeMenu(); if (online.adopt(rec)) resumeOnline(); else openMenu(); });
+}
+
+function inviteFriend() {
+  sound.unlock(); sound.play('click');
+  if (online.caller) { goToFriend(); return; }
+  if (online.outstanding) { postcard.send(); return; }
+  if (!online.usable) return;
+  leaveFirst(() => {
+    app.setup = readSetupForm();
+    leaveOnline(true);
+    closeMenu();
+    online.invite(app.setup);
+    showWaiting();
+    postcard.send();
+  });
+}
+
+// Is this player somewhere else than at the board they invited a friend to?
+online.busy = () => document.hidden || !onlineGame() || !!app.game;
+const friendsName = () => (online.caller && online.nameOf(online.caller.by)) || 'Your friend';
+let callAgain = 0;
+function callerCame() {
+  flagTitle(`${friendsName()} is here`);
+  sound.play('caller');
+  announce(`${friendsName()} is here to play.`);
+  renderLobby();
+  askCaller();
+}
+function callerGone() {
+  document.title = 'FarBank';
+  clearTimeout(callAgain);
+  renderLobby();
+  if (app.net.calling) { app.net.calling = false; $('confirm').close(); }
+}
+function askCaller() {
+  clearTimeout(callAgain);
+  if (!online.caller || document.hidden || !online.busy()) return;       // a page out of sight is told when it is seen again
+  if ($('confirm').open || app.starting || app.celebrating) { callAgain = setTimeout(askCaller, 900); return; }
+  app.net.calling = true;
+  ask({ title: `${friendsName()} is here`, text: `They've come for the game you invited them to.${myGame() ? ' Your game here will keep.' : ''}`, ok: 'Sit down', no: 'In a moment', danger: false }, () => {
+    app.net.calling = false;
+    goToFriend();
+  }, () => {
+    if (!app.net.calling) return;
+    app.net.calling = false;
+    toast('They\'ll wait. Go to them from Online in the menu.', 3400);
+    callAgain = setTimeout(askCaller, 120000);
+  });
+}
+function goToFriend() {
+  if (!online.outstanding) return;
+  tour.leave('nowhere');
+  for (const d of document.querySelectorAll('dialog[open]')) if (d !== $('menu')) d.close();
+  closeMenu();
+  showWaiting();
+  online.evaluate();
+}
+
+// Something to see here, on the browser's tab, while another one is in front.
+function flagTitle(text) { if (document.hidden) document.title = `${text} · FarBank`; }
+
+// Something told once, the first time it comes up on this device.
+function onceTold(what) {
+  const key = `farbank.told.${what}`;
+  try { if (localStorage.getItem(key)) return true; localStorage.setItem(key, '1'); } catch { /* private mode: told again */ }
+  return false;
+}
+
+// Hello across the gorge: a tap on your own portrait, and the other player sees it wave.
+function waveBack(p) {
+  const now = Date.now();
+  if (!onlineGame() || !app.game || app.seats[p] !== 'human' || now - (app.net.waved || 0) < 2400 || !online.wave()) return false;
+  app.net.waved = now;
+  onceTold('waved');
+  waves(p);
+  return true;
+}
+function waves(p) {
+  faceIt(p, 'wave');
+  sound.play('wave', { wood: p === WOOD });
+  const frame = $('card-' + p).querySelector('.portrait-frame');
+  frame.classList.remove('waves'); void frame.offsetWidth; frame.classList.add('waves');
+  announce(app.seats[p] === 'human' ? 'You wave.' : `${onlineGame() ? oppName() : sideName(p)} waves.`);
+}
+
 // Hosting or joining: the board for the match's size, empty, with a card saying what we wait for.
 async function showWaiting() {
   const s = online.settings;
   if (!s) return;
-  app.token++;
+  const mine = myGame() || app.saved;
+  app.token++; app.startTok++; app.starting = false;
   online.unwatch();
   brain.cancel();
   if (app.cancelCelebration) app.cancelCelebration();
@@ -1969,17 +2124,17 @@ async function showWaiting() {
   const seat = online.seat;
   app.seats = { [seat]: 'human', [other(seat)]: 'remote' };
   app.used = { ...DEFAULT_SETUP, mode: 'online', n: s.n, swap: s.swap, clock: s.clock, side: KIND[seat], human: seat };
-  app.saved = null;
+  app.saved = mine;
   app.game = null;
   app.phase = 'idle';
   app.clock = null;
   renderClocks(true);
   stage.resetZoom();
-  showHud();
+  showHud(); hudBack();
   updateWait();
   updateCards(); updateTools(); updateLedger();
   await putUpBoard(s.n);
-  if (!['waiting', 'joining'].includes(online.phase) || app.game) return;   // they joined while the board was built
+  if (!onlineGame() || online.phase === 'playing' || !online.m || app.game) return;   // they joined while the board was built
   const board = stage.board;
   board.clearVictory();
   board.sync(new Int8Array(s.n * s.n));
@@ -1990,18 +2145,26 @@ async function showWaiting() {
 }
 
 function updateWait() {
-  const ph = online.phase, show = onlineGame() && !app.game && (ph === 'waiting' || ph === 'joining');
+  const ph = online.phase, show = onlineGame() && !app.game && ['waiting', 'joining', 'calling'].includes(ph);
   const was = !$('wait').hidden;
   $('wait').hidden = !show;
   $('hud').classList.toggle('waiting', show);
   if (show) {
     const s = online.settings, seat = online.seat;
     sits('wait-portrait', KIND[seat], 'menu');
-    const rules = `${s.n}×${s.n}${s.clock ? `, ${s.clock} minutes each` : ''}${s.swap ? ', swap rule on' : ''}`;
-    if (ph === 'waiting') {
+    const rules = `${s.n}×${s.n}${s.clock ? `, ${s.clock} minutes each` : ''}${s.swap ? ', swap rule on' : ''}`, own = online.outstanding;
+    $('wait-card').hidden = $('wait-menu').hidden = !own;
+    $('wait-cancel').textContent = own ? 'Withdraw' : online.invited ? 'Leave' : 'Cancel';
+    if (own) {
+      $('wait-title').textContent = 'Waiting for your friend';
+      $('wait-sub').textContent = `You play the ${NAME[seat]} on ${rules}. They can sit down whenever they like. Play something else meanwhile, or close FarBank and come back.`;
+    } else if (online.invited) {
+      const { host, lots } = online.local, name = online.oppName;
+      $('wait-title').textContent = `Waiting for ${name || 'your friend'}`;
+      $('wait-sub').textContent = `${lots ? 'You draw for sides' : `You play the ${NAME[seat]}`} on ${rules}. ${online.hostBusy ? `${host || 'Your friend'} knows you're here.` : 'It begins as soon as they\'re back. Keep FarBank open.'}`;
+    } else if (ph === 'waiting') {
       $('wait-title').textContent = 'Waiting for an opponent';
-      const invite = online.service === 'firebase' ? 'To invite a friend, send them the address of this page.' : 'To invite someone new, share this page with them.';
-      $('wait-sub').textContent = `Game ${online.m.c}: you play the ${NAME[seat]} on ${rules}. Anyone who opens FarBank sees your game under Online. ${invite}`;
+      $('wait-sub').textContent = `Game ${online.m.c}: you play the ${NAME[seat]} on ${rules}. Anyone who opens FarBank sees your game under Online.${online.canInvite ? '' : ' To invite someone new, share this page with them.'}`;
     } else {
       $('wait-title').textContent = 'Joining…';
       $('wait-sub').textContent = `You play the ${NAME[seat]} on ${rules}.`;
@@ -2025,6 +2188,7 @@ function startOnline(resumed = false) {
   if (!s || !game) return;
   hideWait();
   closeNetAsk();
+  postcard.close();
   app.net.oppLeft = false;
   app.net.awaySince = online.away ? Date.now() : 0;
   const plies = game.moves.length, tm = online.m.tm;
@@ -2039,7 +2203,7 @@ function startOnline(resumed = false) {
 
 function resumeOnline() {
   const ph = online.phase;
-  if (ph === 'waiting' || ph === 'joining') return showWaiting();
+  if (ph === 'waiting' || ph === 'joining' || ph === 'calling') return showWaiting();
   if (ph === 'playing') return startOnline(true);
 }
 
@@ -2224,12 +2388,25 @@ function onNet(type, d) {
     case 'lobby':
     case 'names':
       renderLobby();
+      if (postcard.open) postcard.refresh();
       if (type !== 'lobby' && spectating()) { updateCards(); if (app.phase === 'play' && app.review < 0) turnSign(); }
       if (type !== 'lobby' && onlineGame()) { updateCards(); if (app.phase === 'play') turnSign(); if (app.phase === 'over' && !$('result').hidden && !app.celebrating) showResult(); }
       break;
-    case 'joined':
+    case 'joined': {
+      if (online.invited) flagTitle(`${oppName()} is here`);
       startOnline();
-      setTimeout(() => toast(`${oppName()} joined. You are the ${NAME[d.seat]}${d.seat === WOOD ? ', and you build first' : ''}.`, 3600), 400);
+      const told = `${oppName()} joined. You are the ${NAME[d.seat]}${d.seat === WOOD ? ', and you build first' : ''}.`, wave = onceTold('waved') ? '' : ' Tap your portrait to wave.';
+      setTimeout(() => toast(told + wave, wave ? 5200 : 3600), 400);
+      break;
+    }
+    case 'calling':
+      updateWait();
+      break;
+    case 'caller':
+      if (d.here) callerCame(); else callerGone();
+      break;
+    case 'wave':
+      if (app.game && (onlineGame() || spectating())) waves(d.p);
       break;
     case 'next':
       startOnline();
@@ -2238,10 +2415,12 @@ function onNet(type, d) {
     case 'failed':
       hideWait();
       app.used = null; app.game = null; app.phase = 'idle';
-      toast(d.reason === 'taken' ? 'Someone else joined that game first.' : 'That game is no longer open.', 3200);
+      if (d.reason === 'seat-taken' && app.net.inv) { postcard.bring(app.net.inv); openMenu(); break; }      // the card again, which says so
+      toast(d.reason === 'gone' ? 'That game is no longer open.' : 'Someone else joined that game first.', 3200);
       openMenu();
       break;
     case 'elsewhere':
+      if (!onlineGame()) { postcard.close(); renderLobby(); break; }      // only an invitation, and this tab busy with something else
       hideWait(); hideResult();
       app.used = null; app.game = null; app.phase = 'idle';
       toast('Your online game carries on in your other tab.', 3600);
@@ -2508,7 +2687,11 @@ function bindRecords() {
     if (f) read(f);
     else if (readRecord(text) || fromFile(text)) openText(text);        // anything else pasted here was meant for somewhere else
   });
-  addEventListener('hashchange', () => { const rec = linkedRecord(); if (rec) openRecord(rec); });
+  addEventListener('hashchange', () => {
+    const rec = linkedRecord(), inv = readInvite(location.hash);
+    if (rec) openRecord(rec);
+    if (inv) { postcard.bring(inv); postcard.answer(); }
+  });
 }
 
 // The game in the page's address, if a shared link opened it. It is taken out of the address: a reload
@@ -2521,7 +2704,7 @@ function linkedRecord() {
 }
 
 // ---- the old man's notebook ----------------------------------------------------------------------
-// It lies open on his desk, in the cabin's window: a tap there picks it up (book.js). The view leans in to
+// It lies on his table, in the cabin's window: a tap there picks it up (book.js). The view leans in to
 // the window as it comes, and goes back to where it was when it is put down.
 
 const book = new Book({
@@ -2571,7 +2754,7 @@ function takeNotebook(text) {
   return true;
 }
 
-// Something in it that hasn't been read: now and then it catches the light, there on the desk.
+// Something in it that hasn't been read: he leaves it lying open there.
 function markUnread() { if (stage) stage.keeper.unread = notebook.fresh; }
 notebook.heard = markUnread;
 
@@ -3765,7 +3948,7 @@ function updateCards() {
     const card = $('card-' + p);
     const seat = app.seats[p];
     const cpuSeat = (vsCpu() || watching()) && seat === 'cpu';
-    const net = onlineGame(), remote = net && seat === 'remote', away = gone(p);
+    const net = onlineGame() && !(online.phase === 'calling' && online.local.lots), remote = net && seat === 'remote', away = gone(p);      // sides not drawn yet: nobody's
     const there = lookingOn() ? nameThere(p) : '';
     card.querySelector('.name').textContent = ((vsCpu() || net || app.puzzle) && seat === 'human') || (touring() && tour.builder && p === WOOD) ? 'You' : remote ? oppName() : there || NAME[p];
     card.querySelector('.role').textContent = spectating() ? `${NAME[p]}${away ? ' · away' : ''}` : there ? `${NAME[p]} · ${p === WOOD ? 'bank to bank' : 'falls to falls'}` : cpuSeat ? `Computer · ${levelName(levelOf(p)).replace(' ', '\u00a0')}` : remote ? (online.phase !== 'playing' ? `${NAME[p]} · waiting for a player` : away ? `${NAME[p]} · away` : `${NAME[p]} · online`) : vsCpu() || net ? `${NAME[p]} · ${GOAL[p].toLowerCase()}` : GOAL[p];
@@ -3950,7 +4133,7 @@ function decorate() {
   for (const p of [WOOD, STONE]) {
     const frame = $('card-' + p).querySelector('.portrait-frame');
     app.faces[p] = new Face(frame.firstElementChild, KIND[p], { still: reducedMotion });
-    frame.addEventListener('click', () => app.faces[p].tapped());
+    frame.addEventListener('click', () => { if (!waveBack(p)) app.faces[p].tapped(); });
   }
 }
 
@@ -3999,18 +4182,19 @@ async function boot(data) {
   }
   window.__farbankStarted = true;
   decorate();
-  bindSettings(); bindMenu(); bindTools(); bindBoardInput(); bindKeys(); bindZoomTools(); bindInstall(); bindRecords(); bindFork(); tour.bind();
+  bindSettings(); bindMenu(); bindTools(); bindBoardInput(); bindKeys(); bindZoomTools(); bindInstall(); bindRecords(); bindFork(); postcard.bind(); tour.bind();
   stage.onZoom = zoomed => updateZoomTools(zoomed);
   stage.onWindow = openBook;
   markUnread();
   await fontsReady();
   const linked = netResume === 'resume' ? null : linkedRecord();
-  const n = netResume === 'resume' ? online.settings.n : linked ? linked.game.n : current && !current.over ? current.n : app.setup.n;
+  const invited = readInvite(location.hash);          // a friend's link
+  const n = netResume === 'resume' ? online.settings.n : invited ? invited.n : linked ? linked.game.n : current && !current.over ? current.n : app.setup.n;
   stage.build(n);
   applySettings();
   measureAndLayout();
   if (netResume === 'resume' || linked) { /* the match, or the game in the link, goes up by itself */ }
-  else if (current && !current.over) { stage.board.sync(current.cells); stage.board.setLastMove(current.lastCell); }
+  else if (current && !current.over && current.n === n) { stage.board.sync(current.cells); stage.board.setLastMove(current.lastCell); }
   else showSample(n);
   updateLight(true);
 
@@ -4031,7 +4215,13 @@ async function boot(data) {
   new ResizeObserver(() => measureAndLayout(false, true)).observe(document.body);
   // a longer message can wrap the sign onto a second line: make room for it
   new ResizeObserver(() => { if (!$('hud').hidden && signBox().bottom !== app.signBottom) measureAndLayout(true); }).observe($('sign'));
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) last = performance.now(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return;
+    last = performance.now();
+    document.title = 'FarBank';
+    online.wake();
+    if (online.caller) askCaller();
+  });
   matchMedia('(prefers-reduced-motion: reduce)').addEventListener?.('change', applySettings);
   window.claude?.hot?.snapshot?.(() => snapshot());
   registerOffline();
@@ -4045,9 +4235,12 @@ async function boot(data) {
   loading.style.opacity = '0';
   setTimeout(() => { loading.hidden = true; }, 520);
 
-  if (netResume === 'resume') { resumeOnline(); return; }
+  if (current && !current.over) app.saved = stored.current;
+  if (invited) postcard.bring(invited);
+  // back to the match, unless all there is to it is an invitation, and there is something else to do
+  if (netResume === 'resume' && !(online.outstanding && (app.saved || invited))) { resumeOnline(); postcard.answer(); return; }
+  if (invited) { save(); openMenu(); return; }        // the card comes first, whoever it finds
   if (current && !current.over) {
-    app.saved = stored.current;
     if (fromHot && !linked && resume(stored.current)) return;
   }
   if (linked) { openRecord(linked); return; }

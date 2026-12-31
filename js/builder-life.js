@@ -99,6 +99,13 @@ export const MOMENTS = {
   tickle: () => [[110, { eyes: 'wide', brows: 'up', mouth: 'oh', head: [0, -1] }], ...chuckle.map(([ms, look]) => [ms, { ...look, eyes: 'glad' }]), [400, { mouth: 'smile', eyes: 'glad' }]],
   peer: () => [[260, { eyes: 'left', brows: 'one' }], [260, { eyes: 'right', brows: 'one' }], [700, { eyes: 'wide', brows: 'up' }], [120, { eyes: 'shut' }]],
 };
+// Hello, across the gorge (online): a hand up, side to side, and a touch of the cap.
+MOMENTS.wave = () => {
+  const at = (x, y, ms, more = {}) => [ms, { palm: [x, y], eyes: 'glad', mouth: 'smile', ...more }];
+  return [at(0, 6, 80), at(0, 2, 80), at(0, 0, 130), ...[0, 1, 2].flatMap(() => [at(-1, 0, 150), at(1, 0, 150)]), at(0, 0, 160), at(0, 0, 220, { cap: [0, 1] }), at(0, 3, 80), at(0, 7, 80), [500, { eyes: 'glad', mouth: 'smile' }]];
+};
+const WAVING = { palm: [0, 0], eyes: 'glad', mouth: 'smile' };      // the same, held still
+
 const TAPS = ['wink', 'tickle', 'peer'];
 
 // Draw a portrait on its canvas, a canvas pixel to each of the art's (the page scales it up crisply).
@@ -138,6 +145,7 @@ export class Face {
 
   // Something has happened.
   does(moment) {
+    if (moment === 'wave') { if (this.still()) this.held = Date.now() + 1500; else this.queue = MOMENTS.wave(this.who); this.tick(); return; }      // whatever has happened
     if (this.still() || MOODS[this.mood].still) return;         // once it is won or lost, nothing else matters
     this.queue = MOMENTS[moment](this.who);
     this.tick();
@@ -158,8 +166,9 @@ export class Face {
     if (this.still() || !seen) {
       this.queue.length = 0;
       this.rested = false;
-      this.draw(this.still() && !m.still ? {} : m.rest);
-      wait = 900;
+      const held = (this.held || 0) - Date.now();
+      this.draw(held > 0 ? { ...m.rest, ...WAVING } : this.still() && !m.still ? {} : m.rest);
+      wait = held > 0 ? held + 10 : 900;
     } else {
       // back from the last thing for a while, then on to the next
       if (!this.queue.length && this.rested) this.queue = this.next(m).slice();

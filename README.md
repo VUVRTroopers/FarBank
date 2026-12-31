@@ -92,7 +92,8 @@ The depth is in shapes like the one Hex players call a *bridge*: two pieces that
   None of it ever reaches into an empty hex, so you can read the position at a glance.
 - **Life around the board:** deer, rabbits, ducks with their ducklings, a heron, frogs and, at dusk, a fox come and go on the banks and the river. Birds land on the pieces and squirrels run along the decks, but nothing ever stands on a cell. Reeds and water lilies grow along the shore, in new places every game, and thicken as the board fills; tap them to see who is at home. Some sights are rare enough that you may play a hundred games before you meet them.
 - **Things to tap:** the scenery answers back. Knock on the cabin and the old keeper comes to the door to see who it was. The rest is yours to find.
-- **The old man's notebook.** He keeps a desk in the cabin's corner window, and most of the time he is at it, writing. Tap the book and it's yours to read:
+- **The old man at home.** Through the cabin's window you may see him with his pipe or a mug of something, whittling, sweeping up, or leaning on the sill to look at your game. Often there's nobody there at all.
+- **The old man's notebook.** When there is something to write down, a finished game, a new stage of Training or a creature nobody had seen yet, he sits down at the window and writes it in his book. Tap the window to read it:
   - **every game you finish**, with a small drawing of the board and a line or two of his own about it. Tap one to look back over it, move by move.
   - **your crests**, with the day you won each.
   - **the trail**, a map of Training from the Riverbank to the Summit, with a flag at every stage you've cleared and a stone for each size of board.
@@ -100,6 +101,8 @@ The depth is in shapes like the one Hex players call a *bridge*: two pieces that
 
   It is kept in your browser. The two small pictures on its first page save it as a file and open one, which adds what is in it to the book you have.
 - **Online play** with a lobby. The host picks side, board size, swap rule and clock. Dropped connections and reloads pick the game back up, and rematches swap sides.
+- **Invite a friend** to a private match with a link. It shows up in a message as a postcard of the gorge, with your board and the seat that's left for them. They open it, turn up at your table and take their seat; nobody else can see the game or join it. You can close the page or play something else while you wait.
+- **Wave** at the other player: tap your own portrait, and they see your builder do it.
 - **Look on** at any online game in progress: tap the eye beside it, the pieces fly up to where the game has got to, and you follow it live. The players aren't told.
 - **Keep a game** when it ends: save it as an SGF file, the format other Hex programs read, or share it as a link that holds the whole game. Open one from the folder in the menu, by dropping the file on the page, or by pasting it, then step through the moves.
 - **Play from here:** while you look back over a finished game, yours or one you opened, stop at any move and press **Play on**. Pick a side, how strong the computer is and whether the coach comes along, and see how it would have gone. The real game waits as it was: **Back** returns to the move you left it at.
@@ -177,7 +180,8 @@ npm run stamp
 | what the water, the reeds, the trees and the creatures sound like | `js/gorge.js` |
 | what the old man writes in his notebook, and how he hints at a sight you haven't had | `js/notebook-words.js` (only phrases, made to be edited) |
 | the notebook's pages, its desk and the way it opens | `js/book.js`, and `.nb` in `style.css` |
-| the window he writes at | `js/nook.js` |
+| the cabin's windows, and what the old man does at them | `js/window-seat.js`, `js/keeper.js` (`WINDOWS`, `sitDown`) |
+| the postcard an invitation comes on, and the pictures messaging apps show of it | `js/postcard.js`, and `.pc` in `style.css`; `tools/postcards/make.cjs` |
 | the shape of the Woodsman's decks, gangways and plank colours | `js/timber.js` |
 | what grows out of clusters: rims, platforms, lanterns | `js/structures.js`, `js/cranes.js` |
 | the gorge, the water and the light through the day | `js/world.js` |
@@ -230,7 +234,7 @@ npm run stamp
 - `js/fauna.js`: the creatures of the banks and the river, and what may come out of the reeds.
 - `js/reedplan.js`: where the reeds grow and how a bed spreads, new for every game; `js/reeds.js` draws them and bends them.
 - `js/keeper.js`: the old keeper of the cabin, who is also the coach: his door, his comings and goings, and what he does while the coach is talking.
-- `js/nook.js`: his writing desk in the cabin's corner window.
+- `js/window-seat.js`: the cabin's windows, and the room behind them.
 - `js/notebook.js`: what his notebook remembers, kept in the browser, and how it is saved to a file and read back.
 - `js/book.js`: the notebook itself: the cover, the leaves that turn, its pages and drawings; `js/notebook-words.js` has the words in it, `js/paper.js` its sounds and `js/sketch-set.js` the sketches.
 - `js/taps.js`: what a tap on the scenery does; `js/pebble.js` is the stone that skips over the water and `js/bow.js` the rainbow.
@@ -248,16 +252,19 @@ npm run stamp
 - `js/music.js`: plays it, a bar at a time, about a second ahead. It asks `gameHeat` in `js/main.js` how near the end the game is, and fits the opening, swap and closing tunes onto its beat (`ready`, `lead` and `cue`).
 - `js/strings.js`: the plucked string that the tunes and the music are both played on.
 - `js/online.js`, `js/netplay.js`: online play (the lobby, the match, looking on at other people's, and the protocol under them).
+- `js/invite.js`: an invitation as a link: the key in it, and how the two players prove they both have it. `js/postcard.js` is the card it is sent and opened on.
+- `join/`: the pages those links open, one for each board and seat. Each is only there for the title and picture a messaging app shows, and goes straight on to the game.
 - `js/record.js`: games as SGF files and as links, written and read.
 - `js/fork.js`: playing on from a move of a finished game, and the way back to it.
 - `js/firebase-room.js`, `js/firebase-config.js`, `firebase/database.rules.json`: online play over Firebase.
-- `brand/`: the tab and app icons, and the picture shown when a link to the game is shared. If you host your own copy, change the `og:url` and `og:image` addresses in `index.html` to yours.
+- `brand/`: the tab and app icons, and the picture shown when a link to the game is shared. If you host your own copy, change the `og:url` and `og:image` addresses in `index.html` and in the pages under `join/` to yours.
 - `manifest.webmanifest`: what makes it installable: the name, icons, colours and full-screen display. Its `id`, `/FarBank/`, is how browsers tell the installed app apart from any other app on the same site. If you host your copy under another folder, or alongside another installable app, give it an `id` of its own, such as `/YourFolder/`. A relative one like `./` means the site's root, so two apps with it are taken for one.
 - `sw.js`: the service worker that keeps an offline copy. Its list of files is written by `npm run stamp`.
 - `tests/`: the Node tests.
 - `tools/judge/`: how the network is taught: self-play, training, and the build that packs it for the page.
 - `tools/ladders/`: how those ladders are composed (`compose.mjs`), then checked, mended and packed for the game (`collect.mjs`).
 - `tools/positions/`: how the 11×11 and 13×13 stock is made and checked (`compose.mjs`).
+- `tools/postcards/`: makes the pages and pictures in `join/` from the game itself (`make.cjs`).
 - `tools/sketches/`: draws the notebook's sketches from the game's own models (`make.cjs`).
 - `tools/stamp.mjs`: stamps `index.html` and `sw.js` with a version code, so browsers never mix old and new files (`npm run stamp`).
 
@@ -283,6 +290,8 @@ That plays for 20 minutes and trains for 10. Run several copies of `selfplay.mjs
 ## Online play
 
 The page finds its own way online. Opened as a Claude artifact, it uses the artifact's built-in live channel, and players need to be signed in to Claude. Anywhere else, such as GitHub Pages, it uses a Firebase Realtime Database. Players are signed in anonymously behind the scenes and type the name they want to show. Without either, the Online option says it isn't set up, and everything else works as usual.
+
+An invitation to a friend goes the same way, but isn't listed. The link holds a key of twelve random letters, after the `#`, so no server ever sees it. The two pages show each other a seal made from the key, and neither will play with anyone who can't.
 
 `js/firebase-config.js` points at this project's Firebase database. If you fork FarBank and host it yourself, point it at your own.
 

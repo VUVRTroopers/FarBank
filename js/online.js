@@ -7,6 +7,7 @@
 //                            m: the match this tab is in, if any (see netplay.js for its fields),
 //                            cl: the player's mark, if they have one (see marks.js), for show only; and cr,
 //                            the same for a page from when there were four levels
+//                            q: a match by invitation, in place of m
 //
 // A host waiting for an opponent is simply a published match with no opponent yet, so the lobby is
 // the list of such matches, and it is always current: presence clears when a page closes. A guest
@@ -15,22 +16,42 @@
 // syncing there is; a reload, a dropped connection or a new version of the page just means reading
 // the other copy again. Anyone else in the room can look on in the same way, by reading both copies:
 // the players are not told, and nothing is published about it.
+//
+// A match by invitation (invite.js) goes the same way, but under `q`, where the lobby doesn't look and a page
+// from before there were invitations knows of nothing. Each side shows a seal only a holder of the link's key
+// can make, and neither takes notice of anyone without one. Since presence goes when a page does, all that a
+// friend needs to know is in the link itself: they can sit down while the host is away, and the match begins
+// when both are here. The host's invitation stands until it is withdrawn, whatever else they do meanwhile.
 
-import { PROTOCOL, makeCode, makeId, isId, readMatch, readSettings, reconcile, takebackLength, seatOf, buildGame, encodeMoves, lookOn } from './netplay.js';
+import { PROTOCOL, makeCode, makeId, isId, readMatch, readSettings, reconcile, takebackLength, seatOf, buildGame, encodeMoves, lookOn, cleanName } from './netplay.js';
 import { WOOD, STONE, other } from './hex.js';
 import { readMark, markOf, toFour } from './marks.js';
+import { makeKey, isKey, codeOf, sealOf } from './invite.js';
 
 const STORE = 'farbank.online.v1';
+const SPENT_KEY = 'farbank.online.spent';
 const TAB_KEY = 'farbank.online.tab';
 const NAME_KEY = 'farbank.online.name';
 const BLIP = 2500;          // ms: a player missing for less than this is the platform reconnecting, not away
 const JOIN_WAIT = 9000;     // ms: how long a guest waits for the host to answer
-const KEEP_DAYS = 3;        // saved matches older than this are dropped
+const KEEP_DAYS = 3;        // saved matches older than this are dropped…
+const KEEP_INVITE = 14;     // …and invitations nobody has answered
+
+// The match a page shows: an open one, or one by invitation.
+const matchOf = p => readMatch(p.presence.m) || readMatch(p.presence.q);
 
 const store = {
   get(k, session = false) { try { const s = session ? sessionStorage : localStorage; const v = s.getItem(k); return v ? JSON.parse(v) : null; } catch { return null; } },
   set(k, v, session = false) { try { (session ? sessionStorage : localStorage).setItem(k, JSON.stringify(v)); } catch { /* private mode: play on */ } },
 };
+
+// The matches this browser was in: the latest few, and whether one is recent enough to go back to.
+const saved = () => { const s = store.get(STORE); return s && Array.isArray(s.list) ? s.list.filter(r => r && r.cid) : []; };
+const fresh = r => !!r && isId(r.cid) && !!readMatch(r.m) && !!r.local && ['waiting', 'joining', 'playing', 'calling'].includes(r.local.phase)
+  && Date.now() - (r.at || 0) < (r.local.key && r.local.phase === 'waiting' ? KEEP_INVITE : KEEP_DAYS) * 864e5;
+
+// The keys of invitations that are over, as far as this browser knows: the latest few.
+const spent = () => { const l = store.get(SPENT_KEY); return Array.isArray(l) ? l.filter(isKey) : []; };
 
 export class Online {
   constructor() {
@@ -59,6 +80,9 @@ export class Online {
     this.downAt = 0;
     this.mark = '';           // this player's mark, published for others to see
     this.look = null;         // someone else's match this tab is looking on at (see lookOn)
+    this.by = '';             // this player's id, as the others see it
+    this.busy = () => false;  // is the player in the middle of something else? A friend who comes is kept waiting (`caller`)
+    this.caller = null;
   }
 
   setMark(mark) { this.mark = readMark(mark); this.publish(); }
@@ -113,9 +137,18 @@ export class Online {
         return;
       }
     }
+    let by = '';
+    if (this.service === 'firebase') { try { by = await user.id(); } catch { by = ''; } }
+    this.attach(this.service, room, user, by);
+  }
+
+  // The room is open: from here on everything goes through it.
+  attach(service, room, user, by = '') {
+    this.service = service;
     this.why = null; this.retryAt = 0; this.tries = 0;
     this.room = room;
     this.user = user;
+    this.by = by;
     room.onPeers(ch => this.onPeers(ch.peers), err => this.lost(err));
     room.onConnection(c => this.onConnection(c), err => this.lost(err));
     this.connected = room.connected();
@@ -164,7 +197,11 @@ export class Online {
 
   publish(force = false) {
     if (!this.room) return;
-    const p = { fb: PROTOCOL, cid: this.cid, t0: this.t0, m: this.m ? { ...this.m } : null };
+    const p = { fb: PROTOCOL, cid: this.cid, t0: this.t0, m: this.m && !this.invited ? { ...this.m } : null, q: null };
+    if (this.invited && this.phase !== 'calling') {
+      p.q = { ...this.m, sl: this.seal };
+      if (this.caller) p.q.bz = 1;
+    }
     if (this.mark) { p.cl = this.mark; p.cr = toFour(this.mark); }
     const key = JSON.stringify(p);
     if (!force && key === this.lastPub) return;
@@ -177,6 +214,8 @@ export class Online {
   onPeers(peers) {
     this.here = peers.filter(p => !p.isMe && p.kind === 'viewer').length;
     this.peers = peers.filter(p => !p.sameTab && p.presence && p.presence.fb === PROTOCOL && isId(p.presence.cid));
+    // the first list of who is about: is the page that sent this browser's invitation still among them?
+    if (!this.heard) { this.heard = true; this.pickUp(); }
     this.evaluate();
     this.follow();
     this.emit('lobby');
@@ -238,23 +277,28 @@ export class Online {
       const peer = this.newest(who.cid, who.by);
       if (!peer) continue;                                // gone for the moment: what they last showed stands
       who.peer = peer; who.at = now;
-      const m = readMatch(peer.presence.m);
+      const m = matchOf(peer);
       if (m && m.c === L.code && m.r === who.r) { who.m = m; who.left = -1; }
       else if (who.m && who.left < 0) who.left = who.m.g;  // still here, but no longer in this match: they left it
     }
     const s = lookOn(L.host.m, L.guest.m);
     if (!s) return;
     const seats = { [s.hostSeat]: L.host, [other(s.hostSeat)]: L.guest };
+    const waved = [];
     s.by = {}; s.marks = {}; s.away = {};
     for (const p of [WOOD, STONE]) {
       const who = seats[p];
       s.by[p] = who.by; s.marks[p] = markOf(who.peer && who.peer.presence);
       s.away[p] = who.left >= 0 || now - who.at > BLIP;
+      const hi = who.m ? who.m.hi : 0;
+      if (who.hi !== undefined && hi > who.hi && L.now) waved.push(p);
+      who.hi = hi;
       if (who.left === s.g && s.game.resign(p)) s.game.reason = 'left';
     }
     L.now = s;
     const key = JSON.stringify([s.g, s.e, s.mv, s.game.winner, s.clocks, s.marks, s.away]);
     if (key !== L.key) { L.key = key; this.emit('look'); }
+    for (const p of waved) this.emit('wave', { p });
   }
 
   // The newest page of the player with this id (a reload leaves the old one behind for a moment).
@@ -288,16 +332,17 @@ export class Online {
   get settings() { return this.m ? readSettings(this.m) : null; }
   get seat() { return this.m ? seatOf(this.m.r, this.m.hs, this.m.g) : 0; }
   get oppSeat() { return other(this.seat); }
-  get oppName() { return this.nameOf(this.local && this.local.oppBy); }
+  get oppName() { return this.nameOf(this.local && this.local.oppBy) || (this.local && this.local.host) || ''; }
   get game() { return this.m ? buildGame(this.settings, this.m.mv) : null; }
   get oppPresent() { return !!this.opp && !this.away; }
   // Clocks run only while both players are here and connected.
   get live() { return this.phase === 'playing' && this.connected && this.oppPresent; }
 
-  host({ n, swap, clock, side }) {
+  host({ n, swap, clock, side }, key = '') {
     const hs = side === 'random' ? (Math.random() < 0.5 ? WOOD : STONE) : side === 'stone' ? STONE : WOOD;
-    this.m = { c: makeCode(), r: 'h', o: '', n, sw: swap ? 1 : 0, ck: clock, hs, g: 0, e: 0, mv: '' };
+    this.m = { c: key ? codeOf(key) : makeCode(), r: 'h', o: '', n, sw: swap ? 1 : 0, ck: clock, hs, g: 0, e: 0, mv: '' };
     this.local = { phase: 'waiting', oppBy: null, since: Date.now() };
+    if (key) { this.local.key = key; this.local.lots = side === 'random'; }
     this.resetPeerState();
     this.save();
     this.publish();
@@ -313,13 +358,111 @@ export class Online {
     this.evaluate();
   }
 
-  resetPeerState() { this.opp = null; this.oppGoneAt = Date.now(); this.away = false; this.seen.clear(); }
+  resetPeerState() { this.opp = null; this.oppGoneAt = Date.now(); this.away = false; this.seen.clear(); this.oppHi = null; this.caller = null; }
+
+  // ---- by invitation ---------------------------------------------------------------------------
+
+  get canInvite() { return this.service === 'firebase'; }       // elsewhere a link has nowhere to lead
+  get invited() { return !!(this.local && this.local.key); }
+  // An invitation of this player's is out, and nobody has sat down yet.
+  get outstanding() { return this.invited && this.phase === 'waiting'; }
+  get seal() {
+    const { key } = this.local, r = this.m.r, k = key + r + this.by;
+    if (!this.sealed || this.sealed.k !== k) this.sealed = { k, seal: sealOf(key, r, this.by) };
+    return this.sealed.seal;
+  }
+
+  // Ask a friend: the match waits as a hosted one does, but only for someone with its key.
+  invite({ n, swap, clock, side }) {
+    this.host({ n, swap, clock, side }, makeKey());
+    return this.invitation;
+  }
+
+  // What the link to send says (invite.js).
+  get invitation() {
+    if (!this.invited) return null;
+    const s = this.settings;
+    return { n: s.n, swap: s.swap, clock: s.clock, hs: this.local.lots ? 0 : s.hs, key: this.local.key, name: this.m.r === 'h' ? this.myName : this.local.host };
+  }
+
+  // How an invitation stands, seen from here:
+  //   mine     it was sent from this tab            seated   this tab has taken it up
+  //   saved    a game of it this browser was in, to go back to (`rec`; `own` if it is the host's)
+  //   spent    played or withdrawn already, in this browser
+  // or, by who else is about (lookFor):
+  //   open     the host is here and the seat free   taken    someone else has it: a game to look on at (`table`)
+  //   away     no sign of the host
+  standing({ key }) {
+    if (this.local && this.local.key === key) return { state: this.m.r === 'h' ? 'mine' : 'seated', own: false };
+    const at = this.lookFor(key), rec = saved().find(r => fresh(r) && r.local.key === key && r.cid !== this.cid);
+    if (rec) return { ...at, state: 'saved', own: rec.m.r === 'h', rec };
+    return at.state !== 'taken' && spent().includes(key) ? { state: 'spent', own: false } : at;
+  }
+
+  lookFor(key) {
+    const code = codeOf(key);
+    let host = null, m = null;
+    for (const p of this.peers) {
+      const pm = readMatch(p.presence.q);
+      if (!pm || pm.c !== code || pm.r !== 'h' || pm.sl !== sealOf(key, 'h', p.by) || (host && (Number(host.presence.t0) || 0) > (Number(p.presence.t0) || 0))) continue;
+      host = p; m = pm;
+    }
+    if (!host) return { state: 'away', own: false };
+    const { cid } = host.presence, own = !!host.isMe;
+    if (m.o && m.o !== this.cid) {
+      const guest = this.newest(m.o);
+      return { state: 'taken', own, table: { code, host: cid, hostBy: host.by, guest: m.o, guestBy: guest ? guest.by : '' } };
+    }
+    return { state: 'open', own, busy: m.bz, entry: { code, cid, by: host.by, settings: readSettings(m), mark: markOf(host.presence) } };
+  }
+
+  // Take the seat an invitation offers. If the host is away, wait for them.
+  accept(inv) {
+    this.m = { c: codeOf(inv.key), r: 'g', o: '', n: inv.n, sw: inv.swap ? 1 : 0, ck: inv.clock, hs: inv.hs || WOOD, g: 0, e: 0, mv: '' };
+    this.local = { phase: 'calling', key: inv.key, lots: !inv.hs, host: inv.name, oppBy: null, oppMark: '', since: Date.now() };
+    this.resetPeerState();
+    this.save();
+    this.publish();
+    this.evaluate();
+  }
+
+  // Someone with the key, at the seat across from this host.
+  findCaller() {
+    const { key } = this.local;
+    return this.peers.find(p => { const pm = readMatch(p.presence.q); return pm && pm.r === 'g' && pm.c === this.m.c && pm.o === this.cid && pm.sl === sealOf(key, 'g', p.by); });
+  }
+
+  // An invitation sent from a page that has since been closed is taken up again, so that the friend finds its
+  // host here. Not if that page is still open in another tab.
+  pickUp() {
+    if (this.m) return false;
+    const r = saved().find(r => fresh(r) && r.local.key && r.local.phase === 'waiting');
+    if (!r || this.peers.some(p => p.isMe && p.presence.cid === r.cid)) return false;
+    return this.adopt(r);
+  }
+
+  // The page is being looked at again after a while away.
+  wake() {
+    if (this.room && this.room.wake) this.room.wake();
+    this.evaluate();
+  }
+
+  // ---- a wave ----------------------------------------------------------------------------------
+
+  // Hello to the other player. Returns how many times now, or 0 if there is nobody to wave to.
+  wave() {
+    if (!this.m || this.phase !== 'playing' || !this.oppPresent) return 0;
+    this.m.hi = (this.m.hi || 0) + 1;
+    this.commit();
+    return this.m.hi;
+  }
 
   // Leave the match (after resigning it, if it was being played). The other player sees this page's
   // match vanish.
   leave() {
     if (!this.m) return;
     const cid = this.cid;
+    if (this.invited && (this.m.r === 'h' || this.phase === 'playing')) store.set(SPENT_KEY, [this.local.key, ...spent()].slice(0, 20));
     this.m = null;
     this.local = null;
     this.resetPeerState();
@@ -418,7 +561,13 @@ export class Online {
     const now = Date.now();
     if (this.local.phase === 'waiting') {
       // a guest naming this host: take them
-      const guest = this.peers.find(p => { const pm = readMatch(p.presence.m); return pm && pm.r === 'g' && pm.c === m.c && pm.o === this.cid; });
+      const guest = this.invited ? this.findCaller() : this.peers.find(p => { const pm = readMatch(p.presence.m); return pm && pm.r === 'g' && pm.c === m.c && pm.o === this.cid; });
+      if (this.invited) {
+        // a friend is here, but the host isn't at the board: both are told, and the friend waits
+        const held = guest && this.busy() ? { cid: guest.presence.cid, by: guest.by } : null, was = this.caller;
+        if ((held && held.cid) !== (was && was.cid)) { this.caller = held; this.publish(); if (held || !guest) this.emit('caller', { here: !!held }); }
+        if (held) return;
+      }
       if (!guest) return;
       m.o = guest.presence.cid;
       this.local.oppBy = guest.by || null;
@@ -427,9 +576,22 @@ export class Online {
       this.commit();
       this.emit('joined', { seat: this.seat });
     }
+    if (this.local.phase === 'calling') {
+      // waiting for the host of an invitation: go to them once they are here
+      const at = this.lookFor(this.local.key);
+      if (at.state === 'taken') { this.drop('seat-taken', at); return; }
+      if (at.state !== 'open') return;
+      const s = at.entry.settings;
+      Object.assign(m, { o: at.entry.cid, n: s.n, sw: s.swap ? 1 : 0, ck: s.clock, hs: s.hs });
+      Object.assign(this.local, { phase: 'joining', oppBy: at.entry.by || null, oppMark: readMark(at.entry.mark), since: now });
+      this.resetPeerState();
+      this.commit();
+      this.emit('calling');
+    }
     const opp = this.findOpponent();
     if (this.local.phase === 'joining') {
       const pm = opp && opp.m;
+      this.hostBusy = !!(pm && pm.bz);
       if (pm && pm.c === m.c && pm.r === 'h' && pm.o === this.cid) {
         this.local.phase = 'playing';
         this.local.oppBy = opp.by || this.local.oppBy;
@@ -438,7 +600,13 @@ export class Online {
         this.commit();
         this.emit('joined', { seat: this.seat });
       } else if (pm && pm.c === m.c && pm.o && pm.o !== this.cid) {
+        if (this.invited) { this.local.phase = 'calling'; m.o = ''; return this.evaluate(); }     // someone was quicker: say so
         this.drop('taken');
+        return;
+      } else if (this.invited) {
+        // the host of an invitation can take their time; if they go, wait for them to come back
+        if (!opp || !pm || pm.c !== m.c) { m.o = ''; this.local.phase = 'calling'; this.commit(); }
+        this.emit('calling');
         return;
       } else if ((opp && (!pm || pm.c !== m.c)) || (!opp && now - this.local.since > JOIN_WAIT)) {
         this.drop('gone');
@@ -453,6 +621,10 @@ export class Online {
     }
     const wasAway = this.away || !this.opp;
     this.opp = opp;
+    if (opp.m && opp.m.c === m.c) {
+      if (this.oppHi !== null && opp.m.hi > this.oppHi) this.emit('wave', { p: this.oppSeat });
+      this.oppHi = opp.m.hi;
+    }
     if (this.away) { this.away = false; this.emit('back'); }
     else if (wasAway && !this.seen.has('here')) this.emit('back', { quiet: true });
     this.seen.add('here');
@@ -509,7 +681,7 @@ export class Online {
     const m = this.m;
     if (!m || !m.o) return null;
     const best = this.newest(m.o, this.local.oppBy);
-    return best ? { peer: best.peer, by: best.by, m: readMatch(best.presence.m), mk: markOf(best.presence) } : null;
+    return best ? { peer: best.peer, by: best.by, m: matchOf(best), mk: markOf(best.presence) } : null;
   }
 
   // The same player id open in a newer tab (a duplicated tab, say): that tab plays on, this one
@@ -526,14 +698,14 @@ export class Online {
     this.emit('elsewhere');
   }
 
-  drop(reason) {
+  drop(reason, more = {}) {
     const cid = this.cid;
     this.m = null;
     this.local = null;
     this.resetPeerState();
     this.forget(cid);
     this.publish();
-    this.emit('failed', { reason });
+    this.emit('failed', { reason, ...more });
   }
 
   // ---- saving ----------------------------------------------------------------------------------
@@ -541,7 +713,8 @@ export class Online {
   save() {
     if (!this.m) return;
     const all = (store.get(STORE) || { v: 1, list: [] }).list.filter(r => r && r.cid !== this.cid);
-    all.unshift({ cid: this.cid, m: this.m, local: { phase: this.local.phase, oppBy: this.local.oppBy, oppMark: readMark(this.local.oppMark), since: this.local.since }, at: Date.now() });
+    const { phase, oppBy, oppMark, since, key, lots, host } = this.local;
+    all.unshift({ cid: this.cid, m: this.m, local: { phase, oppBy, oppMark: readMark(oppMark), since, ...(key ? { key, lots: !!lots, host: host || '' } : {}) }, at: Date.now() });
     store.set(STORE, { v: 1, list: all.slice(0, 4) });
   }
 
@@ -555,12 +728,10 @@ export class Online {
   // Returns 'resume' (this tab's own: carry on at once), 'offer' (another tab's: the menu can offer
   // it) or null.
   restore() {
-    const s = store.get(STORE);
-    const list = s && Array.isArray(s.list) ? s.list : [];
-    const fresh = r => r && isId(r.cid) && readMatch(r.m) && r.local && ['waiting', 'joining', 'playing'].includes(r.local.phase) && Date.now() - (r.at || 0) < KEEP_DAYS * 864e5;
-    const own = list.find(r => r && r.cid === this.cid);
+    const list = saved();
+    const own = list.find(r => r.cid === this.cid);
     if (fresh(own)) { this.adopt(own); return 'resume'; }
-    const other_ = list.find(fresh);
+    const other_ = list.find(r => fresh(r) && r.local.phase !== 'calling' && !(r.local.key && r.local.phase === 'waiting'));     // an invitation still out is taken up by itself (pickUp)
     if (other_) { this.offered = other_; return 'offer'; }
     return null;
   }
@@ -572,8 +743,9 @@ export class Online {
     store.set(TAB_KEY, { cid: this.cid }, true);
     this.m = { ...readMatch(r.m) };
     for (const k of ['rq', 'no', 'tm', 'rs', 'tf', 'rm', 'cl']) if (this.m[k] === null) delete this.m[k];
-    delete this.m.swap; delete this.m.clock;
-    this.local = { phase: r.local.phase === 'joining' ? 'joining' : r.local.phase, oppBy: r.local.oppBy || null, oppMark: readMark(r.local.oppMark), since: Date.now() };
+    for (const k of ['swap', 'clock', 'sl', 'bz']) delete this.m[k];
+    this.local = { phase: r.local.phase, oppBy: r.local.oppBy || null, oppMark: readMark(r.local.oppMark), since: Date.now() };
+    if (isKey(r.local.key)) Object.assign(this.local, { key: r.local.key, lots: !!r.local.lots, host: cleanName(r.local.host) });
     this.resetPeerState();
     this.publish(true);
     return true;

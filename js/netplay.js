@@ -9,6 +9,8 @@
 //   g   which game of the match (0, 1, …: a rematch starts the next one, with sides swapped)
 //   e   epoch within a game: raised by the player who allows a takeback, so the shortened list wins
 //   mv  the moves, two base-36 characters each ("zz" is the swap)
+//   hi  how often this player has waved to the other
+//   sl  in a match by invitation, the player's seal (invite.js); bz: its host has their hands full
 
 import { HexGame, WOOD, STONE, other } from './hex.js';
 
@@ -110,6 +112,7 @@ export function readMatch(raw) {
     rq: triple(raw.rq), no: triple(raw.no),
     rs: nat(raw.rs), tf: Array.isArray(raw.tf) && raw.tf.length === 2 && nat(raw.tf[0]) !== null && (raw.tf[1] === WOOD || raw.tf[1] === STONE) ? [raw.tf[0], raw.tf[1]] : null,
     rm: nat(raw.rm), cl: nat(raw.cl),
+    hi: nat(raw.hi) || 0, bz: raw.bz === 1, sl: typeof raw.sl === 'string' ? raw.sl.slice(0, 64) : '',
   };
 }
 
