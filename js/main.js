@@ -2535,9 +2535,9 @@ const book = new Book({
   closed: away => leanIn(false, away),
 });
 
-const canOpenBook = () => !!stage && !!stage.n && !anyDialogOpen() && !app.starting && !app.celebrating && !touring();
-function openBook() {
-  if (!canOpenBook()) return;
+const canOpenBook = () => !!stage && !!stage.n && !app.starting && !app.celebrating && !touring();
+function openBook() { if (canOpenBook() && !anyDialogOpen()) showBook(); }
+function showBook() {
   sound.unlock();
   hideToast();
   book.show().catch(err => stumbled('The notebook', err));
@@ -2566,7 +2566,7 @@ function takeNotebook(text) {
   const mk = bothMarks(loadMark() || myMark, got.mark);
   if (mk !== myMark) { myMark = mk; saveMark(mk); online.setMark(mk); updateCards(); }
   sound.play('quill', { n: 9 });
-  if (book.up) book.relay(); else openBook();
+  if (book.up) book.relay(); else if (canOpenBook()) showBook(); else toast('Notebook opened.', 2200);      // over the menu too: its folder is where most will open one
   return true;
 }
 
