@@ -1119,7 +1119,7 @@ fieldset.seg:disabled { opacity: 0.45; }
 .nb-pic { position: relative; display: block; }
 .nb-pic canvas { display: block; }
 .nb-pic .nb-mini { position: absolute; right: 2px; bottom: -3px; }
-.nb-says { display: block; font-size: 15px; line-height: 1.22; margin: 2px 0 1px; }
+.nb-says { display: block; font-size: 15px; line-height: 1.22; margin: 2px 0 1px; text-wrap: pretty; }
 .nb-game small { display: block; font-size: 13px; line-height: 1.2; color: var(--small); }
 
 /* the crests */
@@ -1208,7 +1208,9 @@ fieldset.seg:disabled { opacity: 0.45; }
 .nb.slim .nb-sums li { font-size: 14px; gap: 5px; }
 .nb.slim .nb-sums b { font-size: 17px; }
 .nb:not(.wide) .nb-game { gap: 9px; }
-.nb:not(.wide) .nb-head, .nb.low .nb-head { font-size: 16px; }
+.nb.snug .nb-page { padding-left: 20px; padding-right: 20px; }
+.nb.snug .nb-game { gap: 9px; }
+.nb:not(.wide) .nb-head, .nb.low .nb-head, .nb.snug .nb-head { font-size: 16px; }
 
 /* ---- motion --------------------------------------------------------------------------------- */
 :root.reduced *, :root.reduced *::before, :root.reduced *::after { animation: none !important; transition: none !important; }

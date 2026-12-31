@@ -1208,6 +1208,7 @@ function bindBoardInput() {
   });
   canvas.addEventListener('focus', () => {
     if (performance.now() - pressedAt < 500 || (lastPointer.type === 'mouse' && lastPointer.x >= 0)) return;
+    if ($('notebook').classList.contains('leaving')) { if (app.cursor >= 0) showCursor(); return; }          // back from the notebook: they know the keys, or weren't using them
     if (app.game && app.phase === 'play' && !watching() && !lookingOn()) { showCursor(); toast('Arrow keys move, Enter builds.', 2200); }
   });
   canvas.addEventListener('blur', () => { if (app.cursor >= 0) { stage.board.setHover(-1, WOOD, false); } });

@@ -136,10 +136,10 @@ export class Book {
     if (wide) { ph = Math.min(780, H - (low ? 34 : 84)); pw = Math.min(560, (W - (low ? 148 : W >= 1160 ? 340 : 190)) / 2, ph * (low ? 1.2 : 0.74)); }
     else { pw = Math.min(520, W - 38); ph = Math.min(pw * 1.78, H - 138); }
     pw = Math.floor(pw / 2) * 2; ph = Math.floor(ph / 2) * 2;
-    const slim = !wide && pw < 336;
-    Object.assign(this, { wide, low, slim, pw, ph });
+    const slim = !wide && pw < 336, snug = wide && !low && pw < 470;
+    Object.assign(this, { wide, low, slim, snug, pw, ph });
     d.setProperty('--pw', `${pw}px`); d.setProperty('--ph', `${ph}px`);
-    this.dialog.classList.toggle('wide', wide); this.dialog.classList.toggle('low', low); this.dialog.classList.toggle('slim', slim);
+    this.dialog.classList.toggle('wide', wide); this.dialog.classList.toggle('low', low); this.dialog.classList.toggle('slim', slim); this.dialog.classList.toggle('snug', snug);
     const c = this.dialog.querySelector('.nb-planks'), u = 4;
     if (c.width !== Math.ceil(W / u) || c.height !== Math.ceil(H / u)) planks(c, Math.ceil(W / u), Math.ceil(H / u));
   }
@@ -246,7 +246,7 @@ export class Book {
     for (const e of list) {
       const li = el('li'), b = el('button', 'nb-game'); b.type = 'button';
       const c = el('canvas'), rec = gameOf(e, null), side = e.how === 'two' ? e.w : e.me;
-      if (rec) tinyBoard(c, rec.game, this.slim ? 1 : this.low || !this.wide ? 1.34 : 1.6);
+      if (rec) tinyBoard(c, rec.game, this.slim ? 1 : this.low || this.snug || !this.wide ? 1.34 : 1.6);
       if (rec && this.dim) byLamplight(c);
       const head = text('b', 'nb-head', heading(e, levelName));
       if (e.how !== 'two' || e.w) head.insertAdjacentHTML('afterbegin', mark(side === WOOD ? 'wood' : 'stone'));

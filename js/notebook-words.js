@@ -133,7 +133,7 @@ export const foeOf = (e, level) => (e.how === 'cpu' ? (level(e.lv) === 'Master' 
 // The heading of an entry: who won.
 export function heading(e, level) {
   if (e.how === 'two') return `${cap(SIDE[e.w])} won`;
-  return `${e.w === e.me ? 'Beat' : 'Lost to'} ${foeOf(e, level)}`;
+  return `${e.w === e.me ? 'Beat' : 'Lost to'} ${foeOf(e, level).replace(/ (?=[IVX]+$)/, '\u00a0')}`;       // a level's numeral stays beside its name
 }
 
 // Which lines suit it.
