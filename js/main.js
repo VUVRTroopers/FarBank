@@ -24,6 +24,8 @@ import { Face } from './builder-life.js';
 import { explain, critique, fill, aboutThem, TIPS } from './reasons.js';
 import { SAY } from './coach-words.js';
 import { sightings } from './sightings.js';
+import { Notebook, toFile, fromFile, together, bothMarks } from './notebook.js';
+import { Book } from './book.js';
 import { safely, stumbled, stumbles } from './safely.js';
 import { Hurry, urgency } from './hurry.js';
 import { GRADES } from './puzzles.js';
@@ -50,6 +52,8 @@ const DEFAULT_SETUP = { mode: 'cpu', side: 'wood', level: 4, levelw: TOP, n: 11,
 const SAMPLE = 'f6 e7 g5 f7 h4 c8 g4 d7 e5 d6 c5 c6 i3 g8';
 
 const sound = new Sound();
+const notebook = new Notebook();       // the old man's: finished games, crests, stages cleared, what has been seen
+sightings.heard = id => notebook.saw(id);
 sound.music.mood = gameHeat;
 const brain = new Brain();
 const online = new Online();
@@ -940,6 +944,7 @@ function playMove(cell) {
   maybeTellZoom();
   announce(`${NAME[p]} builds on ${cellName(g.n, cell)}.`);
   faceIt(p, 'built', 'seen');
+  stage.noticed();
   afterMove();
   if (touring() && app.seats[p] === 'human') tour.built(cell);
   return true;
@@ -1029,9 +1034,10 @@ function refreshHover() {
   if (!stage || !app.game) return;
   if (app.pending >= 0) { stage.board.setHover(app.pending, app.game.toMove); return; }
   const canvas = $('view');
+  const book = lastPointer.type === 'mouse' && lastPointer.x >= 0 && !!stage.n && stage.cellAt(lastPointer.x, lastPointer.y) < 0 && stage.keeper.onNook(lastPointer.x, lastPointer.y);
   if (!humanCanAct() || lastPointer.type !== 'mouse' || lastPointer.x < 0) {
     if (app.cursor < 0 || document.activeElement !== canvas) stage.board.setHover(-1, WOOD, false);
-    canvas.classList.remove('can-build');
+    canvas.classList.toggle('can-build', book);
     return;
   }
   const cell = stage.cellAt(lastPointer.x, lastPointer.y);
@@ -1040,7 +1046,7 @@ function refreshHover() {
   const bird = ok && stage.critterAt(lastPointer.x, lastPointer.y, true);
   if (bird) { ok = false; clearTimeout(hoverAgain); hoverAgain = setTimeout(refreshHover, 250); }
   stage.board.setHover(ok ? cell : -1, app.game.toMove, ok);
-  canvas.classList.toggle('can-build', ok || bird);
+  canvas.classList.toggle('can-build', ok || bird || book);
 }
 
 function showCursor() {
@@ -1257,6 +1263,7 @@ function bindKeys() {
     else if (k === '-' || k === '_') zoomStep(1 / ZOOM_STEP);
     else if (k === '0' && stage) stage.resetZoom();
     else if (k === '?') $('rules').showModal();
+    else if (k === 'n') openBook();
   });
   addEventListener('pointerdown', () => sound.unlock(), { capture: true });
 }
@@ -2405,16 +2412,21 @@ function ticked(b) {
 let claudeSaves = null;    // inside Claude, pages save files through it; null where they can't
 async function saveRecord(b) {
   if (!canKeep()) return;
-  const g = app.game, text = toSgf(g, { names: recordNames() }), name = fileName(g);
+  const g = app.game, name = fileName(g);
+  saveFile(b, { name, text: toSgf(g, { names: recordNames() }), type: 'application/x-go-sgf', plain: name.concat('.txt'), copied: 'Game copied', saved: 'Game saved.' });
+}
+
+// A file to keep. Inside Claude it goes out under a type Claude knows (`plain`), or else onto the clipboard.
+async function saveFile(b, { name, text, type, plain, copied, saved }) {
   if (window.claude) {
     if (claudeSaves) {      // it takes only file types it knows, and SGF isn't one: the same words, as text
-      try { await claudeSaves.save({ filename: `${name}.txt`, data: text }); ticked(b); return; }
+      try { await claudeSaves.save({ filename: plain, data: text }); ticked(b); return; }
       catch (err) { if (err && (err.code === 'declined' || err.code === 'rate_limited')) return; }
     }
-    if (await copyText(text)) { ticked(b); toast('Game copied', 1600); } else toast('Can\'t save files here.', 2200);
+    if (await copyText(text)) { ticked(b); toast(copied, 1600); } else toast('Can\'t save files here.', 2200);
     return;
   }
-  const url = URL.createObjectURL(new Blob([text], { type: 'application/x-go-sgf' }));
+  const url = URL.createObjectURL(new Blob([text], { type }));
   const a = document.createElement('a');
   a.href = url; a.download = name;
   document.body.appendChild(a);
@@ -2422,7 +2434,7 @@ async function saveRecord(b) {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
   ticked(b);
-  announce('Game saved.');
+  announce(saved);
 }
 
 async function shareRecord(b) {
@@ -2445,8 +2457,10 @@ function openRecord(rec) {
 }
 
 function openText(text) {
+  if (takeNotebook(text)) return;
   const rec = readRecord(text);
-  if (rec) openRecord(rec);
+  if (rec && !book.up) openRecord(rec);
+  else if (rec) book.shut(() => openRecord(rec));
   else { sound.play('deny'); toast('That isn\'t a game of Hex.', 2400); }
 }
 
@@ -2464,6 +2478,7 @@ function showRecord(g) {
 }
 
 function bindRecords() {
+  $('btn-notebook').addEventListener('click', openBook);
   Promise.resolve().then(() => window.claude?.use?.('downloads')).then(d => { claudeSaves = d || null; }, () => {});
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-rec]');
@@ -2472,7 +2487,7 @@ function bindRecords() {
     if (b.dataset.rec === 'save') saveRecord(b); else shareRecord(b);
   });
   const file = $('open-file');
-  const read = f => { if (f) f.slice(0, 300000).text().then(openText, () => toast('Couldn\'t read that file.', 2200)); };
+  const read = f => { if (f) f.slice(0, 600000).text().then(openText, () => toast('Couldn\'t read that file.', 2200)); };
   $('menu-open').addEventListener('click', () => { sound.unlock(); sound.play('click'); file.click(); });
   file.addEventListener('change', () => { read(file.files[0]); file.value = ''; });
   const over = on => document.body.classList.toggle('dropping', on);
@@ -2490,7 +2505,7 @@ function bindRecords() {
     if (e.target.closest?.('input, textarea')) return;
     const f = e.clipboardData?.files[0], text = e.clipboardData?.getData('text/plain') || '';
     if (f) read(f);
-    else if (readRecord(text)) openText(text);        // anything else pasted here was meant for somewhere else
+    else if (readRecord(text) || fromFile(text)) openText(text);        // anything else pasted here was meant for somewhere else
   });
   addEventListener('hashchange', () => { const rec = linkedRecord(); if (rec) openRecord(rec); });
 }
@@ -2503,6 +2518,60 @@ function linkedRecord() {
   try { history.replaceState(null, '', location.pathname + location.search); } catch { /* a sandboxed page: leave it */ }
   return rec;
 }
+
+// ---- the old man's notebook ----------------------------------------------------------------------
+// It lies open on his desk, in the cabin's window: a tap there picks it up (book.js). The view leans in to
+// the window as it comes, and goes back to where it was when it is put down.
+
+const book = new Book({
+  dialog: $('notebook'), notebook, sightings, sound, still: reducedMotion,
+  mark: () => loadMark() || myMark,
+  play: rec => openRecord(rec),
+  keep: b => saveFile(b, { name: 'FarBank-notebook.json', text: toFile(notebook.read(), { mark: loadMark() || myMark, sights: sightings.all }), type: 'application/json', plain: 'FarBank-notebook.txt', copied: 'Notebook copied', saved: 'Notebook saved.' }),
+  bring: () => $('open-file').click(),
+  from: () => stage && stage.keeper.nookAt(),
+  opening: () => leanIn(true),
+  closed: away => leanIn(false, away),
+});
+
+const canOpenBook = () => !!stage && !!stage.n && !anyDialogOpen() && !app.starting && !app.celebrating && !touring();
+function openBook() {
+  if (!canOpenBook()) return;
+  sound.unlock();
+  hideToast();
+  book.show().catch(err => stumbled('The notebook', err));
+}
+
+let leaning = null;                    // the view as it was
+function leanIn(on, away = false) {
+  const desk = stage.world.deskBook, at = on && stage.keeper.nookAt();
+  if (on) {
+    leaning = { z: stage.zoom.z, ox: stage.zoom.ox, oy: stage.zoom.oy };
+    if (at && !reducedMotion()) stage.zoomAt(1.7, at.x, at.y);
+    if (desk) desk.visible = false;
+    return;
+  }
+  setTimeout(() => { if (desk && !book.up) desk.visible = true; }, reducedMotion() ? 0 : 760);
+  if (leaning && !away && !reducedMotion()) stage.zoomGoal = leaning;
+  leaning = null;
+}
+
+// A copy of a notebook, opened: what is in it is added to this one, and nothing here is lost.
+function takeNotebook(text) {
+  const got = fromFile(text);
+  if (!got) return false;
+  notebook.write(b => { Object.assign(b, together(b, got.book)); });
+  sightings.merge(got.sights);
+  const mk = bothMarks(loadMark() || myMark, got.mark);
+  if (mk !== myMark) { myMark = mk; saveMark(mk); online.setMark(mk); updateCards(); }
+  sound.play('quill', { n: 9 });
+  if (book.up) book.relay(); else openBook();
+  return true;
+}
+
+// Something in it that hasn't been read: now and then it catches the light, there on the desk.
+function markUnread() { if (stage) stage.keeper.unread = notebook.fresh; }
+notebook.heard = markUnread;
 
 // ---- playing on from a move --------------------------------------------------------------------
 // A finished game being looked back over can be played on, from any of its positions, against the
@@ -2921,6 +2990,7 @@ async function solved(g) {
   clearPending();
   stage.board.setHover(-1, WOOD, false);
   updateCards(); updateTools();
+  safely('The notebook', () => { notebook.solved(q.n, q.grade); stage.jotted(); });
   if (S.harder) setter.prepare(q.n, q.grade).then(() => { if (live()) setter.prepare(q.n, q.grade + 1).catch(() => {}); }, () => {});
   if (g.over && !reducedMotion()) sound.music.lead(0.53);
   await sleep(reducedMotion() ? 150 : 450);
@@ -3258,6 +3328,7 @@ async function endGame() {
   dim(stage.board);
   const w = g.winner;
   earnMark(g, w);
+  safely('The notebook', () => noteGame(g));
   updateCards(); updateTools();
   save();
   setSign(headline(g), KIND[w], { win: true });
@@ -3479,6 +3550,20 @@ function earnMark(g, w) {
   saveMark(myMark);
   online.setMark(myMark);
   app.newMark = { ...res, prev: have, shown: false };
+}
+
+// A game of this player's own, finished: the old man writes it down (notebook.js). Not a try, nor someone
+// else's game, nor the tour.
+function noteGame(g) {
+  const u = app.used, how = vsCpu() ? 'cpu' : onlineGame() ? 'net' : u && u.mode === 'local' ? 'two' : null;
+  if (!how || app.fork || lookingOn() || puzzling() || touring()) return;
+  const me = how === 'two' ? 0 : humanSide() || online.seat || 0, up = !!app.newMark;
+  const kept = notebook.game(g, {
+    how, me, up, level: how === 'cpu' ? levelOf(other(me)) : 0, foe: how === 'net' && online.choosesNames ? online.oppName : '',
+    ms: app.ended - app.started, aid: how === 'cpu' && (app.used.coach || app.aided.size > 0), again: app.instantEnd,
+  });
+  if (up) notebook.crest(g.n, app.newMark.rank ?? levelOf(other(me)));
+  if (kept) stage.jotted();
 }
 
 // Css pixels for each pixel of the art. On a card a full crest is a little over half the portrait.
@@ -3914,6 +3999,8 @@ async function boot(data) {
   decorate();
   bindSettings(); bindMenu(); bindTools(); bindBoardInput(); bindKeys(); bindZoomTools(); bindInstall(); bindRecords(); bindFork(); tour.bind();
   stage.onZoom = zoomed => updateZoomTools(zoomed);
+  stage.onNook = openBook;
+  markUnread();
   await fontsReady();
   const linked = netResume === 'resume' ? null : linkedRecord();
   const n = netResume === 'resume' ? online.settings.n : linked ? linked.game.n : current && !current.over ? current.n : app.setup.n;
@@ -3946,7 +4033,7 @@ async function boot(data) {
   matchMedia('(prefers-reduced-motion: reduce)').addEventListener?.('change', applySettings);
   window.claude?.hot?.snapshot?.(() => snapshot());
   registerOffline();
-  window.__farbank = { app, stage, sound, brain, online, coach, setter, teller, tour, stumbles };   // a handle for debugging from the console
+  window.__farbank = { app, stage, sound, brain, online, coach, setter, teller, tour, stumbles, notebook, book };   // a handle for debugging from the console
 
   // first frame, then lift the curtain
   requestAnimationFrame(frame);

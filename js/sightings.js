@@ -1,7 +1,7 @@
 // Field notes: what this player has seen of the gorge's life over all their games. The rare moments use
 // them to stay rare (some wait until a player has played a good many games) and to turn up a little more
 // readily while they have never been seen, so someone on their hundredth game still meets something new.
-// Nothing here is ever shown; it only weighs the dice.
+// They weigh the dice, and the old man's notebook draws from them (book.js).
 
 const KEY = 'farbank-sightings';
 const memory = new Map();          // where notes live when the browser keeps none (private windows, tests)
@@ -16,6 +16,7 @@ export class Sightings {
     this.key = key;
     this.notes = null;
     this.recent = new Map();       // id → times seen in the game being played
+    this.heard = null;             // told of each one
   }
 
   load() {
@@ -46,12 +47,21 @@ export class Sightings {
   newGame() { this.recent.clear(); }
 
   seen(id) { return this.load().seen[id] || 0; }
+  get all() { return { ...this.load().seen }; }
+
+  // Take in the tally from a copy of the notebook: whichever has more of each.
+  merge(seen) {
+    const n = this.load();
+    for (const [id, c] of Object.entries(seen)) n.seen[id] = Math.max(n.seen[id] || 0, c);
+    this.save();
+  }
 
   saw(id) {
     const n = this.load();
     n.seen[id] = (n.seen[id] || 0) + 1;
     this.recent.set(id, (this.recent.get(id) || 0) + 1);
     this.save();
+    if (this.heard) this.heard(id);
   }
 
   // How much likelier than its plain chance a moment is right now: a little more while never seen, much

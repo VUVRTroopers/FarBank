@@ -7,6 +7,8 @@ import THREE from './three.js';
 import { Layout, SQ3, part, merge, box, fbm, noise2, smooth, lerp, clamp } from './geo.js';
 import { rng, canvasTexture } from './textures.js';
 import * as P from './props.js';
+import * as N from './nook.js';
+import { LAMP as NOOK_LAMP } from './nook.js';
 
 export const WATER_Y = -2.2;
 // The Woodsman's banks, in distances out from the edge cells' centres and heights: the plank landing (from
@@ -26,6 +28,7 @@ const LIP = 0.3;        // the lower river ends this far back from the escarpmen
 const UP_OUT = { x: 0.5, z: Math.sqrt(3) / 2 };
 export const CAMERA_ELEVATION = 55 * Math.PI / 180;
 
+const CABIN_TURN = -0.5;                    // how the cabin stands on the far bank
 export const PORTRAIT_YAW = Math.PI / 2;   // camera turn used on tall screens (the board's long axis runs up the screen)
 
 // Two things keep the board readable as the light goes, both given here at their full strength, which is
@@ -114,6 +117,8 @@ export class World {
       glow: new THREE.MeshBasicMaterial({ color: 0xffc46b, fog: false }),
       window: new THREE.MeshBasicMaterial({ color: 0xffb54d }),
       doorway: new THREE.MeshBasicMaterial({ color: 0x1c130c, vertexColors: true }),
+      lampglass: new THREE.MeshBasicMaterial({ color: 0xffd98a, fog: false }),       // the lamp on the keeper's desk
+      glint: new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.4, depthWrite: false }),
       flame: new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }),
       cloth: { red: new THREE.MeshLambertMaterial({ color: 0xb8322a, side: THREE.DoubleSide }), blue: new THREE.MeshLambertMaterial({ color: 0x2f62a8, side: THREE.DoubleSide }) },
     };
@@ -586,6 +591,18 @@ export class World {
     return true;
   }
 
+  // Would something this tall stand between the camera and the keeper's nook, from either turn?
+  hidesNook(x, y, z, top, radius) {
+    const c = this.spots.cabin, sin = Math.sin(CAMERA_ELEVATION), cos = Math.cos(CAMERA_ELEVATION);
+    const [nx, nz] = [c.x + N.MID.x * Math.cos(CABIN_TURN) + N.MID.z * Math.sin(CABIN_TURN), c.z - N.MID.x * Math.sin(CABIN_TURN) + N.MID.z * Math.cos(CABIN_TURN)], ny = this.heightAt(c.x, c.z);
+    for (const yaw of [0, PORTRAIT_YAW]) {
+      const cy = Math.cos(yaw), sy = Math.sin(yaw), right = (px, pz) => px * cy - pz * sy, near = (px, pz) => px * sy + pz * cy;
+      const d = near(x, z) - near(nx, nz), up = (py, dd) => py * cos - dd * sin;
+      if (d > 0 && Math.abs(right(x, z) - right(nx, nz)) < 0.75 + radius && up(y + top, d) > up(ny + 0.1, 0.5)) return true;
+    }
+    return false;
+  }
+
   clearOfBoardFrom(yaw, x, y, z, top, radius, grow = 1.35) {
     const sin = Math.sin(CAMERA_ELEVATION), cos = Math.cos(CAMERA_ELEVATION);
     const cy = Math.cos(yaw), sy = Math.sin(yaw);
@@ -635,7 +652,8 @@ export class World {
       const tall = (isPine ? 2.1 : 1.4) * big;
       if (!free(px, pz, 0.45 * big)) continue;
       if (!this.clearOfBoard(px, y, pz, tall, 0.5 * big)) continue;
-      (isPine ? pines : rounds).push([px, y - 0.05, pz, big, r() * 6.28]);
+      const turn = r() * 6.28;
+      if (!this.hidesNook(px, y, pz, tall, 0.5 * big)) (isPine ? pines : rounds).push([px, y - 0.05, pz, big, turn]);
       avoid.push([px, pz, 0.35 * big]);
     }
     // a few low bushes along both banks, just past the Woodsman's kerb: too low to hide a cell, and cover
@@ -734,7 +752,7 @@ export class World {
     {
       const [x, z] = [S.cabin.x, S.cabin.z];
       const y = height(x, z);
-      const cabin = add(P.cabinGeometry(), x, z, -0.5);
+      const cabin = add(P.cabinGeometry(), x, z, CABIN_TURN);
       cabin.userData.tap = 'cabin';
       this.cabin = cabin;
       const win = new THREE.Mesh(P.cabinWindowGeometry(), this.mat.window);
@@ -753,6 +771,7 @@ export class World {
       hinge.add(door);
       cabin.add(hinge);
       this.cabinDoor = hinge;
+      this.addNook(cabin);
       const chim = new THREE.Vector3(2.3 / 2 + 0.25, 2.75, -0.25).applyAxisAngle(new THREE.Vector3(0, 1, 0), -0.5);
       const cx = x + chim.x, cz = z + chim.z, cy = y + chim.y;
       this.emitters.push(dt => {
@@ -762,14 +781,15 @@ export class World {
         });
       });
       const lamp = new THREE.PointLight(0xffa84a, 0, 5, 2);
-      lamp.position.set(x + 0.9, y + 0.9, z + 1.2);
-      this.addLamp(lamp, 3, 0.08, 'window');
+      cabin.updateMatrixWorld(true);
+      lamp.position.copy(cabin.localToWorld(new THREE.Vector3(NOOK_LAMP.x + 0.02, NOOK_LAMP.y + 0.95, NOOK_LAMP.z + 0.3)));
+      this.addLamp(lamp, 3.2, 0.08, 'window');
       // firewood stacked beside the cabin's end wall, its cut ends to the board and well clear of the kerb
       const [px, pz] = near(S.cabin, -2.2, -0.82);
       add(P.logPileGeometry(5), px, pz, Math.PI / 3 + 0.04, 0.8);
       this.covers.push({ kind: 'pile', x: px, z: pz, s: 0.8 });
       this.firewood = { x: px, z: pz };       // where the keeper goes to look it over (keeper.js)
-      add(P.fenceGeometry(2.2, 3), ...near(S.cabin, 1.6, 1.6), -0.5);
+      add(P.fenceGeometry(1.5, 3), ...near(S.cabin, 2.85, 2.2), -0.5);
       add(P.stumpGeometry(), ...near(S.cabin, 1.9, 0.2), 1.2, 0.9);
     }
 
@@ -847,6 +867,26 @@ export class World {
     fire.flame.userData.base = fire.scale * v;
     fire.lamp.base = 5.5 * fire.scale * (0.6 + 0.4 * v);
     fire.light.position.y = fire.y + 0.5 * fire.scale * v;
+  }
+
+  // The keeper's writing nook on the end of the cabin (nook.js). A tap on it is a tap on the notebook.
+  addNook(cabin) {
+    const put = (geo, mat, cast = true) => {
+      const m = new THREE.Mesh(geo, mat);
+      m.castShadow = cast; m.receiveShadow = cast;
+      m.userData.tap = 'nook';
+      cabin.add(m);
+      return m;
+    };
+    put(N.nookGeometry(), this.mat.prop);
+    put(N.nookRoomGeometry(), this.mat.prop);
+    put(N.nookDoorwayGeometry(), this.mat.doorway, false);
+    put(N.nookLampGeometry(), this.mat.lampglass, false);
+    put(N.nookGlintGeometry(), this.mat.glint, false);
+    const book = put(N.deskBookGeometry(), this.mat.prop, false);
+    book.position.set(N.BOOK.x, N.BOOK.y, N.BOOK.z);
+    book.receiveShadow = true;
+    this.deskBook = book;
   }
 
   addLamp(light, base, flicker, kind) {

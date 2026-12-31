@@ -1,5 +1,9 @@
 // The keeper of the cabin on the far bank: an old frontier hand in a moss-green coat, who lives there
 // and keeps half an eye on the game.
+//   • Indoors, they sit at the desk in the glazed nook on the cabin's corner (nook.js) and keep the notebook
+//     (book.js): writing, dipping the quill, reading back, looking up at the board to see what was just
+//     built. When they go out they get up and leave by the way through behind the chair; the chair stands
+//     empty till they come back in.
 //   • Knock (tap the cabin) and after a moment the door creaks open and out they come to see who it
 //     was: a look up and down the bank, a shrug, and back inside. Knock again soon after and they come
 //     out with their hands on their hips and look straight at you; a third time, the door opens a
@@ -14,11 +18,12 @@
 //   • They are also the coach (coach-face.js). When the coach has something to say and they are out, they
 //     turn your way and say it with their hands; now and then they step out on purpose, and stay to watch.
 // They never go further than a few steps from the door, so they stay well clear of the board, and they
-// move at an old person's pace. With reduced motion they stay indoors.
+// move at an old person's pace. With reduced motion they stay indoors, still, over the open book.
 
 import THREE from './three.js';
 import { part, merge, box, lerp, clamp } from './geo.js';
 import { CABIN_DOOR } from './props.js';
+import { SEAT, WAY_IN, BOOK } from './nook.js';
 
 const LOOK = {
   coat: 0x6f8a48, coatDark: 0x58703a, trim: 0x3c4a26, skin: 0xefc29a, beard: 0xeeebe4, brow: 0xd6d1c8,
@@ -28,6 +33,7 @@ const SCALE = 1.12, HIP = 0.18;
 const TAU = Math.PI * 2;
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = list => list[Math.floor(Math.random() * list.length)];
+const u01 = v => { const k = clamp(v, 0, 1); return k * k * (3 - 2 * k); };
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const Y = new THREE.Vector3(0, 1, 0);
 const _lp = new THREE.Vector3();
@@ -95,6 +101,11 @@ function keeperParts() {
     part(box(0.08, 0.016, 0.08), { color: 0x2b2622, at: [0, -0.33, 0.02] }),
     ...[[-1, -1], [-1, 1], [1, -1], [1, 1]].map(([a, b]) => part(box(0.01, 0.09, 0.01), { color: 0x2b2622, at: [a * 0.03, -0.28, 0.02 + b * 0.03] })),
   ]);
+  g.quill = merge([                  // held at the hand, the nib down to the page, the feather up and back
+    part(box(0.012, 0.012, 0.09), { color: 0xe8dcc0, at: [0, -0.19, 0.0] }),
+    part(box(0.02, 0.05, 0.17), { color: 0xffffff, at: [0, -0.18, 0.125], rot: [0.2, 0, 0] }),
+    part(box(0.014, 0.014, 0.03), { color: 0x23262e, at: [0, -0.193, -0.055] }),
+  ]);
   g.flame = part(box(0.06, 0.085, 0.06), { color: 0xffffff, at: [0, -0.28, 0.02] });
   g.log = merge([
     part(box(0.085, 0.085, 0.32), { color: 0x4a2f1c, at: [0, 0, 0] }),
@@ -124,10 +135,10 @@ export class Keeper {
     this.head = new THREE.Group(); this.head.position.set(0, HIP + 0.2, 0); this.head.add(mesh(g.head));
     body.add(this.legL, this.legR, this.torso, this.armL, this.armR, this.head);
     this.items = {
-      broom: mesh(g.broom), lantern: mesh(g.lantern), log: mesh(g.log),
+      broom: mesh(g.broom), lantern: mesh(g.lantern), log: mesh(g.log), quill: mesh(g.quill),
     };
     this.items.lantern.add(new THREE.Mesh(g.flame, this.glowMat));
-    this.armR.add(this.items.broom, this.items.lantern);
+    this.armR.add(this.items.broom, this.items.lantern, this.items.quill);
     this.items.log.position.set(0, HIP + 0.13, 0.13);
     body.add(this.items.log);
     for (const o of Object.values(this.items)) o.visible = false;
@@ -147,6 +158,7 @@ export class Keeper {
     this.knocks = 0; this.lastKnock = -1e9;
     this.jolts = null; this.timers = [];
     this.next = rand(150, 300);
+    this.desk = { at: false, doing: 'write', t: 0, time: 6, after: false, say: null, a: {} };
   }
 
   soon(t, fn) { this.timers.push({ at: this.clock + t, fn }); }
@@ -171,7 +183,11 @@ export class Keeper {
     this.spots = {
       in: spot(-0.35, 0.5), door: spot(-0.35, 1.08), step: spot(-0.35, 1.3), perch: spot(-0.35, 1.38), front: spot(-0.3, 1.75),
       pile: this.world.firewood ? { ...this.world.firewood } : null,
+      // in the nook: the chair, the way round it, and the way through to the rest of the cabin
+      seat: spot(SEAT.x, SEAT.z), aside: spot(SEAT.x - 0.02, SEAT.z + 0.3), behind: spot(SEAT.x - 0.27, SEAT.z + 0.26), wayIn: spot(WAY_IN.x, WAY_IN.z),
     };
+    this.floorY = this.cabin.y + WAY_IN.y;
+    this.onFloor = new Set([this.spots.seat, this.spots.aside, this.spots.behind, this.spots.wayIn]);
     // the step and the doorway are on the cabin's footing; elsewhere they stand on the ground
     this.stepY = this.cabin.y + 0.29;
     this.onStep = new Set([this.spots.in, this.spots.door, this.spots.step, this.spots.perch]);
@@ -184,22 +200,105 @@ export class Keeper {
     const L = this.stage.board.layout, n = this.stage.n, a = L.pos(0, 0), b = L.pos(n - 1, n - 1);
     this.boardMid = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 };
     this.tense = false;
+    this.sitDown();
   }
 
   toward(a, b, d) { const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1; return { x: a.x + (dx / l) * d, z: a.z + (dz / l) * d }; }
-  groundY(p) { return this.onStep.has(p) ? this.stepY : this.world.heightAt(p.x, p.z); }
+  groundY(p) { return this.onStep.has(p) ? this.stepY : this.onFloor.has(p) ? this.floorY : this.world.heightAt(p.x, p.z); }
   outYaw() { return this.cabin ? this.cabin.rot : 0; }
   cameraYaw() { return this.stage.camYaw ?? this.stage.yaw ?? 0; }
   busy() { return this.out || this.queue.length > 0 || !!this.step; }
   night() { return (this.world.nightness || 0) > 0.45; }
+
+  // ---- at the desk ---------------------------------------------------------------------------------
+
+  // Into the chair, over the book, at once.
+  sitDown(from = {}) {
+    const s = this.spots, d = this.desk;
+    this.x = s.seat.x; this.z = s.seat.z; this.y = this.floorY;
+    this.yaw = this.goal = this.deskYaw();
+    this.root.visible = true; this.out = false;
+    d.at = true; d.after = false; d.say = null; d.a = from;
+    this.busyAt(Math.random() < 0.6 ? 'write' : 'read');
+    this.pose('desk', 0.016, null);
+    this.root.position.set(this.x, this.y, this.z);
+    this.root.rotation.y = this.yaw;
+  }
+  deskYaw() { return this.outYaw() + Math.PI / 2; }
+
+  // What they are busy with there, and for how long.
+  busyAt(doing, time) {
+    const d = this.desk;
+    d.doing = doing; d.t = 0; d.dip = rand(3, 5);
+    d.time = time ?? ({ write: rand(9, 16), read: rand(6, 11), think: rand(3, 5), look: rand(2.4, 3.6), sip: 3, doze: rand(25, 50) }[doing] || 5);
+    for (const [k, o] of Object.entries(this.items)) o.visible = k === 'quill' && (doing === 'write' || doing === 'think');
+  }
+
+  // One thing after another, as someone goes about their book: mostly writing, with a look up now and then.
+  deskwork(dt) {
+    const d = this.desk;
+    d.t += dt;
+    if (this.unread && this.stage.world.deskBook?.visible && (this.glintIn = (this.glintIn ?? 3) - dt) <= 0) { this.glintIn = rand(5, 9); this.glint(); }
+    if (d.say) { d.say.t += dt; if (d.say.t > d.say.time) d.say = null; }
+    if (d.t < d.time) return;
+    const was = d.doing, r = Math.random();
+    if (d.after) { d.after = false; this.busyAt('write'); return; }                // what they looked up to see goes in
+    if (was === 'write') this.busyAt(r < 0.4 ? 'think' : r < 0.7 ? 'read' : 'look');
+    else if (was === 'think') this.busyAt('write');
+    else if (this.night() && this.clock - (this.stirred || 0) > 45 && r < 0.35) this.busyAt('doze');
+    else this.busyAt(r < 0.7 ? 'write' : 'read');
+  }
+
+  // The open book catches the light: there is something in it that hasn't been read.
+  glint() {
+    const c = this.world.cabin;
+    if (!c) return;
+    for (let i = 0; i < 3; i++) this.soon(i * 0.16, () => {
+      const p = c.localToWorld(_lp.set(BOOK.x + rand(-0.1, 0.1), BOOK.y + 0.05, BOOK.z + rand(-0.13, 0.13)));
+      this.stage.fx.emit(p.x, p.y, p.z, { vx: rand(-0.02, 0.02), vy: rand(0.1, 0.18), vz: rand(-0.02, 0.02), color: pick([0xffe9a8, 0xffd466, 0xfff6d8]), size: i ? 1 : 2, life: rand(0.9, 1.4), drag: 0.6, shrink: 1 });
+    });
+  }
+
+  // Something happened over on the board: they look up, and as like as not make a note of it.
+  notice() {
+    this.stirred = this.clock;
+    const d = this.desk;
+    if (!d.at || this.stage.reduced || this.step || d.say) return;
+    if (d.doing === 'doze') { this.busyAt('look', 2.2); return; }
+    if (d.doing === 'write' ? Math.random() < 0.3 : Math.random() < 0.6) { this.busyAt('look', rand(1.2, 1.9)); d.after = Math.random() < 0.7; }
+  }
+
+  // There is something to put down (a game is over): the quill gets going.
+  jot() { if (this.desk.at && !this.step && !this.stage.reduced) this.busyAt('write', rand(12, 18)); }
+
+  // Up from the chair and through into the cabin; and back again.
+  rise() {
+    const s = this.spots;
+    if (!this.desk.at) return [];
+    return [{ do: 'rise', time: 0.55 }, { do: 'walk', path: [s.aside, s.behind, s.wayIn], speed: 0.62 }, { do: 'vanish' }];
+  }
+  settle() {
+    const s = this.spots;
+    return [{ do: 'wait', time: rand(1.4, 2.6) }, { do: 'appear', at: s.wayIn, yaw: this.deskYaw(), inside: true }, { do: 'walk', path: [s.behind, s.aside, s.seat], speed: 0.5 }, { do: 'face', yaw: this.deskYaw() }, { do: 'sitdown', time: 0.6 }];
+  }
+
+  // Where the nook is on the screen, for a tap on it (taps.js), and whether one at (px, py) is meant for it.
+  nookAt() { const c = this.world.cabin, p = c && c.localToWorld(_lp.set(BOOK.x - 0.12, BOOK.y, BOOK.z)); return p ? this.stage.toScreen(p.x, p.y, p.z) : null; }
+  onNook(px, py) {
+    const q = this.nookAt();
+    return !!q && Math.hypot(q.x - px, q.y - py) <= Math.max(24, 0.62 / this.stage.view.s);
+  }
 
   // ---- what they do --------------------------------------------------------------------------------
 
   // Out through the door (with the lantern after dark), a list of things to do, and back in.
   visit(things, { lantern = this.night(), quick = false, firm = false } = {}) {
     const s = this.spots;
+    const up = this.rise();
     this.queue = [
-      { do: 'wait', time: quick ? rand(0.4, 0.7) : rand(0.9, 1.5) },
+      { do: 'wait', time: up.length ? rand(0.25, 0.45) : quick ? rand(0.4, 0.7) : rand(0.9, 1.5) },
+      ...up,
+      ...(up.length ? [{ do: 'wait', time: quick ? 0.15 : 0.35 }] : []),
       { do: 'door', open: 1, speed: quick ? 3.4 : 2.2, sound: 'creak' },
       { do: 'appear', at: s.in, item: lantern ? 'lantern' : null },
       { do: 'walk', path: [s.door, s.step], speed: quick ? 0.55 : 0.4 },
@@ -208,6 +307,7 @@ export class Keeper {
       { do: 'walk', path: [s.door, s.in], speed: quick ? 0.55 : 0.42 },
       { do: 'vanish' },
       { do: 'door', open: 0, speed: firm ? 5 : 2.4, sound: firm ? 'door-shut' : 'door-close' },
+      ...this.settle(),
     ];
     this.step = null;
   }
@@ -242,14 +342,18 @@ export class Keeper {
     } else if (this.knocks === 2) {
       this.visit([cam(), { do: 'pose', pose: 'hips', time: 1.8 }, { do: 'pose', pose: 'shake', time: 1.4 }], { quick: true, firm: true });
     } else if (this.knocks === 3) {
+      const up = this.rise();
       this.queue = [
-        { do: 'wait', time: rand(1.2, 1.8) },
+        { do: 'wait', time: up.length ? 0.5 : rand(1.2, 1.8) },
+        ...up,
+        { do: 'wait', time: 0.4 },
         { do: 'door', open: 0.32, speed: 1.6, sound: 'creak' },
         { do: 'appear', at: this.spots.in },
         { do: 'face', yaw: this.outYaw() },
         { do: 'wait', time: 1.3 },
         { do: 'vanish' },
         { do: 'door', open: 0, speed: 5, sound: 'door-shut' },
+        ...this.settle(),
       ];
       this.step = null;
     }
@@ -304,7 +408,8 @@ export class Keeper {
     if (!this.cabin || this.stage.reduced) return;
     const [pose, time] = SAYING[mood] || SAYING.plain, say = [{ do: 'face', yaw: this.cameraYaw() }, { do: 'pose', pose, time }];
     if (this.out) { this.aside(say); return; }
-    if (this.busy() || this.clock < (this.nextSay || 0)) return;
+    if (this.busy()) return;
+    if (this.clock < (this.nextSay || 0)) { if (this.desk.at) { this.desk.say = { pose, time, t: 0 }; this.items.quill.visible = false; } return; }     // from the chair
     this.nextSay = this.clock + rand(170, 280);
     this.visit([...say, { do: 'face', at: this.boardMid }, { do: 'pose', pose: 'fold', time: rand(14, 22) }, { do: 'pose', pose: 'idle', time: 0.5 }], { quick: true });
   }
@@ -375,8 +480,14 @@ export class Keeper {
   update(dt) {
     if (!this.cabin) return;
     this.clock += dt;
-    if (this.stage.reduced && !this.busy()) { this.setDoor(0); return; }
+    if (this.stage.reduced && !this.busy()) {
+      this.setDoor(0);
+      if (this.desk.at && !this.desk.still) { this.busyAt('read', 1e9); this.desk.say = null; this.pose('desk', 1, null); this.desk.still = true; }
+      return;
+    }
+    if (this.desk.still) { this.desk.still = false; this.busyAt('write'); }
     if (!this.busy()) {
+      if (this.desk.at) this.deskwork(dt);
       this.next -= dt;
       if (this.next <= 0) { this.next = rand(160, 320); if (!this.stage.reduced) this.routine(); }
     }
@@ -389,10 +500,14 @@ export class Keeper {
     if (this.timers.length) { const due = this.timers.filter(t => t.at <= this.clock); this.timers = this.timers.filter(t => t.at > this.clock); for (const t of due) t.fn(); }
     if (!this.step && this.queue.length) { this.step = this.queue.shift(); this.t = 0; this.start(this.step); }
     const s = this.step;
-    let pose = this.posing, walking = false;
+    let pose = this.desk.at ? 'desk' : this.posing, walking = false;
     if (s) {
       this.t += dt;
       if (s.do === 'wait') { if (this.t >= s.time) this.step = null; }
+      else if (s.do === 'rise' || s.do === 'sitdown') {
+        pose = s.do;
+        if (this.t >= s.time) { this.step = null; if (s.do === 'sitdown') this.sitDown({ lean: 0.06, hx: 0.13, hy: 0, hz: 0, rx: -1.1, rz: 0, lx: -1.1, lz: 0 }); }
+      }
       else if (s.do === 'door') { if (this.door === this.doorGoal) this.step = null; }
       else if (s.do === 'walk') {
         walking = true;
@@ -436,11 +551,12 @@ export class Keeper {
 
   start(s) {
     if (s.do === 'door') { this.doorGoal = s.open * CABIN_DOOR.open; this.doorSpeed = s.speed || 2.4; if (s.sound) this.sound(s.sound); }
+    else if (s.do === 'rise') { this.desk.at = false; this.desk.say = null; this.posing = 'idle'; for (const o of Object.values(this.items)) o.visible = false; }
     else if (s.do === 'appear') {
       const p = s.at;
       this.x = p.x; this.z = p.z; this.y = this.groundY(p);
-      this.yaw = this.goal = this.outYaw();
-      this.root.visible = true; this.out = true;
+      this.yaw = this.goal = s.yaw ?? this.outYaw();
+      this.root.visible = true; this.out = !s.inside;
       for (const [k, o] of Object.entries(this.items)) o.visible = k === s.item;
       this.posing = 'idle';
     } else if (s.do === 'vanish') {
@@ -479,11 +595,18 @@ export class Keeper {
     legL.rotation.set(0, 0, 0); legR.rotation.set(0, 0, 0);
     armL.rotation.set(0, 0, 0); armR.rotation.set(0, 0, 0);
     head.rotation.set(0, 0, 0); body.position.set(0, 0, 0); body.rotation.set(0, 0, 0);
-    armL.position.x = -0.15;
+    if (this.torso.rotation.x) this.lean(0);
     const t = this.clock, u = s && s.do === 'pose' ? this.t : 0;
     const holding = this.items.lantern.visible ? 'lantern' : this.items.broom.visible ? 'broom' : null;
     body.rotation.x = 0.06;                      // a little stoop with the years
-    if (name === 'walk' || name === 'carry') {
+    if (name === 'desk') { this.poseDesk(dt); return; }
+    if (name === 'rise' || name === 'sitdown') {
+      const v = Math.min(1, u01(this.t / s.time)), k = name === 'rise' ? 1 - v : v;
+      legL.rotation.x = -1.42 * k; legR.rotation.x = -1.36 * k;
+      body.position.y = 0.055 * k; body.rotation.x = 0.06 + 0.3 * Math.sin(v * Math.PI);
+      armL.rotation.x = armR.rotation.x = -1.1 * k;
+      head.rotation.x = 0.1 * k;
+    } else if (name === 'walk' || name === 'carry') {
       const ph = this.gait * Math.PI;
       legL.rotation.x = Math.sin(ph) * 0.55; legR.rotation.x = -Math.sin(ph) * 0.55;
       body.position.y = Math.abs(Math.sin(ph)) * 0.018;
@@ -566,6 +689,55 @@ export class Keeper {
     if (this.items.lantern.visible) { const f = 0.85 + Math.sin(t * 11) * 0.08 + Math.sin(t * 17) * 0.05; this.glowMat.color.setRGB(1, 0.77 * f, 0.42 * f); }
   }
 
+  // Sitting at the desk: every joint eases to where the moment wants it, so one thing runs into the next.
+  poseDesk(dt) {
+    const d = this.desk, t = this.clock, w = { lean: 0.2, hx: 0.24, hy: 0, hz: 0, rx: -1.15, rz: -0.12, lx: -1.1, lz: 0.22 };
+    const say = d.say, what = say ? 'say' : d.doing, u = d.t;
+    if (what === 'write') {
+      // along the line in small strokes, back to the start of the next; now and then to the inkpot
+      const cycle = u % d.dip, dipping = cycle > d.dip - 0.9;
+      if (dipping) { w.rz = 0.42; w.rx = -1.3 + Math.sin((cycle - d.dip + 0.9) * 7) * 0.1; w.hy = -0.22; w.hx = 0.2; }
+      else {
+        const line = (cycle % 1.5) / 1.5, k = line < 0.86 ? line / 0.86 : (1 - line) / 0.14;
+        w.rz = 0.1 - 0.42 * k + Math.sin(t * 23) * 0.035; w.rx = -1.2 + Math.sin(t * 17) * 0.05;
+        w.hy = 0.1 - 0.16 * k; w.hx = 0.36; w.lean = 0.26;
+      }
+    } else if (what === 'think') {
+      w.rx = -1.75; w.rz = -0.3; w.hx = -0.1; w.hy = 0.35 * Math.sin(u * 0.7); w.lean = 0.1;     // the feather by the chin, eyes on the rafters
+    } else if (what === 'look') {
+      w.hx = -0.02; w.hy = wrap(Math.atan2(this.boardMid.x - this.x, this.boardMid.z - this.z) - this.yaw) * 0.6; w.hy = clamp(w.hy, -0.9, 0.9); w.lean = 0.12;
+    } else if (what === 'doze') {
+      w.hx = 0.5 + Math.sin(t * 1.1) * 0.06; w.lean = 0.24 + Math.sin(t * 1.1) * 0.015; w.hz = 0.12; w.rx = -0.8; w.lx = -0.8;
+    } else if (what === 'say') {
+      const beat = Math.max(0, Math.sin(say.t * 7.5));
+      w.hy = clamp(wrap(this.cameraYaw() - this.yaw) * 0.75, -1, 1); w.hx = -0.06 + 0.14 * beat; w.lean = 0.06;
+      if (say.pose === 'shake') { w.hy += Math.sin(say.t * 10) * 0.28; }
+      else if (say.pose === 'wave') { w.rx = -2.6; w.rz = 0.4 + Math.sin(say.t * 9) * 0.3; }
+      else if (say.pose === 'shrug') { w.rx = w.lx = -0.8; w.rz = 0.75; w.lz = -0.75; w.hz = 0.14; }
+      else if (say.pose !== 'nod') { w.lx = -1.05 - 0.3 * beat; w.lz = -0.3; }
+    } else {
+      // reading back over it; a page turned now and then
+      const turn = Math.max(0, Math.sin(clamp((u % 5.5) - 4.4, 0, 1) * Math.PI));
+      w.hx = 0.34; w.hy = Math.sin(u * 1.6) * 0.07; w.rz = 0.05 - 0.5 * turn; w.rx = -1.15 - 0.25 * turn; w.lean = 0.24;
+    }
+    const a = d.a, k = 1 - Math.exp(-dt * (what === 'write' ? 13 : 6));
+    for (const key of Object.keys(w)) a[key] = key in a ? a[key] + (w[key] - a[key]) * k : w[key];
+    const { legL, legR, armL, armR, head, body } = this;
+    legL.rotation.x = -1.42; legR.rotation.x = -1.36;
+    body.position.y = 0.055 + Math.sin(t * 1.5) * 0.002;
+    body.rotation.x = 0; this.lean(a.lean);
+    armR.rotation.set(a.rx, 0, a.rz); armL.rotation.set(a.lx, 0, a.lz);
+    head.rotation.set(a.hx - a.lean * 0.5, a.hy, a.hz);
+    if (this.desk.doing === 'think' && !say && Math.random() < dt * 0.4) this.puff();
+  }
+  // From the hips up: the legs stay where they are under the desk.
+  lean(a) {
+    this.torso.rotation.x = a;
+    const up = y => y * Math.cos(a), out = y => y * Math.sin(a);
+    this.armL.position.set(-0.15, HIP + up(0.185), out(0.185)); this.armR.position.set(0.15, HIP + up(0.185), out(0.185));
+    this.head.position.set(0, HIP + up(0.2), out(0.2));
+  }
+
   // A puff of pipe smoke, and dust off the step.
   puff() {
     const v = new THREE.Vector3(0.045, HIP + 0.2 + 0.07, 0.16).applyAxisAngle(Y, this.yaw).multiplyScalar(SCALE);
@@ -577,5 +749,5 @@ export class Keeper {
   }
 
   // for tests
-  state() { return { out: this.out, step: this.step && (this.step.pose || this.step.do), queue: this.queue.length, door: +this.door.toFixed(2), knocks: this.knocks, x: +this.x.toFixed(2), z: +this.z.toFixed(2), spots: Object.fromEntries(Object.entries(this.spots || {}).map(([k, v]) => [k, !!v])) }; }
+  state() { return { out: this.out, desk: this.desk.at ? this.desk.doing : null, step: this.step && (this.step.pose || this.step.do), queue: this.queue.length, door: +this.door.toFixed(2), knocks: this.knocks, x: +this.x.toFixed(2), z: +this.z.toFixed(2), spots: Object.fromEntries(Object.entries(this.spots || {}).map(([k, v]) => [k, !!v])) }; }
 }

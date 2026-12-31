@@ -4,6 +4,7 @@
 // its creatures in gorge.js.
 
 import { GORGE } from './gorge.js';
+import { PAPER } from './paper.js';
 import { safely } from './safely.js';
 import { pluckString } from './strings.js';
 import { Music } from './music.js';
@@ -557,6 +558,7 @@ export class Sound {
         break;
       default:
         if (GORGE[name]) GORGE[name](this, t, opts);      // the water, the reeds, the creatures (gorge.js)
+        else if (PAPER[name]) PAPER[name](this, t, opts); // the notebook (paper.js)
     }
   }
 

@@ -3,6 +3,7 @@
 //   • a creature: it jumps out of its skin, says so, and is away in its own fashion (fauna.js), the keeper
 //     waves, a builder answers in his own way; so do the birds, squirrels, marmots and butterflies on
 //     the board itself (critter);
+//   • the glazed nook on the cabin's corner, where the keeper writes: his notebook opens (book.js);
 //   • the cabin: someone knocks, and the keeper comes to the door to see who it was (keeper.js);
 //   • the water: a pebble goes skipping across it (pebble.js), the ducks object, sometimes a fish jumps;
 //   • the falls: they are strung, and in daylight each string draws its colour of a rainbow (bow.js), and
@@ -43,6 +44,7 @@ export class Taps {
     if (st.keeper.pokeAt(px, py)) return true;
     if (this.pokeCast(px, py)) return true;
     if (this.pokeReeds(px, py)) return true;
+    if (st.keeper.onNook(px, py)) { if (st.onNook) st.onNook(); return true; }
     const hit = this.cast(px, py);
     if (!hit) return false;
     const { tag, object, point, instanceId, normal } = hit;

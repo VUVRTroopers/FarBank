@@ -233,6 +233,7 @@ export class Runners {
     if (s) s.from.fn(group.position);
     this.list.push(r);
     w.counts.runners++;
+    sightings.saw(p === WOOD ? 'squirrel' : 'marmot');
     return r;
   }
 
