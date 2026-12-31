@@ -12,7 +12,7 @@
 // each a drawing on its own piece of paper.
 
 import { WOOD } from './hex.js';
-import { markArt, paintArt, icon, mug, mark } from './sprites.js';
+import { markArt, paintArt, icon, mug, mugArt, mark } from './sprites.js';
 import { faceArt } from './coach-face.js';
 import { SIZES, rankOf } from './marks.js';
 import { levelName } from './levels.js';
@@ -23,6 +23,45 @@ import { PAGES, SIGHTS, heading, remark } from './notebook-words.js';
 
 const PAPER = '#f1e3c4', INK = '#4a2e18', SOFT = '#8a6a48', FAINT = '#c9b083';
 const RED = '#b04a30', RED_THIN = '#d9a184', BLUE = '#4a6c8c', BLUE_THIN = '#a3b3b8';
+
+// ---- by dark ---------------------------------------------------------------------------------------------
+// Some browsers darken every page they show, whether it asks for that or not: the paper, but none of the drawings on
+// it, which would then lie there on pale squares. So where one does (it gives itself away by what it calls the
+// colour of an empty page), the book is read by lamplight: dark paper, and everything drawn on it in pale ink.
+
+const darkened = () => {
+  const e = el('i'); e.style.cssText = 'display:none;color-scheme:light;background-color:canvas'; document.body.append(e);
+  const c = getComputedStyle(e).backgroundColor; e.remove();
+  return /^rgb/.test(c) && c !== 'rgb(255, 255, 255)';
+};
+
+const lin = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+const gam = v => { v = Math.min(1, Math.max(0, v)); return Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055)); };
+// A colour as it is by lamplight: light for dark and dark for light, the hue kept (in Oklab), and whatever is
+// strongly coloured, a flag or a gem, left as it is but never dim. Snow stays snow.
+function lamplit(r, g, b) {
+  const R = lin(r), G = lin(g), B = lin(b), l = Math.cbrt(0.4122 * R + 0.5363 * G + 0.0515 * B), m = Math.cbrt(0.2119 * R + 0.6807 * G + 0.1074 * B), n = Math.cbrt(0.0883 * R + 0.2817 * G + 0.63 * B);
+  const L = 0.2105 * l + 0.7936 * m - 0.0041 * n, x = 1.978 * l - 2.4286 * m + 0.4506 * n, y = 0.0259 * l + 0.7828 * m - 0.8087 * n, strong = Math.hypot(x, y) > 0.105;
+  if (L > 0.955) return [r, g, b];
+  const K = strong ? Math.max(L, 0.6) : 1.19 - 0.98 * L, f = strong ? 1 : K < 0.4 ? 0.7 : 1;
+  const p = (K + 0.3963 * x * f + 0.2158 * y * f) ** 3, q = (K - 0.1056 * x * f - 0.0639 * y * f) ** 3, t = (K - 0.0895 * x * f - 1.2915 * y * f) ** 3;
+  return [gam(4.0767 * p - 3.3077 * q + 0.231 * t), gam(-1.2684 * p + 2.6098 * q - 0.3413 * t), gam(-0.0042 * p - 0.7034 * q + 1.7076 * t)];
+}
+const DARK_PAPER = `rgb(${lamplit(...PAPER.match(/\w\w/g).map(x => parseInt(x, 16))).join(',')})`;
+
+function byLamplight(c) {
+  const g = c.getContext('2d'), d = g.getImageData(0, 0, c.width, c.height), a = d.data, known = new Map();
+  for (let i = 0; i < a.length; i += 4) {
+    if (!a[i + 3]) continue;
+    const key = a[i] << 16 | a[i + 1] << 8 | a[i + 2];
+    let v = known.get(key);
+    if (!v) known.set(key, v = lamplit(a[i], a[i + 1], a[i + 2]));
+    a[i] = v[0]; a[i + 1] = v[1]; a[i + 2] = v[2];
+  }
+  g.putImageData(d, 0, 0);
+  return c;
+}
+
 const GEMS = ['#ef9a35', '#12834a', '#6cc4f0', '#a05fdc'];                   // the boards, as on a crest
 const CHAPTERS = [['title', 'book', 'The first page'], ['games', 'ledger', PAGES.games], ['crests', 'crest', PAGES.crests], ['trail', 'trail', PAGES.trail], ['sketches', 'paw', PAGES.sketches]];
 
@@ -57,7 +96,7 @@ export class Book {
     const d = this.dialog;
     d.innerHTML = `
       <div class="nb-desk" aria-hidden="true"><canvas class="nb-planks"></canvas><i class="nb-lamp"></i>
-        <div class="nb-thing nb-mug">${mug()}</div><canvas class="nb-thing nb-pot"></canvas><canvas class="nb-thing nb-specs"></canvas><canvas class="nb-thing nb-pipe"></canvas><canvas class="nb-thing nb-tile-w"></canvas><canvas class="nb-thing nb-tile-s"></canvas></div>
+        <div class="nb-thing nb-mug">${mug({ cup: false })}<canvas></canvas></div><canvas class="nb-thing nb-pot"></canvas><canvas class="nb-thing nb-specs"></canvas><canvas class="nb-thing nb-pipe"></canvas><canvas class="nb-thing nb-tile-w"></canvas><canvas class="nb-thing nb-tile-s"></canvas></div>
       <div class="nb-table"><div class="nb-book" tabindex="-1">
         <nav class="nb-tabs">${CHAPTERS.map(([id, ic, name]) => `<button type="button" class="nb-tab" data-ch="${id}" aria-label="${name}" title="${name}">${icon(ic)}</button>`).join('')}</nav>
         <i class="nb-board left"></i><i class="nb-board right"></i><i class="nb-edge left"></i><i class="nb-edge right"></i>
@@ -68,6 +107,7 @@ export class Book {
     const q = s => d.querySelector(s);
     this.book = q('.nb-book'); this.left = q('.nb-slot.left'); this.right = q('.nb-slot.right'); this.table = q('.nb-table');
     this.back = q('.nb-corner.back'); this.on = q('.nb-corner.on');
+    paintArt(q('.nb-mug canvas'), mugArt(), 3);
     for (const [name, art, u] of [['pot', POT, 3], ['specs', SPECS, 3], ['pipe', PIPE, 3], ['tile-w', TILE_W, 3], ['tile-s', TILE_S, 3]]) paintArt(q(`.nb-${name}`), pixels(art), u);
     q('.nb-close').addEventListener('click', () => this.shut());
     this.back.addEventListener('click', () => this.turn(-1));
@@ -88,6 +128,8 @@ export class Book {
 
   // How big a page can be, and whether two lie side by side.
   measure() {
+    this.dim = darkened();
+    this.dialog.classList.toggle('dim', this.dim); this.dialog.style.setProperty('--parch', this.dim ? DARK_PAPER : '');
     const W = innerWidth, H = innerHeight, d = this.dialog.style;
     const wide = W >= 640 && W > H * 1.12, low = H < 480;
     let pw, ph;
@@ -167,7 +209,8 @@ export class Book {
     const art = faceArt('plain', { smoke: 1 });
     paintArt(c, { ...art, px: art.px.map(v => v || '#d9c79f') }, 5);
     card.append(c, text('p', '', PAGES.portrait));
-    p.append(endpaper(this.pw, this.ph), card);
+    const inside = endpaper(this.pw, this.ph);
+    p.append(this.dim ? byLamplight(inside) : inside, card);
     return p;
   }
 
@@ -204,6 +247,7 @@ export class Book {
       const li = el('li'), b = el('button', 'nb-game'); b.type = 'button';
       const c = el('canvas'), rec = gameOf(e, null), side = e.how === 'two' ? e.w : e.me;
       if (rec) tinyBoard(c, rec.game, this.slim ? 1 : this.low || !this.wide ? 1.34 : 1.6);
+      if (rec && this.dim) byLamplight(c);
       const head = text('b', 'nb-head', heading(e, levelName));
       if (e.how !== 'two' || e.w) head.insertAdjacentHTML('afterbegin', mark(side === WOOD ? 'wood' : 'stone'));
       const pic = el('span', 'nb-pic'), words = el('span', 'nb-words');
@@ -242,6 +286,7 @@ export class Book {
     const w = this.pw - (this.low ? 36 : 52), h = this.ph - (this.low ? 52 : 92), done = GRADES.map((g, s) => (s && b.stages[s]) || null);
     const isNew = s => done[s] && done[s].t > this.readAt && !this.written.has(`s${s}`) && !this.still();
     const stops = trailMap(c, w, h, done, { hide: isNew });
+    if (this.dim) byLamplight(c);
     p.append(text('p', 'sr-only', GRADES.slice(1).map((g, i) => { const e = done[i + 1]; return `${g.name}: ${e ? `cleared on ${Object.keys(e.by).map(n => board(n)).join(', ')}` : 'not yet'}`; }).join('. ')));
     stops.forEach((at, i) => {
       const s = i + 1;
@@ -276,7 +321,7 @@ export class Book {
   paper(c, w, h, u, name) {
     const dpr = devicePixelRatio || 1, k = Math.max(1, Math.round(u * dpr)), i = SKETCH.names.indexOf(name);
     c.width = w * k; c.height = h * k; c.style.width = `${w * k / dpr}px`; c.style.height = `${h * k / dpr}px`;
-    const g = c.getContext('2d'); g.fillStyle = PAPER; g.fillRect(0, 0, c.width, c.height);
+    const g = c.getContext('2d'); g.fillStyle = this.dim ? DARK_PAPER : PAPER; g.fillRect(0, 0, c.width, c.height);
     sketches().then(img => { if (!img) return; g.imageSmoothingEnabled = false; g.drawImage(img, (i % SKETCH.cols) * w, Math.floor(i / SKETCH.cols) * h, w, h, 0, 0, c.width, c.height); });
   }
 

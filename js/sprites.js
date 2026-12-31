@@ -660,7 +660,8 @@ const MUG = [
 ];
 const MUG_PAL = { k: '#24150c', c: '#f8ecd2', b: '#3b1f10', B: '#6e4021', L: '#e8735a', R: '#c23b25', D: '#8c2417' };
 const STEAM = ['.#..', '##..', '#...', '##..', '.##.', '..#.', '.##.', '....'], STEAM_H = 11;
-export function mug() {
+export const mugArt = () => ({ w: MUG[0].length, h: MUG.length, px: MUG.flatMap(row => [...row].map(ch => MUG_PAL[ch] || null)) });
+export function mug({ cup = true } = {}) {
   const paths = {}, n = STEAM.length;
   MUG.forEach((row, y) => [...row].forEach((ch, x) => { if (ch !== '.') (paths[ch] ||= []).push(`M${x} ${y}h1v1h-1z`); }));
   const body = Object.entries(paths).map(([ch, d]) => `<path d="${d.join('')}" fill="${MUG_PAL[ch]}"/>`).join('');
@@ -668,7 +669,7 @@ export function mug() {
   for (let y = 0; y < n + STEAM_H; y++) for (const [at, late] of [[2, 0], [6, 3]])
     [...STEAM[(y + late) % n]].forEach((ch, x) => { if (ch === '#') steam += `M${at + x} ${y}h1v1h-1z`; });
   const svg = (cls, h, inner) => `<svg class="${cls}" viewBox="0 0 16 ${h}" aria-hidden="true" focusable="false" shape-rendering="crispEdges">${inner}</svg>`;
-  return svg('steam', STEAM_H, `<path d="${steam}" fill="currentColor"/>`) + svg('mug', MUG.length, body);
+  return svg('steam', STEAM_H, `<path d="${steam}" fill="currentColor"/>`) + (cup ? svg('mug', MUG.length, body) : '');
 }
 
 // Crossed axe and mason's hammer, for the title board.
