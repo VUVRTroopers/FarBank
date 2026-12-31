@@ -4099,7 +4099,9 @@ function measureAndLayout(smooth = false, ifChanged = false) {
       ins.top = top + 10;
       ended = true;
       const at = restingBox(result);
-      if (at.width < W * 0.5 && at.left > W * 0.5) {        // at the side, on a phone on its side
+      // At the side, on a phone on its side: the style sheet says so. (Where the card is measured to be can't:
+      // one in the middle has its left edge at 50%, less half its width, and 50% of an odd width is rounded up.)
+      if (getComputedStyle(result).getPropertyValue('--at-side').trim()) {
         ins.right = W - at.left + 16;
         ins.bottom = 14 + safe.bottom;
       } else ins.bottom = H - at.top + 10;

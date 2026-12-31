@@ -884,9 +884,13 @@ fieldset.seg:disabled { opacity: 0.45; }
   .tour-foot .wbtn { font-size: 14px; }
   .tour-foot #tour-game, .tour-foot #tour-train, .tour-foot #tour-menu { font-size: 13px; }
 }
-@media (max-width: 640px) {
+@media (max-width: 640px), (min-height: 521px) and (max-height: 640px) {
   /* the way into a game stays in view while the choices scroll behind it */
   .menu .menu-actions { position: sticky; z-index: 1; bottom: 0; margin: 8px -7px 0; padding: 10px 7px 8px; background: var(--parch); box-shadow: 0 -2px 0 var(--parch-3); }
+}
+@media (min-width: 641px) and (min-height: 521px) and (max-height: 850px) {
+  /* and in a low window, where the lobby makes the menu longer than there is room for */
+  .menu form:has(.lobby:not([hidden])) .menu-actions { position: sticky; z-index: 1; bottom: 0; margin: 10px -9px 0; padding: 10px 9px 8px; background: var(--parch); box-shadow: 0 -2px 0 var(--parch-3); }
 }
 /* the pegs go under what they say */
 @media (max-width: 560px) {
@@ -984,7 +988,7 @@ fieldset.seg:disabled { opacity: 0.45; }
   #fork .rail-in { grid-template-columns: 54px minmax(0, 1fr); }
   #fork .menu-actions .wbtn { min-height: 46px; padding: 6px 20px; }
   /* the end card stands at the side, under the card there, and leaves the rest of the screen to the board */
-  .result { left: auto; right: 18px; bottom: 18px; transform: none; width: clamp(240px, 38%, 300px); max-height: calc(100% - var(--bar-h) - 82px); overflow: hidden auto; scrollbar-width: thin; display: flex; flex-direction: column; gap: 8px; padding: 9px 10px 10px; animation-name: from-side; }
+  .result { --at-side: 1; left: auto; right: 18px; bottom: 18px; transform: none; width: clamp(240px, 38%, 300px); max-height: calc(100% - var(--bar-h) - 82px); overflow: hidden auto; scrollbar-width: thin; display: flex; flex-direction: column; gap: 8px; padding: 9px 10px 10px; animation-name: from-side; }
   .hud.aside .result { transform: translateX(calc(100% + 40px)); }
   .result > * { flex: none; }
   .result .result-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0 10px; }
@@ -1035,6 +1039,17 @@ fieldset.seg:disabled { opacity: 0.45; }
   .menu form > * { grid-column: 1; margin: 0; }
   .menu form > :is(.menu-head, .tabs, .lobby, .host-head) { grid-column: 1 / -1; }
   .menu form > .rail { grid-column: 2; }
+  /* Online is longer than the screen: the way into a game stays in view here too. It stands across all the rows,
+     so that it can keep to the bottom of the screen, and comes to rest in the last, which is left free for it. */
+  .menu form:has(.lobby:not([hidden])) { grid-template-rows: repeat(7, auto) 66px; }
+  .menu form:has(.lobby:not([hidden])) > .menu-head { grid-row: 1; }
+  .menu form:has(.lobby:not([hidden])) > .tabs { grid-row: 2; }
+  .menu form:has(.lobby:not([hidden])) > .lobby { grid-row: 3; }
+  .menu form:has(.lobby:not([hidden])) > .host-head { grid-row: 4; }
+  .menu form:has(.lobby:not([hidden])) > :is(.seats, #f-size) { grid-row: 5; }
+  .menu form:has(.lobby:not([hidden])) > :is(.toggles, #f-clock) { grid-row: 6; }
+  .menu form:has(.lobby:not([hidden])) > .menu-links { grid-row: 7; grid-column: 1 / -1; }
+  .menu form:has(.lobby:not([hidden])) > .menu-actions { grid-area: 1 / 1 / 9 / -1; align-self: end; position: sticky; z-index: 1; bottom: 0; margin: 0 -7px; padding: 6px 7px; background: var(--parch); box-shadow: 0 -2px 0 var(--parch-3); }
   #menu-emblem { width: 44px; height: 36px; }
   .menu h1 { font-size: 32px; }
   .tagline { flex: 0 1 auto; margin: 0 0 0 6px; font-size: 15px; }
