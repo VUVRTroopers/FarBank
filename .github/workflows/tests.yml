@@ -1,0 +1,99 @@
+# Tests every change: the rules, the computer players and the online protocol on Node.js, then the game
+# itself, played in a real browser (tests/browser).
+#
+# The site: while Settings → Pages → Source is "Deploy from a branch", GitHub updates it by itself, whatever
+# the tests say. Set that to "GitHub Actions", and the last job here updates it instead, once every test has
+# passed.
+name: Tests
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  rules:
+    name: Rules, computer players, protocol
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork    # from this repository, the push has run them already
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm test
+
+  browser:
+    name: In the browser (${{ matrix.part }})
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [playing, windows, training, online, tutorial, keeping, picture]
+    defaults:
+      run:
+        working-directory: tests/browser
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tests/browser/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: node --test ${{ matrix.part }}.check.js
+      - name: Keep the pictures of what went wrong
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: pictures-${{ matrix.part }}
+          path: tests/browser/pictures
+          if-no-files-found: ignore
+          retention-days: 7
+
+  who-updates-the-site:
+    name: Who updates the site?
+    needs: [rules, browser]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: read
+    outputs:
+      by: ${{ steps.source.outputs.by }}
+    steps:
+      - id: source
+        run: echo "by=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type)" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  site:
+    name: Update the site
+    needs: who-updates-the-site
+    if: needs.who-updates-the-site.outputs.by == 'workflow'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: .
+      - id: deployment
+        uses: actions/deploy-pages@v5

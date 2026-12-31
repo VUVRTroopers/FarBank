@@ -1,0 +1,13 @@
+{
+  "name": "farbank-browser-checks",
+  "private": true,
+  "type": "module",
+  "description": "Plays FarBank in a real browser. The game itself needs none of this.",
+  "scripts": {
+    "test": "node --test --test-concurrency=3 *.check.js"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0",
+    "three": "0.180.0"
+  }
+}

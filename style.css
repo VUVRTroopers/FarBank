@@ -804,6 +804,7 @@ fieldset.seg:disabled { opacity: 0.45; }
 @media (max-width: 440px) { .menu-links { gap: 0 5px; } .menu-links .link { padding-left: 2px; padding-right: 2px; } }
 @media (max-width: 440px), (max-height: 520px) { .menu-links .roomy { display: none; } }
 @media (max-width: 440px) { .menu-links .tip { width: 38px; } }
+@media (max-width: 359px) { .menu .rail[data-rail=skill] .opts { margin-right: 3px; } }     /* the last gem is a big one */
 @media (max-width: 345px) { .menu-links { gap: 0 4px; } .menu-links .link { font-size: 15px; padding-left: 0; padding-right: 0; } .menu-links .tip { width: 32px; } }
 
 .rules p { margin: 8px 0; }
