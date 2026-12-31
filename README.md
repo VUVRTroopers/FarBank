@@ -154,6 +154,19 @@ The rules, the board analysis, the computer player and the online protocol have 
 npm test
 ```
 
+`tests/browser` plays the game itself, in a real browser: whole games with a mouse and by touch, Training, the tutorial, the notebook, two people online, and the menu and the cards on windows and phones of many sizes. These need Node.js 20 or later and, the first time, a browser to play in:
+
+```bash
+cd tests/browser
+npm install
+npx playwright install chromium
+npm test
+```
+
+They take a few minutes. When a check fails, it leaves a picture of the page in `tests/browser/pictures`. The online service is a stand-in, so nothing they do reaches the real lobby.
+
+GitHub runs both sets on every push (`.github/workflows/tests.yml`) and shows the results under [Actions](https://github.com/VUVRTroopers/FarBank/actions). By itself, a failed test doesn't keep a change off the site. To have GitHub update the site only once every test has passed, set **Settings → Pages → Source** to **GitHub Actions**.
+
 Before you publish a change to `js/` or `style.css`, stamp the page with a new version code, so visitors' browsers fetch the new files instead of mixing them with cached old ones. The same code tells installed copies to replace their offline files. `npm test` fails until you do.
 
 ```bash
@@ -260,7 +273,7 @@ npm run stamp
 - `brand/`: the tab and app icons, and the picture shown when a link to the game is shared. If you host your own copy, change the `og:url` and `og:image` addresses in `index.html` and in the pages under `join/` to yours.
 - `manifest.webmanifest`: what makes it installable: the name, icons, colours and full-screen display. Its `id`, `/FarBank/`, is how browsers tell the installed app apart from any other app on the same site. If you host your copy under another folder, or alongside another installable app, give it an `id` of its own, such as `/YourFolder/`. A relative one like `./` means the site's root, so two apps with it are taken for one.
 - `sw.js`: the service worker that keeps an offline copy. Its list of files is written by `npm run stamp`.
-- `tests/`: the Node tests.
+- `tests/`: the Node tests. `tests/browser/`: the checks that play the game in a real browser, with what they share in `kit.js`.
 - `tools/judge/`: how the network is taught: self-play, training, and the build that packs it for the page.
 - `tools/ladders/`: how those ladders are composed (`compose.mjs`), then checked, mended and packed for the game (`collect.mjs`).
 - `tools/positions/`: how the 11×11 and 13×13 stock is made and checked (`compose.mjs`).

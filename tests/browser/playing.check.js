@@ -1,6 +1,6 @@
 // Whole games, played with clicks and taps.
 import assert from 'node:assert/strict';
-import { check, start, build, myTurn, moves, ask, shown, gone, until, press, textOf, playing } from './kit.js';
+import { check, start, build, myTurn, moves, ask, shown, gone, until, press, textOf, playing, timePasses } from './kit.js';
 
 // Each keeps to a row of cells, and the Woodsman, who began, is across first.
 async function acrossTheGorge(page) {
@@ -67,8 +67,10 @@ check('two computers play a game to its end', async ({ page }) => {
 });
 
 // The gorge fills up with moss, flowers, nests and animals as a game goes on, and all of it has to get out
-// of the way of the next piece. Which cells are built on is random, but the same every time.
+// of the way of the next piece. (A dandelion beside one once froze the game.) Which cells are built on is
+// random, but the same every time.
 check('a long game on the biggest board, with everything that grows and lives there', { timeout: 240000 }, async ({ page }) => {
+  await page.evaluate(() => document.querySelector('#f-pixel input[value=sharp]').click());      // fine enough for the smallest of it to be shown
   await start(page, { mode: 'local', size: 13, swap: false });
   let seed = 20261231;
   const cells = Array.from({ length: 169 }, (_, i) => i);
@@ -76,8 +78,10 @@ check('a long game on the biggest board, with everything that grows and lives th
   for (const cell of cells) {
     await myTurn(page);
     if (await ask(page, ({ app }) => app.game.over)) break;
-    await build(page, cell);
+    await build(page, cell); await timePasses(page, 2);
   }
   await shown(page, 'result');
   assert.ok((await moves(page)).length > 60, 'the game was meant to be a long one');
+  const { growing, blown, small } = await ask(page, ({ stage }) => { const all = stage.board.wild.growth.filter(Boolean); return { growing: all.length, blown: all.filter(g => g.puffed).length, small: stage.board.wild.shows[1] }; });
+  assert.ok(growing > 40 && blown && small > 0.5, `much should have grown, and a dandelion been blown: ${JSON.stringify({ growing, blown, small })}`);
 });

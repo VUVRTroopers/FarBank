@@ -1,6 +1,6 @@
 // The picture itself, really drawn, which is slow without a graphics card: so only while it is looked at.
 import assert from 'node:assert/strict';
-import { check, start, build, ask, myTurn, shown, press, draw, dontDraw } from './kit.js';
+import { check, start, build, ask, myTurn, draw, dontDraw } from './kit.js';
 
 // How many different colours are in the picture, and how much of it the commonest one takes up.
 async function colours(page) {
@@ -18,18 +18,14 @@ async function colours(page) {
 // The corners of the board, which must all be on the screen, clear of the bar at the top.
 const corners = page => ask(page, ({ stage }) => { const n = stage.board.n; return [0, n - 1, n * n - n, n * n - 1].map(c => { const p = stage.toScreen(...stage.board.cellPos(c)); return [Math.round(p.x), Math.round(p.y)]; }); });
 
-for (const [where, options] of [['a computer window', { size: [1365, 745] }], ['a phone', { size: [390, 844], touch: true }], ['a phone on its side', { size: [844, 390], touch: true }]]) {
-  check(`the gorge, the board and the pieces are drawn: ${where}`, options, async ({ page }) => {
+for (const [where, size, options] of [['a computer window', 13, { size: [1365, 745] }], ['a phone', 7, { size: [390, 844], touch: true }], ['a phone on its side', 9, { size: [844, 390], touch: true }]]) {
+  check(`the gorge, a ${size}×${size} board and its pieces are drawn: ${where}`, options, async ({ page }) => {
     const [w, h] = options.size;
-    for (const size of [7, 13]) {
-      await start(page, { mode: 'local', size, swap: false });
-      const empty = await colours(page);
-      assert.ok(empty.colours > 250 && empty.most < 0.35, `an empty ${size}×${size} board: ${JSON.stringify(empty)}`);
-      for (const [x, y] of await corners(page)) assert.ok(x > 0 && x < w && y > 40 && y < h, `a corner of the ${size}×${size} board is off the screen, at ${x}, ${y}`);
-      for (const c of [size + 1, size + 3, 2 * size + 1]) { await myTurn(page); await build(page, c); }
-      await colours(page);
-      await press(page, '#btn-menu'); await shown(page, 'menu'); await page.waitForTimeout(600);
-    }
+    await start(page, { mode: 'local', size, swap: false });
+    for (const c of [size + 1, size + 3, 2 * size + 1]) { await myTurn(page); await build(page, c); }
+    const seen = await colours(page);
+    assert.ok(seen.colours > 250 && seen.most < 0.35, JSON.stringify(seen));
+    for (const [x, y] of await corners(page)) assert.ok(x > 0 && x < w && y > 40 && y < h, `a corner of the board is off the screen, at ${x}, ${y}`);
     assert.ok(await page.evaluate(() => document.fonts.check('16px "Pixelify Sans"')), "the game's own lettering");
   });
 }

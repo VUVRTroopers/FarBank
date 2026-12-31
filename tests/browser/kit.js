@@ -146,6 +146,8 @@ export async function build(page, cell) {
   if (page.touch) { await page.touchscreen.tap(...at); await page.waitForTimeout(160); await page.touchscreen.tap(...at); } else await page.mouse.click(...at);
   await until(page, n => window.__farbank.app.game.moves.length > n, n, 15000, `a piece to be built on cell ${cell}`);
 }
+// Lets time go by in the world, faster than it does: the moss grows, the animals come and go.
+export const timePasses = (page, seconds) => ask(page, ({ stage }, s) => { for (let t = 0; t < s; t += 0.05) stage.frame(0.05, performance.now() / 1000); }, seconds);
 // A good move for whoever is to play, thought up beside the game.
 export const think = (page, level = 7) => page.evaluate(async level => {
   const { app: { game: g }, brain } = window.__farbank;
