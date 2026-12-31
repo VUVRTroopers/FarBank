@@ -1068,7 +1068,7 @@ fieldset.seg:disabled { opacity: 0.45; }
 }
 .nb-page::after { content: ''; position: absolute; inset: 0; z-index: 2; pointer-events: none; background: linear-gradient(90deg, rgba(92, 58, 22, 0.42), rgba(120, 82, 36, 0.13) 5%, transparent 13%); }
 .nb-page.left::after { background: linear-gradient(270deg, rgba(92, 58, 22, 0.42), rgba(120, 82, 36, 0.13) 5%, transparent 13%); }
-.nb-page.of-cover { padding: 0; }
+.nb .nb-page.of-cover.of-cover { padding: 0; }
 .nb-page.none { background: none; }
 .nb-page.none::after { display: none; }
 .nb h2, .nb p { margin: 0; }
@@ -1181,7 +1181,6 @@ fieldset.seg:disabled { opacity: 0.45; }
 
 .nb.low { --row: 92px; }
 .nb.low .nb-page { padding: 12px 18px 20px; }
-.nb.low .nb-page.of-cover { padding: 0; }
 .nb.low .nb-h { font-size: 21px !important; min-height: 22px; line-height: 22px !important; }
 .nb.low .nb-games { margin-top: 2px; }
 .nb.low .nb-title { font-size: 28px !important; }
@@ -1195,7 +1194,15 @@ fieldset.seg:disabled { opacity: 0.45; }
 .nb.low .nb-no { bottom: 3px; }
 .nb:not(.wide) { --row: 116px; }
 .nb:not(.wide) .nb-page { padding: 20px 17px 24px; }
-.nb:not(.wide) .nb-page.of-cover { padding: 0; }
+.nb.slim { --row: 124px; }
+.nb.slim .nb-page { padding: 14px 13px 22px; }
+.nb.slim .nb-says { font-size: 14px; }
+.nb.slim .nb-crests b { font-size: 15px; }
+.nb.slim .nb-frontis { margin: 6px 0 4px; }
+.nb.slim .nb-title { font-size: 32px !important; }
+.nb.slim .nb-sums { gap: 6px 14px; }
+.nb.slim .nb-sums li { font-size: 14px; gap: 5px; }
+.nb.slim .nb-sums b { font-size: 17px; }
 .nb:not(.wide) .nb-game { gap: 9px; }
 .nb:not(.wide) .nb-head, .nb.low .nb-head { font-size: 16px; }
 

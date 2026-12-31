@@ -92,6 +92,13 @@ The depth is in shapes like the one Hex players call a *bridge*: two pieces that
   None of it ever reaches into an empty hex, so you can read the position at a glance.
 - **Life around the board:** deer, rabbits, ducks with their ducklings, a heron, frogs and, at dusk, a fox come and go on the banks and the river. Birds land on the pieces and squirrels run along the decks, but nothing ever stands on a cell. Reeds and water lilies grow along the shore, in new places every game, and thicken as the board fills; tap them to see who is at home. Some sights are rare enough that you may play a hundred games before you meet them.
 - **Things to tap:** the scenery answers back. Knock on the cabin and the old keeper comes to the door to see who it was. The rest is yours to find.
+- **The old man's notebook.** He keeps a desk in the cabin's corner window, and most of the time he is at it, writing. Tap the book and it's yours to read:
+  - **every game you finish**, with a small drawing of the board and a line or two of his own about it. Tap one to look back over it, move by move.
+  - **your crests**, with the day you won each.
+  - **the trail**, a map of Training from the Riverbank to the Summit, with a flag at every stage you've cleared and a stone for each size of board.
+  - **what he has seen from the window**, in 28 sketches. The ones still to come are only hinted at.
+
+  It is kept in your browser. The two small pictures on its first page save it as a file and open one, which adds what is in it to the book you have.
 - **Online play** with a lobby. The host picks side, board size, swap rule and clock. Dropped connections and reloads pick the game back up, and rematches swap sides.
 - **Look on** at any online game in progress: tap the eye beside it, the pieces fly up to where the game has got to, and you follow it live. The players aren't told.
 - **Keep a game** when it ends: save it as an SGF file, the format other Hex programs read, or share it as a link that holds the whole game. Open one from the folder in the menu, by dropping the file on the page, or by pasting it, then step through the moves.
@@ -168,6 +175,9 @@ npm run stamp
 | the reeds and water lilies | `js/reeds.js`, `js/reedplan.js` |
 | the cabin's keeper, and what a tap on the scenery does | `js/keeper.js`, `js/taps.js` |
 | what the water, the reeds, the trees and the creatures sound like | `js/gorge.js` |
+| what the old man writes in his notebook, and how he hints at a sight you haven't had | `js/notebook-words.js` (only phrases, made to be edited) |
+| the notebook's pages, its desk and the way it opens | `js/book.js`, and `.nb` in `style.css` |
+| the window he writes at | `js/nook.js` |
 | the shape of the Woodsman's decks, gangways and plank colours | `js/timber.js` |
 | what grows out of clusters: rims, platforms, lanterns | `js/structures.js`, `js/cranes.js` |
 | the gorge, the water and the light through the day | `js/world.js` |
@@ -220,11 +230,14 @@ npm run stamp
 - `js/fauna.js`: the creatures of the banks and the river, and what may come out of the reeds.
 - `js/reedplan.js`: where the reeds grow and how a bed spreads, new for every game; `js/reeds.js` draws them and bends them.
 - `js/keeper.js`: the old keeper of the cabin, who is also the coach: his door, his comings and goings, and what he does while the coach is talking.
+- `js/nook.js`: his writing desk in the cabin's corner window.
+- `js/notebook.js`: what his notebook remembers, kept in the browser, and how it is saved to a file and read back.
+- `js/book.js`: the notebook itself: the cover, the leaves that turn, its pages and drawings; `js/notebook-words.js` has the words in it, `js/paper.js` its sounds and `js/sketch-set.js` the sketches.
 - `js/taps.js`: what a tap on the scenery does; `js/pebble.js` is the stone that skips over the water and `js/bow.js` the rainbow.
 - `js/gorge.js`: the voices of the scenery and its creatures, made from the same few materials as the music.
 - `js/hurry.js`: when a clock running low is worth a warning: a minute, thirty seconds, then each of the last ten.
 - `js/safely.js`: the guard round everything that is only for show, so a slip in a bird, a flower or a sound can never hold up a move or stop the picture. What it caught is listed in `__farbank.stumbles` in the console.
-- `js/sightings.js`: a private tally of what the player has seen over all their games, which keeps the rare sights rare. It is never shown.
+- `js/sightings.js`: a private tally of what the player has seen over all their games, which keeps the rare sights rare. The notebook counts from it.
 - `js/fx.js`: particles (dust, spray, smoke, sparks).
 - `js/pixel.js`: the pixel-art pipeline (low-resolution render, outlines, colour grade, hard-edged upscale).
 - `js/geo.js`, `js/textures.js`, `js/sprites.js`: geometry helpers, pixel textures, and the icons, crests and emblem.
@@ -245,6 +258,7 @@ npm run stamp
 - `tools/judge/`: how the network is taught: self-play, training, and the build that packs it for the page.
 - `tools/ladders/`: how those ladders are composed (`compose.mjs`), then checked, mended and packed for the game (`collect.mjs`).
 - `tools/positions/`: how the 13×13 stock is made and checked (`compose.mjs`). It would make one for another board size too.
+- `tools/sketches/`: draws the notebook's sketches from the game's own models (`make.cjs`).
 - `tools/stamp.mjs`: stamps `index.html` and `sw.js` with a version code, so browsers never mix old and new files (`npm run stamp`).
 
 </details>

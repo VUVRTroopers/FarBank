@@ -283,7 +283,8 @@ export class Keeper {
   }
 
   // Where the nook is on the screen, for a tap on it (taps.js), and whether one at (px, py) is meant for it.
-  nookAt() { const c = this.world.cabin, p = c && c.localToWorld(_lp.set(BOOK.x - 0.12, BOOK.y, BOOK.z)); return p ? this.stage.toScreen(p.x, p.y, p.z) : null; }
+  nookSpot() { const c = this.world.cabin; return c ? c.localToWorld(_lp.set(BOOK.x - 0.12, BOOK.y, BOOK.z)) : null; }
+  nookAt() { const p = this.nookSpot(); return p ? this.stage.toScreen(p.x, p.y, p.z) : null; }
   onNook(px, py) {
     const q = this.nookAt();
     return !!q && Math.hypot(q.x - px, q.y - py) <= Math.max(24, 0.62 / this.stage.view.s);

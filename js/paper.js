@@ -27,11 +27,11 @@ export const PAPER = {
   },
   'book-shut'(S, t) { rustle(S, t + 0.05, { n: 10, span: 0.25, gain: 0.035 }); pat(S, t + 0.36, { f: 98, gain: 0.19, snap: 0.6 }); },
   // one leaf over; `quick` for the first of several
-  page(S, t, o = {}) { rustle(S, t, { n: o.quick ? 9 : 16, span: o.quick ? 0.16 : 0.32, gain: o.quick ? 0.035 : 0.05 }); if (!o.quick) pat(S, t + 0.33, { f: 210, gain: 0.03, snap: 0.5 }); },
+  page(S, t, o = {}) { rustle(S, t, { n: o.quick ? 9 : 16, span: o.quick ? 0.16 : 0.32, gain: o.quick ? 0.075 : 0.1 }); if (!o.quick) pat(S, t + 0.33, { f: 210, gain: 0.03, snap: 0.5 }); },
   // a few strokes of the quill
   quill(S, t, o = {}) {
     let at = t;
-    for (let i = 0, n = o.n || 5; i < n; i++) { const len = rand(0.04, 0.09); for (let k = 0; k < 4; k++) S.hit(at + k * len / 4, { freq: rand(2100, 2900), q: 2.4, gain: 0.016 * rand(0.6, 1), attack: 0.003, decay: 0.014 }); at += len + rand(0.02, 0.07); }
+    for (let i = 0, n = o.n || 5; i < n; i++) { const len = rand(0.04, 0.09); for (let k = 0; k < 4; k++) S.hit(at + k * len / 4, { freq: rand(2100, 2900), q: 2.4, gain: 0.045 * rand(0.6, 1), attack: 0.003, decay: 0.014 }); at += len + rand(0.02, 0.07); }
   },
   // a crest pressed onto the page
   seal: (S, t) => { pat(S, t, { f: 170, gain: 0.09, snap: 0.5 }); S.tone(t + 0.01, { freq: 880, to: 870, type: 'sine', gain: 0.018, attack: 0.002, decay: 0.22 }); },

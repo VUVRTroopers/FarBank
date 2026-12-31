@@ -2531,6 +2531,7 @@ const book = new Book({
   bring: () => $('open-file').click(),
   from: () => stage && stage.keeper.nookAt(),
   opening: () => leanIn(true),
+  covers: on => { stage.unseen = on; },            // nobody sees the gorge under the desk: leave it undrawn, and the pages turn the smoother
   closed: away => leanIn(false, away),
 });
 

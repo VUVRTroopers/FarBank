@@ -28,7 +28,7 @@ const CHAPTERS = [['title', 'book', 'The first page'], ['games', 'ledger', PAGES
 
 const el = (tag, cls = '', html = '') => { const e = document.createElement(tag); if (cls) e.className = cls; if (html) e.innerHTML = html; return e; };
 const text = (tag, cls, words) => { const e = el(tag, cls); e.textContent = words; return e; };
-const day = t => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', ...(new Date(t).getFullYear() !== new Date().getFullYear() && { year: 'numeric' }) });
+const day = t => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', ...(Date.now() - t > 3e10 && { year: 'numeric' }) });
 const span = ms => { const s = Math.round(ms / 1000); return s < 3600 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min`; };
 const board = n => `${n} × ${n}`;
 
@@ -40,8 +40,8 @@ function sketches() {
 
 export class Book {
   // `mark` gives the player's crests; `play(record)` opens a game; `keep(button)` saves a copy, `bring()` opens one.
-  constructor({ dialog, notebook, sightings, sound, still, mark: marks, play, keep, bring, from, opening, closed }) {
-    Object.assign(this, { dialog, notebook, sightings, sound, still, marks, play, keep, bring, from, opening, closed });
+  constructor({ dialog, notebook, sightings, sound, still, mark: marks, play, keep, bring, from, opening, covers, closed }) {
+    Object.assign(this, { dialog, notebook, sightings, sound, still, marks, play, keep, bring, from, opening, covers, closed });
     this.at = 0;                        // the page on the right, or the only one
     this.busy = null; this.moving = new Set(); this.written = new Set();
     this.up = false;
@@ -91,12 +91,13 @@ export class Book {
     const W = innerWidth, H = innerHeight, d = this.dialog.style;
     const wide = W >= 640 && W > H * 1.12, low = H < 480;
     let pw, ph;
-    if (wide) { ph = Math.min(660, H - (low ? 34 : 84)); pw = Math.min(470, (W - (low ? 148 : 190)) / 2, ph * (low ? 1.2 : 0.8)); }
+    if (wide) { ph = Math.min(780, H - (low ? 34 : 84)); pw = Math.min(560, (W - (low ? 148 : W >= 1160 ? 340 : 190)) / 2, ph * (low ? 1.2 : 0.74)); }
     else { pw = Math.min(520, W - 38); ph = Math.min(pw * 1.78, H - 138); }
     pw = Math.floor(pw / 2) * 2; ph = Math.floor(ph / 2) * 2;
-    Object.assign(this, { wide, low, pw, ph });
+    const slim = !wide && pw < 336;
+    Object.assign(this, { wide, low, slim, pw, ph });
     d.setProperty('--pw', `${pw}px`); d.setProperty('--ph', `${ph}px`);
-    this.dialog.classList.toggle('wide', wide); this.dialog.classList.toggle('low', low);
+    this.dialog.classList.toggle('wide', wide); this.dialog.classList.toggle('low', low); this.dialog.classList.toggle('slim', slim);
     const c = this.dialog.querySelector('.nb-planks'), u = 4;
     if (c.width !== Math.ceil(W / u) || c.height !== Math.ceil(H / u)) planks(c, Math.ceil(W / u), Math.ceil(H / u));
   }
@@ -111,7 +112,7 @@ export class Book {
     this.sights = SIGHTS.map(s => { const t = Math.min(...s.ids.map(id => b.seen[id] || Infinity)); return { ...s, count: count(s.ids) + count(s.more || []), t: t < Infinity ? t : 0 }; });
     this.crests = SIZES.map((n, size) => { const rank = rankOf(mk, n), e = b.best[n]; return { n, size, rank, t: e && e.rank === rank ? e.t : 0 }; });
     const pages = [], add = (ch, make) => pages.push({ ch, make });
-    const fits = Math.max(3, Math.floor((this.ph - (this.low ? 44 : 82)) / (this.low ? 92 : this.wide ? 104 : 116))), draws = this.low ? 4 : 6;
+    const fits = Math.max(2, Math.floor((this.ph - (this.low ? 44 : 82)) / (this.low ? 92 : this.wide ? 104 : this.slim ? 124 : 116))), draws = this.low ? 4 : 6;
     add('cover', () => this.likeness());
     add('title', () => this.title());
     // the newest games fill the last pages, so what is short is the beginning
@@ -202,13 +203,13 @@ export class Book {
     for (const e of list) {
       const li = el('li'), b = el('button', 'nb-game'); b.type = 'button';
       const c = el('canvas'), rec = gameOf(e, null), side = e.how === 'two' ? e.w : e.me;
-      if (rec) tinyBoard(c, rec.game, this.low || !this.wide ? 1.34 : 1.6);
+      if (rec) tinyBoard(c, rec.game, this.slim ? 1 : this.low || !this.wide ? 1.34 : 1.6);
       const head = text('b', 'nb-head', heading(e, levelName));
       if (e.how !== 'two' || e.w) head.insertAdjacentHTML('afterbegin', mark(side === WOOD ? 'wood' : 'stone'));
       const pic = el('span', 'nb-pic'), words = el('span', 'nb-words');
       pic.append(c);
       if (e.how === 'cpu' && e.up) { const m = el('canvas', 'nb-mini'); paintArt(m, markArt({ level: e.lv, size: SIZES.indexOf(e.n) }), 1); pic.append(m); }     // the game that won a crest
-      words.append(head, text('span', 'nb-says', remark(e, levelName, new Date(e.t).getHours())), text('small', '', `${day(e.t)} · ${board(e.n)} · ${e.k} moves${e.ms ? ` · ${span(e.ms)}` : ''}`));
+      words.append(head, text('span', 'nb-says', remark(e, levelName, new Date(e.t).getHours())), text('small', '', `${day(e.t)} · ${board(e.n)} · ${e.k} moves${e.ms && !this.slim ? ` · ${span(e.ms)}` : ''}`));
       b.append(pic, words);
       b.setAttribute('aria-label', `${heading(e, levelName)}, ${day(e.t)}, ${board(e.n)}, ${e.k} moves. Look back over it.`);
       b.addEventListener('click', () => this.open(e));
@@ -310,7 +311,7 @@ export class Book {
     const turnOn = async () => {
       const desk = this.dialog.querySelector('.nb-desk'), p = this.from(), W = innerWidth, H = innerHeight, dx = p ? p.x - W / 2 : 0, dy = p ? p.y - H / 2 : 0;
       const cover = this.cover(), mid = this.wide ? -this.pw / 2 : 0;
-      this.run(desk, [{ opacity: 0 }, { opacity: 1 }], { duration: 420, easing: 'ease-out' });
+      this.run(desk, [{ opacity: 0 }, { opacity: 1 }], { duration: 420, easing: 'ease-out' }).then(() => { if (this.up) this.covers(true); });
       this.run(this.dialog.querySelector('.nb-close'), [{ opacity: 0 }, { opacity: 0, offset: 0.6 }, { opacity: 1 }], { duration: 1100 });
       // off his desk and down onto this one
       await this.run(this.book, [
@@ -343,6 +344,7 @@ export class Book {
     this.hurry();
     if (this.busy) { try { await this.busy; } catch { /* it was on its way open */ } }
     this.dialog.classList.add('leaving');
+    this.covers(false);
     this.closed(!!then);
     if (!this.still()) {
       const p = this.from(), W = innerWidth, H = innerHeight, mid = this.wide ? -this.pw / 2 : 0, cover = this.cover(true);
@@ -363,7 +365,7 @@ export class Book {
 
   // Closed, however it came about (another dialog's doing, or its own).
   away() {
-    if (this.up) { this.up = false; this.hurry(); this.closed(false); }
+    if (this.up) { this.up = false; this.hurry(); this.covers(false); this.closed(false); }
     this.dialog.classList.remove('leaving', 'closed');
     for (const c of this.dialog.querySelectorAll('.nb-cover, .nb-leaf')) c.remove();
     for (const s of [this.left, this.right]) if (s) s.replaceChildren();
