@@ -83,7 +83,7 @@ export class Postcard {
     if (this.ours) {
       title = 'Your invitation';
       seat = inv.hs ? [inv.hs, `You're the ${NAME[inv.hs]}`] : [0, 'You draw for sides'];
-      state = 'Send your friend the link. Nobody else can sit down, and it stays open until you withdraw it.';
+      state = 'Send your friend the link. Nobody else can sit down, and it keeps for two weeks.';
       const copy = { says: 'Copy link', go: async () => { $('pc-state').textContent = await host.copy(this.link) ? 'Copied. Paste it wherever your friend will see it.' : 'Couldn\'t copy the link.'; } }, share = { says: 'Send', icon: 'letter', go: () => host.share(this.link, `${SAYS[inv.hs]}! A game of Hex at FarBank:`) };
       acts = host.canShare() ? [share, copy] : [{ ...copy, icon: 'letter' }, null];
       acts.push(this.rec ? { says: 'Wait here', go: () => host.resume(this.rec) } : { says: 'Withdraw', go: () => host.withdraw() });
