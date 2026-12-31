@@ -80,7 +80,7 @@ The depth is in shapes like the one Hex players call a *bridge*: two pieces that
 
   Every position starts from a game the computer plays against itself. From the Footpath to the Lookout it's then worked on like a chess composer would, shifting and lifting a piece at a time, until the win is as deep as the stage asks and nothing else works. The win is proved, and the likely wrong moves are searched, before you see it. The ladders are rare enough in play that they're composed ahead of time, and come with the game: each is proved again, and turned about, before it comes up.
 
-  On most boards the game makes each one as you ask for it. On 13×13 that can take a minute, so there it comes with a stock of about 300 made ahead of time, some 30 a stage, and the ladders besides. They're on the board at once, they're checked harder than there's time for while you wait, and the Lookout is never less than five moves deep. When you've been through a stage's whole stock, each position both ways round, the game goes on making its own.
+  On the two smaller boards the game makes each one as you ask for it. On 11×11 and 13×13 that can take a minute, so each of those comes with a stock of about 300 made ahead of time, some 30 a stage, and the ladders besides. They're on the board at once, they're checked harder than there's time for while you wait, and the Lookout is never less than five moves deep. When you've been through a stage's whole stock, each position both ways round, the game goes on making its own.
 - **Music that follows the game:** a calm tune on plucked strings with a melody of its own, *The Crossing*, quiet on the menu and in the opening. As the two sides close in on each other it fills out a little with every bar: the bass begins to walk, and bars of timber and stone answer the tune from either side. The game's own tunes are played as part of it: it moves into a new game's key and waits for the board, so the opening tune comes in on the beat, and the winning move turns it towards home, so the run up the winning chain and the closing tune land on the beat too, and it settles from their last note. It has its own switch in the settings, apart from the sound effects and the river.
 - **Crests:** beat the computer with no coach, no hints and no take-backs, and you earn a small pixel crest. The metal is the trade of the toughest computer you've beaten: wood for an Apprentice, copper over crossed tools for a Journeyman, silver on a sprig of pine for a Foreman, gold in a full wreath for the Master. One, two or three gems tell the step, and their colour is the biggest board you did it on: amber for 7×7, emerald for 9×9, aquamarine for 11×11, amethyst for 13×13. Hover it for your best win on each board. It sits on your card and travels with you online, so your opponent can see it. The computer wears one too: the crest you'd earn by beating it on that board. It's kept in your browser, purely for show.
 - **A board that keeps up with the game:**
@@ -214,7 +214,7 @@ npm run stamp
 - `js/ahead.js`: reads ahead to prove wins that take several moves to bring about; Training's positions are made with it.
 - `js/puzzles.js`, `js/puzzle-worker.js`: makes Training's positions and weighs the moves tried in them, in a worker of its own.
 - `js/drills.js`, `js/ladder-set.js`: Training's ladders: how a kept position is set up, and the positions themselves.
-- `js/stock.js`, `js/stock-set.js`: positions for the 13×13 board, made ahead of time: how a kept one is read, and the positions themselves.
+- `js/stock.js`, `js/stock-set.js`: positions for the 11×11 and 13×13 boards, made ahead of time: how a kept one is read, and the positions themselves.
 - `js/setter.js`: keeps the next position of a kind ready, from that stock or freshly made, and remembers which have been played.
 - `js/solve.js`: a position being solved: what has been found, and how.
 - `js/analysis.js`: reads the board after each move (neighbour masks, groups, chains, threats) for the scenery. Nothing in it affects the rules.
@@ -257,7 +257,7 @@ npm run stamp
 - `tests/`: the Node tests.
 - `tools/judge/`: how the network is taught: self-play, training, and the build that packs it for the page.
 - `tools/ladders/`: how those ladders are composed (`compose.mjs`), then checked, mended and packed for the game (`collect.mjs`).
-- `tools/positions/`: how the 13×13 stock is made and checked (`compose.mjs`). It would make one for another board size too.
+- `tools/positions/`: how the 11×11 and 13×13 stock is made and checked (`compose.mjs`).
 - `tools/sketches/`: draws the notebook's sketches from the game's own models (`make.cjs`).
 - `tools/stamp.mjs`: stamps `index.html` and `sw.js` with a version code, so browsers never mix old and new files (`npm run stamp`).
 
