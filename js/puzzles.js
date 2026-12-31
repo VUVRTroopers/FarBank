@@ -1,5 +1,5 @@
 // Puzzles: positions with a strongest move to find, made up on the spot and never the same twice.
-// (For the big board there is a stock of them, made here too, but ahead of time: stock.js.)
+// (For the two big boards there is a stock of them, made here too, but ahead of time: stock.js.)
 //
 // A puzzle comes out of a game two computers play against each other in a second or less. They play well
 // enough to make sensible positions, and loosely enough to leave openings, and wherever one of them has

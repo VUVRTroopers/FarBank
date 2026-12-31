@@ -2,8 +2,9 @@
 //   node tools/positions/compose.mjs make size grades want seconds out.jsonl     until there are enough, or time is up
 //   node tools/positions/compose.mjs ladders size out.jsonl                      the ladders (tools/ladders), looked at ahead
 //   node tools/positions/compose.mjs sift in.jsonl out.jsonl [part/parts]        looks at those made once more, and keeps the good
-//   node tools/positions/compose.mjs write out1.jsonl out2.jsonl ... faults.txt    writes the set, without those verify found fault with
-//   node tools/positions/compose.mjs verify [part/parts]                         goes over the whole set once more
+//   node tools/positions/compose.mjs write out1.jsonl out2.jsonl ... faults.txt    writes the set, without those verify found fault with;
+//                                                                                the boards not in these files keep what they have
+//   node tools/positions/compose.mjs verify [part/parts] [size]                  goes over the whole set once more, or one board's
 //
 // Several can make at once, for the same file: each goes on with the grade there are fewest of. The game's own
 // generator does the making, holding each grade to all that it asks. Then each one is gone over harder than there is
@@ -139,8 +140,8 @@ async function sift(from, to, part = '1/1') {
   console.log(why);
 }
 
-function write(files) {
-  const set = {}, alike = (a, b) => { const x = boardOf(a), y = boardOf(b), off = z => x.reduce((sum, v, i) => sum + (v !== z[i]), 0); return Math.min(off(y), off([...y].reverse())) < 7; };
+async function write(files) {
+  const { STOCK } = await import('../../js/stock-set.js'), set = {}, alike = (a, b) => { const x = boardOf(a), y = boardOf(b), off = z => x.reduce((sum, v, i) => sum + (v !== z[i]), 0); return Math.min(off(y), off([...y].reverse())) < 7; };
   const faulty = new Set(files.filter(f => f.endsWith('.txt')).flatMap(f => readFileSync(f, 'utf8').split(/\s+/)));
   for (const q of files.filter(f => !f.endsWith('.txt')).flatMap(lines)) {
     if (faulty.has(text(q))) continue;
@@ -148,16 +149,17 @@ function write(files) {
     if (!q.drill && list.some(o => alike(o, q))) continue;
     list.push(q);
   }
-  const body = Object.entries(set).map(([n, by]) => `  ${n}: {\n${Object.entries(by).map(([k, kinds]) => `    ${k}: [\n${kinds.map(list => `      '${list.map(text).join(' ')}',\n`).join('')}    ],\n`).join('')}  },\n`).join('');
+  const texts = { ...STOCK, ...Object.fromEntries(Object.entries(set).map(([n, by]) => [n, Object.fromEntries(Object.entries(by).map(([k, kinds]) => [k, kinds.map(list => list.map(text).join(' '))]))])) };
+  const body = Object.entries(texts).map(([n, by]) => `  ${n}: {\n${Object.entries(by).map(([k, kinds]) => `    ${k}: [\n${kinds.map(t => `      '${t}',\n`).join('')}    ],\n`).join('')}  },\n`).join('');
   writeFileSync(new URL('../../js/stock-set.js', import.meta.url), `// Positions for Training made ahead of time, by size of board and grade: first those with a move to find, then those\n// about a ladder. Made by tools/positions; how they are written, and what for, is in stock.js.\nexport const STOCK = {\n${body}};\n`);
   for (const [n, by] of Object.entries(set)) for (const [k, [a, b]] of Object.entries(by)) console.log(`${n}x${n} ${GRADES[k].name}: ${a.length} and ${b.length} ladders; ${[...a, ...b].filter(q => q.toMove === WOOD).length} for the Woodsman; ${Math.round(a.reduce((s, q) => s + q.moves.length, 0) / (a.length || 1))} pieces`);
 }
 
 // Every one in the set, both ways round: it reads back whole, and there is nothing wrong with it.
-async function verify(part = '1/1') {
+async function verify(part = '1/1', size = '') {
   const { STOCK } = await import('../../js/stock-set.js'), [k, of] = part.split('/').map(Number);
   let at = 0, count = 0, bad = 0;
-  for (const [n, by] of Object.entries(STOCK)) for (const [grade, kinds] of Object.entries(by)) for (const [drill, texts] of kinds.entries()) for (const t of texts.split(' ').filter(Boolean)) {
+  for (const [n, by] of Object.entries(STOCK)) for (const [grade, kinds] of size && size !== n ? [] : Object.entries(by)) for (const [drill, texts] of kinds.entries()) for (const t of texts.split(' ').filter(Boolean)) {
     if (at++ % of !== k - 1) continue;
     const q = read(Number(n), Number(grade), t, { turned: at % 2 === 0, drill: !!drill }), f = fault(q, LEAST) || (q.look.left > 1 && GRADES[grade].deep ? await through(q) : '');
     count++;
@@ -166,5 +168,5 @@ async function verify(part = '1/1') {
   console.log(`${count} looked over, ${bad} with faults`);
 }
 
-if (job === 'make') await make(...args); else if (job === 'ladders') await ladders(...args); else if (job === 'sift') await sift(...args); else if (job === 'write') write(args); else if (job === 'verify') await verify(...args); else console.log('make, ladders, sift, write or verify?');
+if (job === 'make') await make(...args); else if (job === 'ladders') await ladders(...args); else if (job === 'sift') await sift(...args); else if (job === 'write') await write(args); else if (job === 'verify') await verify(...args); else console.log('make, ladders, sift, write or verify?');
 process.exit(0);

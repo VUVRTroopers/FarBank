@@ -14,11 +14,11 @@ const rights = q => q.look.moves.filter(m => measure(m.w, q.look) !== 'weak');
 const all = Object.entries(STOCK).flatMap(([n, by]) => Object.entries(by).flatMap(([grade, kinds]) => kinds.flatMap((texts, drill) => texts.split(' ').filter(Boolean).map(text => ({ n: Number(n), grade: Number(grade), drill: !!drill, text })))));
 const some = Object.values(Object.groupBy(all, e => `${e.n}:${e.grade}:${e.drill}`)).flatMap(list => [0, 1].map(() => list[Math.floor(Math.random() * list.length)]));
 
-test('every stage of the big board has a stock to last, for either side', () => {
-  for (let grade = 1; grade < GRADES.length; grade++) {
-    const own = all.filter(e => e.n === 13 && e.grade === grade), plain = own.filter(e => !e.drill);
-    assert.ok(plain.length >= 24, `${GRADES[grade].name}: ${plain.length}`);
-    for (const p of [WOOD, STONE]) assert.ok(own.filter(e => read(13, grade, e.text).toMove === p).length >= own.length / 5, `${GRADES[grade].name}, for either side`);
+test('every stage of the two big boards has a stock to last, for either side', () => {
+  for (const n of [11, 13]) for (let grade = 1; grade < GRADES.length; grade++) {
+    const own = all.filter(e => e.n === n && e.grade === grade), plain = own.filter(e => !e.drill);
+    assert.ok(plain.length >= 24, `${n}x${n} ${GRADES[grade].name}: ${plain.length}`);
+    for (const p of [WOOD, STONE]) assert.ok(own.filter(e => read(n, grade, e.text).toMove === p).length >= own.length / 5, `${n}x${n} ${GRADES[grade].name}, for either side`);
   }
 });
 

@@ -1,4 +1,4 @@
-// Positions for Training made ahead of time (tools/positions), for the big board: there one can take a minute to
+// Positions for Training made ahead of time (tools/positions), for the two big boards: there one can take a minute to
 // make, and a phone longer still, and the steepest stages have to settle for less than they ask when somebody is
 // waiting. These were made with nobody waiting, and looked at harder. setter.js hands them out, each one once,
 // and once more turned half round; when they are used up the game makes its own again.
