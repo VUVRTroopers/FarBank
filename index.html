@@ -27,7 +27,7 @@
 <meta property="og:image:alt" content="FarBank: a hex board spanning a river gorge at golden hour, red timber decks and blue stone towers racing across it, with a log cabin, pines and a campfire on the banks.">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preload" href="fonts/pixelify-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=5cea366fab">
+<link rel="stylesheet" href="style.css?v=b454b8cf27">
 </head>
 <body>
 <div id="safe-probe" class="safe-probe" aria-hidden="true"></div>
@@ -350,9 +350,11 @@
 <dialog id="settings" class="sheet" aria-labelledby="settings-title">
   <form method="dialog">
     <div class="sheet-head"><h2 id="settings-title">Settings</h2><button class="wbtn sq small" value="close" aria-label="Close settings" data-icon="close"></button></div>
-    <label class="check"><input type="checkbox" id="set-music" checked><span>Music</span></label>
-    <label class="check"><input type="checkbox" id="set-sound" checked><span>Sound effects</span></label>
-    <label class="check"><input type="checkbox" id="set-ambience" checked><span>River, birds and campfire</span></label>
+    <div class="sounds">
+      <label class="check"><input type="checkbox" id="set-music" checked><span>Music</span></label>
+      <label class="check"><input type="checkbox" id="set-sound" checked><span>Sound effects</span></label>
+      <label class="check"><input type="checkbox" id="set-ambience" checked><span>River, birds and campfire</span></label>
+    </div>
     <label class="range"><span>Volume</span><input type="range" id="set-volume" min="0" max="1" step="0.05" value="0.8"></label>
     <fieldset class="seg" id="f-light">
       <legend>Light</legend>
@@ -391,6 +393,34 @@
       </div>
     </fieldset>
     <label class="check"><input type="checkbox" id="set-coords"><span>Show column labels</span></label>
+    <button id="set-progress" class="way-in" type="button"><canvas aria-hidden="true"></canvas><span><b>Your progress</b><small id="set-progress-says">Keep a copy, or take it to another device.</small></span></button>
+  </form>
+</dialog>
+
+<dialog id="progress" class="sheet progress" tabindex="-1" aria-labelledby="pg-title">
+  <form method="dialog">
+    <div class="sheet-head"><h2 id="pg-title">Your progress</h2><button class="wbtn sq small" value="close" aria-label="Close" data-icon="close"></button></div>
+    <div id="pg-have" class="pg-have"><canvas id="pg-crest" role="img"></canvas><ul id="pg-sums"></ul></div>
+    <p id="pg-tells" class="pg-tells"></p>
+    <div id="pg-send" class="pg-send">
+      <div class="pg-photo"><canvas id="pg-square" role="img" aria-label="A code to scan with your other device"></canvas></div>
+      <div class="pg-ways">
+        <p id="pg-how" aria-live="polite">Scan this with your other device, or send yourself the link. It carries your progress as it stands now.</p>
+        <button id="pg-link" class="wbtn primary" type="button">Copy the link</button>
+        <button id="pg-file" class="wbtn" type="button" data-icon="save">Save a file</button>
+        <p class="pg-small">The file has every game in it too.</p>
+      </div>
+    </div>
+    <div id="pg-bring" class="pg-bring">
+      <label><span>Have a copy?</span><input id="pg-paste" type="text" placeholder="Paste a link" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"></label>
+      <button id="pg-open" class="wbtn sq" type="button" title="Open a file" aria-label="Open a file" data-icon="open"></button>
+      <p id="pg-wrong" class="pg-small" role="alert" hidden>There's no progress in that. Copy the whole link and try again.</p>
+    </div>
+    <div id="pg-answer" class="menu-actions">
+      <button id="pg-add" class="wbtn primary" type="button">Add it here</button>
+      <button id="pg-no" class="wbtn" type="button">Not now</button>
+    </div>
+    <p id="pg-foot" class="pg-small"></p>
   </form>
 </dialog>
 
@@ -514,96 +544,99 @@
 <script type="importmap">
 {
   "imports": {
-    "./js/ahead.js": "./js/ahead.js?v=5cea366fab",
-    "./js/ai-worker.js": "./js/ai-worker.js?v=5cea366fab",
-    "./js/ai.js": "./js/ai.js?v=5cea366fab",
-    "./js/analysis.js": "./js/analysis.js?v=5cea366fab",
-    "./js/audio.js": "./js/audio.js?v=5cea366fab",
-    "./js/birds.js": "./js/birds.js?v=5cea366fab",
-    "./js/board.js": "./js/board.js?v=5cea366fab",
-    "./js/book.js": "./js/book.js?v=5cea366fab",
-    "./js/bow.js": "./js/bow.js?v=5cea366fab",
-    "./js/brain.js": "./js/brain.js?v=5cea366fab",
-    "./js/builder-face.js": "./js/builder-face.js?v=5cea366fab",
-    "./js/builder-life.js": "./js/builder-life.js?v=5cea366fab",
-    "./js/characters.js": "./js/characters.js?v=5cea366fab",
-    "./js/coach-face.js": "./js/coach-face.js?v=5cea366fab",
-    "./js/coach-voice.js": "./js/coach-voice.js?v=5cea366fab",
-    "./js/coach-weights.js": "./js/coach-weights.js?v=5cea366fab",
-    "./js/coach-words.js": "./js/coach-words.js?v=5cea366fab",
-    "./js/coach.js": "./js/coach.js?v=5cea366fab",
-    "./js/controls.js": "./js/controls.js?v=5cea366fab",
-    "./js/cranes.js": "./js/cranes.js?v=5cea366fab",
-    "./js/drills.js": "./js/drills.js?v=5cea366fab",
-    "./js/fauna.js": "./js/fauna.js?v=5cea366fab",
-    "./js/finish.js": "./js/finish.js?v=5cea366fab",
-    "./js/firebase-config.js": "./js/firebase-config.js?v=5cea366fab",
-    "./js/firebase-room.js": "./js/firebase-room.js?v=5cea366fab",
-    "./js/fork.js": "./js/fork.js?v=5cea366fab",
-    "./js/fx.js": "./js/fx.js?v=5cea366fab",
-    "./js/geo.js": "./js/geo.js?v=5cea366fab",
-    "./js/gorge.js": "./js/gorge.js?v=5cea366fab",
-    "./js/growth.js": "./js/growth.js?v=5cea366fab",
-    "./js/hex.js": "./js/hex.js?v=5cea366fab",
-    "./js/hurry.js": "./js/hurry.js?v=5cea366fab",
-    "./js/invite.js": "./js/invite.js?v=5cea366fab",
-    "./js/judge-weights.js": "./js/judge-weights.js?v=5cea366fab",
-    "./js/judge.js": "./js/judge.js?v=5cea366fab",
-    "./js/keeper.js": "./js/keeper.js?v=5cea366fab",
-    "./js/ladder-set.js": "./js/ladder-set.js?v=5cea366fab",
-    "./js/ladders.js": "./js/ladders.js?v=5cea366fab",
-    "./js/levels.js": "./js/levels.js?v=5cea366fab",
-    "./js/main.js": "./js/main.js?v=5cea366fab",
-    "./js/marks.js": "./js/marks.js?v=5cea366fab",
-    "./js/music.js": "./js/music.js?v=5cea366fab",
-    "./js/named.js": "./js/named.js?v=5cea366fab",
-    "./js/netplay.js": "./js/netplay.js?v=5cea366fab",
-    "./js/notebook-words.js": "./js/notebook-words.js?v=5cea366fab",
-    "./js/notebook.js": "./js/notebook.js?v=5cea366fab",
-    "./js/online.js": "./js/online.js?v=5cea366fab",
-    "./js/orders.js": "./js/orders.js?v=5cea366fab",
-    "./js/paper.js": "./js/paper.js?v=5cea366fab",
-    "./js/pebble.js": "./js/pebble.js?v=5cea366fab",
-    "./js/pixel.js": "./js/pixel.js?v=5cea366fab",
-    "./js/postcard.js": "./js/postcard.js?v=5cea366fab",
-    "./js/props.js": "./js/props.js?v=5cea366fab",
-    "./js/puzzle-worker.js": "./js/puzzle-worker.js?v=5cea366fab",
-    "./js/puzzles.js": "./js/puzzles.js?v=5cea366fab",
-    "./js/raise.js": "./js/raise.js?v=5cea366fab",
-    "./js/reasons.js": "./js/reasons.js?v=5cea366fab",
-    "./js/record.js": "./js/record.js?v=5cea366fab",
-    "./js/reedplan.js": "./js/reedplan.js?v=5cea366fab",
-    "./js/reeds.js": "./js/reeds.js?v=5cea366fab",
-    "./js/ring.js": "./js/ring.js?v=5cea366fab",
-    "./js/runners.js": "./js/runners.js?v=5cea366fab",
-    "./js/safely.js": "./js/safely.js?v=5cea366fab",
-    "./js/score.js": "./js/score.js?v=5cea366fab",
-    "./js/setter.js": "./js/setter.js?v=5cea366fab",
-    "./js/sightings.js": "./js/sightings.js?v=5cea366fab",
-    "./js/sketch-set.js": "./js/sketch-set.js?v=5cea366fab",
-    "./js/solve.js": "./js/solve.js?v=5cea366fab",
-    "./js/spot.js": "./js/spot.js?v=5cea366fab",
-    "./js/sprites.js": "./js/sprites.js?v=5cea366fab",
-    "./js/stage.js": "./js/stage.js?v=5cea366fab",
-    "./js/stock-set.js": "./js/stock-set.js?v=5cea366fab",
-    "./js/stock.js": "./js/stock.js?v=5cea366fab",
-    "./js/strings.js": "./js/strings.js?v=5cea366fab",
-    "./js/structures.js": "./js/structures.js?v=5cea366fab",
-    "./js/taps.js": "./js/taps.js?v=5cea366fab",
-    "./js/telling.js": "./js/telling.js?v=5cea366fab",
-    "./js/textures.js": "./js/textures.js?v=5cea366fab",
-    "./js/three.js": "./js/three.js?v=5cea366fab",
-    "./js/timber.js": "./js/timber.js?v=5cea366fab",
-    "./js/tour.js": "./js/tour.js?v=5cea366fab",
-    "./js/trail.js": "./js/trail.js?v=5cea366fab",
-    "./js/tunes.js": "./js/tunes.js?v=5cea366fab",
-    "./js/wildlife.js": "./js/wildlife.js?v=5cea366fab",
-    "./js/window-seat.js": "./js/window-seat.js?v=5cea366fab",
-    "./js/world.js": "./js/world.js?v=5cea366fab"
+    "./js/ahead.js": "./js/ahead.js?v=b454b8cf27",
+    "./js/ai-worker.js": "./js/ai-worker.js?v=b454b8cf27",
+    "./js/ai.js": "./js/ai.js?v=b454b8cf27",
+    "./js/analysis.js": "./js/analysis.js?v=b454b8cf27",
+    "./js/audio.js": "./js/audio.js?v=b454b8cf27",
+    "./js/birds.js": "./js/birds.js?v=b454b8cf27",
+    "./js/board.js": "./js/board.js?v=b454b8cf27",
+    "./js/book.js": "./js/book.js?v=b454b8cf27",
+    "./js/bow.js": "./js/bow.js?v=b454b8cf27",
+    "./js/brain.js": "./js/brain.js?v=b454b8cf27",
+    "./js/builder-face.js": "./js/builder-face.js?v=b454b8cf27",
+    "./js/builder-life.js": "./js/builder-life.js?v=b454b8cf27",
+    "./js/carry.js": "./js/carry.js?v=b454b8cf27",
+    "./js/characters.js": "./js/characters.js?v=b454b8cf27",
+    "./js/coach-face.js": "./js/coach-face.js?v=b454b8cf27",
+    "./js/coach-voice.js": "./js/coach-voice.js?v=b454b8cf27",
+    "./js/coach-weights.js": "./js/coach-weights.js?v=b454b8cf27",
+    "./js/coach-words.js": "./js/coach-words.js?v=b454b8cf27",
+    "./js/coach.js": "./js/coach.js?v=b454b8cf27",
+    "./js/controls.js": "./js/controls.js?v=b454b8cf27",
+    "./js/cranes.js": "./js/cranes.js?v=b454b8cf27",
+    "./js/drills.js": "./js/drills.js?v=b454b8cf27",
+    "./js/fauna.js": "./js/fauna.js?v=b454b8cf27",
+    "./js/finish.js": "./js/finish.js?v=b454b8cf27",
+    "./js/firebase-config.js": "./js/firebase-config.js?v=b454b8cf27",
+    "./js/firebase-room.js": "./js/firebase-room.js?v=b454b8cf27",
+    "./js/fork.js": "./js/fork.js?v=b454b8cf27",
+    "./js/fx.js": "./js/fx.js?v=b454b8cf27",
+    "./js/geo.js": "./js/geo.js?v=b454b8cf27",
+    "./js/gorge.js": "./js/gorge.js?v=b454b8cf27",
+    "./js/growth.js": "./js/growth.js?v=b454b8cf27",
+    "./js/hex.js": "./js/hex.js?v=b454b8cf27",
+    "./js/hurry.js": "./js/hurry.js?v=b454b8cf27",
+    "./js/invite.js": "./js/invite.js?v=b454b8cf27",
+    "./js/judge-weights.js": "./js/judge-weights.js?v=b454b8cf27",
+    "./js/judge.js": "./js/judge.js?v=b454b8cf27",
+    "./js/keeper.js": "./js/keeper.js?v=b454b8cf27",
+    "./js/ladder-set.js": "./js/ladder-set.js?v=b454b8cf27",
+    "./js/ladders.js": "./js/ladders.js?v=b454b8cf27",
+    "./js/levels.js": "./js/levels.js?v=b454b8cf27",
+    "./js/main.js": "./js/main.js?v=b454b8cf27",
+    "./js/marks.js": "./js/marks.js?v=b454b8cf27",
+    "./js/music.js": "./js/music.js?v=b454b8cf27",
+    "./js/named.js": "./js/named.js?v=b454b8cf27",
+    "./js/netplay.js": "./js/netplay.js?v=b454b8cf27",
+    "./js/notebook-words.js": "./js/notebook-words.js?v=b454b8cf27",
+    "./js/notebook.js": "./js/notebook.js?v=b454b8cf27",
+    "./js/online.js": "./js/online.js?v=b454b8cf27",
+    "./js/orders.js": "./js/orders.js?v=b454b8cf27",
+    "./js/paper.js": "./js/paper.js?v=b454b8cf27",
+    "./js/pebble.js": "./js/pebble.js?v=b454b8cf27",
+    "./js/pixel.js": "./js/pixel.js?v=b454b8cf27",
+    "./js/postcard.js": "./js/postcard.js?v=b454b8cf27",
+    "./js/progress.js": "./js/progress.js?v=b454b8cf27",
+    "./js/props.js": "./js/props.js?v=b454b8cf27",
+    "./js/puzzle-worker.js": "./js/puzzle-worker.js?v=b454b8cf27",
+    "./js/puzzles.js": "./js/puzzles.js?v=b454b8cf27",
+    "./js/qr.js": "./js/qr.js?v=b454b8cf27",
+    "./js/raise.js": "./js/raise.js?v=b454b8cf27",
+    "./js/reasons.js": "./js/reasons.js?v=b454b8cf27",
+    "./js/record.js": "./js/record.js?v=b454b8cf27",
+    "./js/reedplan.js": "./js/reedplan.js?v=b454b8cf27",
+    "./js/reeds.js": "./js/reeds.js?v=b454b8cf27",
+    "./js/ring.js": "./js/ring.js?v=b454b8cf27",
+    "./js/runners.js": "./js/runners.js?v=b454b8cf27",
+    "./js/safely.js": "./js/safely.js?v=b454b8cf27",
+    "./js/score.js": "./js/score.js?v=b454b8cf27",
+    "./js/setter.js": "./js/setter.js?v=b454b8cf27",
+    "./js/sightings.js": "./js/sightings.js?v=b454b8cf27",
+    "./js/sketch-set.js": "./js/sketch-set.js?v=b454b8cf27",
+    "./js/solve.js": "./js/solve.js?v=b454b8cf27",
+    "./js/spot.js": "./js/spot.js?v=b454b8cf27",
+    "./js/sprites.js": "./js/sprites.js?v=b454b8cf27",
+    "./js/stage.js": "./js/stage.js?v=b454b8cf27",
+    "./js/stock-set.js": "./js/stock-set.js?v=b454b8cf27",
+    "./js/stock.js": "./js/stock.js?v=b454b8cf27",
+    "./js/strings.js": "./js/strings.js?v=b454b8cf27",
+    "./js/structures.js": "./js/structures.js?v=b454b8cf27",
+    "./js/taps.js": "./js/taps.js?v=b454b8cf27",
+    "./js/telling.js": "./js/telling.js?v=b454b8cf27",
+    "./js/textures.js": "./js/textures.js?v=b454b8cf27",
+    "./js/three.js": "./js/three.js?v=b454b8cf27",
+    "./js/timber.js": "./js/timber.js?v=b454b8cf27",
+    "./js/tour.js": "./js/tour.js?v=b454b8cf27",
+    "./js/trail.js": "./js/trail.js?v=b454b8cf27",
+    "./js/tunes.js": "./js/tunes.js?v=b454b8cf27",
+    "./js/wildlife.js": "./js/wildlife.js?v=b454b8cf27",
+    "./js/window-seat.js": "./js/window-seat.js?v=b454b8cf27",
+    "./js/world.js": "./js/world.js?v=b454b8cf27"
   }
 }
 </script>
-<script type="module" src="js/main.js?v=5cea366fab"></script>
+<script type="module" src="js/main.js?v=b454b8cf27"></script>
 <!-- stamp: end -->
 </body>
 </html>

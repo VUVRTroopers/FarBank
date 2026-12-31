@@ -66,10 +66,10 @@ export function check(name, options, run) {
 // Opens FarBank for player `by`:
 //   size [w, h], touch, reduced (motion), name (online), store ({ key: text } in the browser's storage),
 //   first (someone who has never been here), offline (the online service can't be reached),
-//   at (what follows the address, or a whole address), draw (really draw the picture: slow without a graphics card)
+//   agent (what the browser says it is), at (what follows the address, or a whole address), draw (really draw the picture: slow without a graphics card)
 async function openPage(room, by, o) {
   const [width, height] = o.size || [1200, 800];
-  const context = await browser.newContext({ viewport: { width, height }, hasTouch: !!o.touch, isMobile: !!o.touch, reducedMotion: o.reduced ? 'reduce' : 'no-preference', permissions: ['clipboard-read', 'clipboard-write'], acceptDownloads: true });
+  const context = await browser.newContext({ viewport: { width, height }, hasTouch: !!o.touch, isMobile: !!o.touch, ...(o.agent ? { userAgent: o.agent } : {}), reducedMotion: o.reduced ? 'reduce' : 'no-preference', permissions: ['clipboard-read', 'clipboard-write'], acceptDownloads: true });
   const page = await context.newPage();
   page.errors = []; page.touch = !!o.touch;
   page.on('pageerror', e => page.errors.push(`${by}: ${e.message}${(e.stack || '').split('\n').slice(1, 3).join('')}`));

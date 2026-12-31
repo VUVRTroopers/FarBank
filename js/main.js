@@ -26,7 +26,9 @@ import { Face } from './builder-life.js';
 import { explain, critique, fill, aboutThem, TIPS } from './reasons.js';
 import { SAY } from './coach-words.js';
 import { sightings } from './sightings.js';
-import { Notebook, toFile, fromFile, together, bothMarks } from './notebook.js';
+import { Notebook, toFile, fromFile, worthKeeping } from './notebook.js';
+import { fromProgress, joined } from './carry.js';
+import { Progress } from './progress.js';
 import { Book } from './book.js';
 import { safely, stumbled, stumbles } from './safely.js';
 import { Hurry, urgency } from './hurry.js';
@@ -271,6 +273,7 @@ function syncSettingsForm() {
   $('set-ambience').checked = s.ambience;
   $('set-volume').value = String(s.volume);
   $('set-coords').checked = s.coords;
+  showWayIn();
   for (const name of ['light', 'pixel', 'confirm', 'motion']) {
     const el = document.querySelector(`#settings input[name=${name}][value="${s[name]}"]`);
     if (el) el.checked = true;
@@ -285,6 +288,7 @@ function bindSettings() {
   $('set-ambience').addEventListener('change', e => set('ambience', e.target.checked));
   $('set-volume').addEventListener('input', e => set('volume', Number(e.target.value)));
   $('set-coords').addEventListener('change', e => set('coords', e.target.checked));
+  $('set-progress').addEventListener('click', () => { sound.unlock(); sound.play('click'); progress.show(); });
   for (const name of ['light', 'pixel', 'confirm', 'motion']) {
     for (const el of document.querySelectorAll(`#settings input[name=${name}]`)) el.addEventListener('change', () => { if (el.checked) set(name, el.value); });
   }
@@ -429,6 +433,7 @@ function openMenu() {
   $('menu-saved').hidden = !(inGame && (lookingOn() || puzzling() || onlineGame() || app.fork) && app.saved);      // a game of their own, put aside for this one
   clearPending();
   if (!$('menu').open) letMenuDown();
+  warnOnce();
 }
 
 // The menu comes down on ropes and is hauled up again, and the sign and toolbar make way for it. It is
@@ -576,6 +581,11 @@ function bindMenu() {
 // Running as an installed app, or inside Claude (a sandboxed frame, where installing has no place)?
 const installedApp = () => ['fullscreen', 'standalone', 'minimal-ui'].some(m => matchMedia(`(display-mode: ${m})`).matches) || navigator.standalone === true;
 const framed = () => !!window.claude || window.top !== window;
+const BROWSER = (() => {
+  const ua = navigator.userAgent, ios = /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  return { ios, macSafari: !ios && /Macintosh/.test(ua) && /Safari\//.test(ua) && !/Chrome|Chromium|Edg\/|Firefox|OPR\//.test(ua), firefox: /Firefox\//.test(ua), firefoxAndroid: /Android/.test(ua) && /Firefox\//.test(ua),
+    name: ios && /CriOS|FxiOS|EdgiOS|OPT\//.test(ua) ? 'This browser' : 'Safari' };
+})();
 
 // The menu's "Install app": the browser's own install prompt where it offers one (Chrome, Edge,
 // Samsung Internet), else the steps for browsers that install from their own menus (Safari, Firefox
@@ -583,10 +593,7 @@ const framed = () => !!window.claude || window.top !== window;
 function bindInstall() {
   const btn = $('menu-install');
   if (installedApp() || framed() || !isSecureContext) return;
-  const ua = navigator.userAgent;
-  const ios = /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
-  const macSafari = !ios && /Macintosh/.test(ua) && /Safari\//.test(ua) && !/Chrome|Chromium|Edg\/|Firefox|OPR\//.test(ua);
-  const firefoxAndroid = /Android/.test(ua) && /Firefox\//.test(ua);
+  const { ios, macSafari, firefoxAndroid } = BROWSER;
   const steps = ios ? ['Tap the <b>Share</b> button (a square with an arrow), in the toolbar or under its <b>•••</b> button.', 'Choose <b>Add to Home Screen</b>. Scroll down the list if you don\'t see it.', 'Tap <b>Add</b>.']
     : macSafari ? ['In the menu bar, choose <b>File</b>, then <b>Add to Dock</b>.', 'Click <b>Add</b>.']
     : firefoxAndroid ? ['Open the browser menu (<b>⋮</b>).', 'Choose <b>Install</b> (or <b>Add to Home screen</b>).']
@@ -2600,11 +2607,12 @@ async function saveRecord(b) {
 async function saveFile(b, { name, text, type, plain, copied, saved }) {
   if (window.claude) {
     if (claudeSaves) {      // it takes only file types it knows, and SGF isn't one: the same words, as text
-      try { await claudeSaves.save({ filename: plain, data: text }); ticked(b); return; }
-      catch (err) { if (err && (err.code === 'declined' || err.code === 'rate_limited')) return; }
+      try { await claudeSaves.save({ filename: plain, data: text }); ticked(b); return true; }
+      catch (err) { if (err && (err.code === 'declined' || err.code === 'rate_limited')) return false; }
     }
-    if (await copyText(text)) { ticked(b); toast(copied, 1600); } else toast('Can\'t save files here.', 2200);
-    return;
+    const ok = await copyText(text);
+    if (ok) { ticked(b); toast(copied, 1600); } else toast('Can\'t save files here.', 2200);
+    return ok;
   }
   const url = URL.createObjectURL(new Blob([text], { type }));
   const a = document.createElement('a');
@@ -2615,6 +2623,7 @@ async function saveFile(b, { name, text, type, plain, copied, saved }) {
   setTimeout(() => URL.revokeObjectURL(url), 60000);
   ticked(b);
   announce(saved);
+  return true;
 }
 
 async function shareRecord(b) {
@@ -2637,6 +2646,8 @@ function openRecord(rec) {
 }
 
 function openText(text) {
+  const p = fromProgress(text) || (progress.open && fromFile(text));
+  if (p) { progress.bring(p); progress.answer(); return; }
   if (takeNotebook(text)) return;
   const rec = readRecord(text);
   if (rec && !book.up) openRecord(rec);
@@ -2685,12 +2696,13 @@ function bindRecords() {
     if (e.target.closest?.('input, textarea')) return;
     const f = e.clipboardData?.files[0], text = e.clipboardData?.getData('text/plain') || '';
     if (f) read(f);
-    else if (readRecord(text) || fromFile(text)) openText(text);        // anything else pasted here was meant for somewhere else
+    else if (readRecord(text) || fromFile(text) || fromProgress(text)) openText(text);        // anything else pasted here was meant for somewhere else
   });
   addEventListener('hashchange', () => {
     const rec = linkedRecord(), inv = readInvite(location.hash);
     if (rec) openRecord(rec);
     if (inv) { postcard.bring(inv); postcard.answer(); }
+    if (linkedProgress()) showLinked();
   });
 }
 
@@ -2703,6 +2715,91 @@ function linkedRecord() {
   return rec;
 }
 
+// ---- a player's progress -------------------------------------------------------------------------
+// The crests, the stages cleared, the games and the sights are kept in this browser alone. The card in Settings
+// (progress.js) takes them elsewhere and back.
+
+function myProgress() {
+  let book = notebook.read();
+  if (!book.id && worthKeeping(book)) { notebook.write(() => true); book = notebook.read(); }      // from before notebooks had ids: a copy needs one
+  return { book, mark: loadMark() || myMark, sights: sightings.all };
+}
+const progressFile = () => { const p = myProgress(); return toFile(p.book, p); };
+
+// Someone's progress, added to what is here.
+function takeIn(got) {
+  let all;
+  notebook.write(b => { all = joined({ book: b, mark: loadMark() || myMark, sights: sightings.all }, got); Object.assign(b, all.book); });      // a book being written in has its id, so whose count is whose stays clear
+  sightings.merge(all.sights);
+  if (all.mark !== myMark) { myMark = all.mark; saveMark(myMark); online.setMark(myMark); updateCards(); }
+  sound.play('quill', { n: 9 });
+}
+
+const progress = new Progress({
+  mine: myProgress, take: takeIn, home: homePage, ticked, still: reducedMotion,
+  copy: copyText,
+  canShare: () => !!navigator.share && !framed() && matchMedia('(pointer: coarse)').matches,
+  share: async url => {
+    try { await navigator.share({ title: 'My FarBank progress', url }); return 'sent'; }
+    catch (err) { return err && err.name === 'AbortError' ? 'no' : await copyText(url) ? 'copied' : 'failed'; }
+  },
+  save: b => saveFile(b, { name: 'FarBank-progress.json', text: progressFile(), type: 'application/json', plain: 'FarBank-progress.txt', copied: 'Progress copied', saved: 'Progress saved.' }),
+  open: () => $('open-file').click(),
+  read: text => { if (!readRecord(text)) return false; openText(text); return true; },        // a game, pasted there: that can be opened too
+  kept: () => { notebook.copied(); askToKeep(true); },
+  note: keptWords,
+  click: () => sound.play('click'),
+  sounds: name => sound.play(name),
+  away: showWayIn,
+});
+
+const lastCopy = () => { const t = notebook.read().kept; return t ? `Last copy: ${new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}.` : ''; };
+// Safari clears what a site has kept once it has been left alone for some days of browsing. An installed app is let be.
+const mayBeCleared = () => (BROWSER.ios || BROWSER.macSafari) && !installedApp() && !framed();
+function keptWords() {
+  const risk = `${BROWSER.name} can clear this after about a week away. ${BROWSER.ios ? 'On your Home Screen' : 'In your Dock'} FarBank is safer: add it, then paste your link in there.`;
+  return [lastCopy(), mayBeCleared() ? risk : ''].filter(Boolean).join(' ');
+}
+
+// The way in to it from Settings: the crest, and when a copy was last made.
+function showWayIn() {
+  const b = $('set-progress'), t = tierOf(loadMark() || myMark), c = b.querySelector('canvas');
+  paintArt(c, markArt(t || { level: 1, size: 0 }), 2);
+  c.classList.toggle('none', !t);
+  $('set-progress-says').textContent = lastCopy() || 'Keep a copy, or take it to another device.';
+}
+
+// Ask the browser not to clear it when short of room. Most decide by themselves, by how much a site is used,
+// so it is asked again on another visit; Firefox asks the player, so there it waits until they are seeing to
+// their progress themselves.
+let askedToKeep = false;
+async function askToKeep(pressed = false) {
+  if (askedToKeep || !navigator.storage?.persist || framed() || (BROWSER.firefox && !pressed) || !worthKeeping(notebook.read())) return;
+  askedToKeep = true;
+  try { if (!await navigator.storage.persisted()) await navigator.storage.persist(); } catch { /* not to be had */ }
+}
+
+// Where it may be cleared, a player with something to lose is told so: once, on the menu.
+function warnOnce() {
+  if (!mayBeCleared()) return;
+  setTimeout(() => {
+    const b = notebook.read(), menuOnly = $('menu').open && document.querySelectorAll('dialog[open]').length === 1;
+    if (!menuOnly || b.kept || !(myMark || Object.keys(b.stages).length || b.sum.games > 4) || onceTold('may-be-cleared')) return;
+    ask({ title: 'Keep your progress safe?', text: `${BROWSER.name} can clear a site after about a week away. A copy brings your crests and stages back.`, ok: 'Keep a copy', no: 'Not now', danger: false }, () => progress.show());
+  }, reducedMotion() ? 100 : 900);
+}
+
+// Progress in the page's address, if such a link opened it: 'whole', 'broken' or ''. It is taken out of the
+// address, and waits until it can be shown.
+function linkedProgress() {
+  if (!location.hash.startsWith('#progress=')) return '';
+  const got = fromProgress(location.hash);
+  try { history.replaceState(null, '', location.pathname + location.search); } catch { /* a sandboxed page: leave it */ }
+  if (got) progress.bring(got);
+  return got ? 'whole' : 'broken';
+}
+function showLinked() { if (!progress.answer()) { progress.show(); $('pg-wrong').hidden = false; } }
+
 // ---- the old man's notebook ----------------------------------------------------------------------
 // It lies on his table, in the cabin's window: a tap there picks it up (book.js). The view leans in to
 // the window as it comes, and goes back to where it was when it is put down.
@@ -2711,7 +2808,7 @@ const book = new Book({
   dialog: $('notebook'), notebook, sightings, sound, still: reducedMotion,
   mark: () => loadMark() || myMark,
   play: rec => openRecord(rec),
-  keep: b => saveFile(b, { name: 'FarBank-notebook.json', text: toFile(notebook.read(), { mark: loadMark() || myMark, sights: sightings.all }), type: 'application/json', plain: 'FarBank-notebook.txt', copied: 'Notebook copied', saved: 'Notebook saved.' }),
+  keep: async b => { if (await saveFile(b, { name: 'FarBank-notebook.json', text: progressFile(), type: 'application/json', plain: 'FarBank-notebook.txt', copied: 'Notebook copied', saved: 'Notebook saved.' })) notebook.copied(); },
   bring: () => $('open-file').click(),
   from: () => stage && stage.keeper.windowAt(),
   opening: () => leanIn(true),
@@ -2745,18 +2842,14 @@ function leanIn(on, away = false) {
 function takeNotebook(text) {
   const got = fromFile(text);
   if (!got) return false;
-  notebook.write(b => { Object.assign(b, together(b, got.book)); });
-  sightings.merge(got.sights);
-  const mk = bothMarks(loadMark() || myMark, got.mark);
-  if (mk !== myMark) { myMark = mk; saveMark(mk); online.setMark(mk); updateCards(); }
-  sound.play('quill', { n: 9 });
+  takeIn(got);
   if (book.up) book.relay(); else if (canOpenBook()) showBook(); else toast('Notebook opened.', 2200);      // over the menu too: its folder is where most will open one
   return true;
 }
 
 // Something in it that hasn't been read: he leaves it lying open there.
 function markUnread() { if (stage) stage.keeper.unread = notebook.fresh; }
-notebook.heard = markUnread;
+notebook.heard = () => { markUnread(); askToKeep(); };
 
 // ---- playing on from a move --------------------------------------------------------------------
 // A finished game being looked back over can be played on, from any of its positions, against the
@@ -4184,13 +4277,14 @@ async function boot(data) {
   }
   window.__farbankStarted = true;
   decorate();
-  bindSettings(); bindMenu(); bindTools(); bindBoardInput(); bindKeys(); bindZoomTools(); bindInstall(); bindRecords(); bindFork(); postcard.bind(); tour.bind();
+  bindSettings(); bindMenu(); bindTools(); bindBoardInput(); bindKeys(); bindZoomTools(); bindInstall(); bindRecords(); bindFork(); postcard.bind(); progress.bind(); tour.bind();
   stage.onZoom = zoomed => updateZoomTools(zoomed);
   stage.onWindow = openBook;
   markUnread();
   await fontsReady();
   const linked = netResume === 'resume' ? null : linkedRecord();
   const invited = readInvite(location.hash);          // a friend's link
+  const carried = linkedProgress();                   // or the player's own progress, from another device
   const n = netResume === 'resume' ? online.settings.n : invited ? invited.n : linked ? linked.game.n : current && !current.over ? current.n : app.setup.n;
   stage.build(n);
   applySettings();
@@ -4227,7 +4321,8 @@ async function boot(data) {
   matchMedia('(prefers-reduced-motion: reduce)').addEventListener?.('change', applySettings);
   window.claude?.hot?.snapshot?.(() => snapshot());
   registerOffline();
-  window.__farbank = { app, stage, sound, brain, online, coach, setter, teller, tour, stumbles, notebook, book };   // a handle for debugging from the console
+  setTimeout(askToKeep, 4000);
+  window.__farbank = { app, stage, sound, brain, online, coach, setter, teller, tour, stumbles, notebook, book, progress };   // a handle for debugging from the console
 
   // first frame, then lift the curtain
   requestAnimationFrame(frame);
@@ -4240,12 +4335,13 @@ async function boot(data) {
   if (current && !current.over) app.saved = stored.current;
   if (invited) postcard.bring(invited);
   // back to the match, unless all there is to it is an invitation, and there is something else to do
-  if (netResume === 'resume' && !(online.outstanding && (app.saved || invited))) { resumeOnline(); postcard.answer(); return; }
+  if (netResume === 'resume' && !(online.outstanding && (app.saved || invited))) { resumeOnline(); postcard.answer(); if (carried) showLinked(); return; }
   if (invited) { save(); openMenu(); return; }        // the card comes first, whoever it finds
   if (current && !current.over) {
     if (fromHot && !linked && resume(stored.current)) return;
   }
   if (linked) { openRecord(linked); return; }
+  if (carried) { save(); openMenu(); setTimeout(showLinked, reducedMotion() ? 0 : 700); return; }
   if (!stored && !current) {                      // never been here before: the old man says hello, once
     save();
     if (loadLocal()) { tour.start({ greeting: true }); return; }

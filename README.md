@@ -100,6 +100,7 @@ The depth is in shapes like the one Hex players call a *bridge*: two pieces that
   - **what he has seen from the window**, in 28 sketches. The ones still to come are only hinted at.
 
   It is kept in your browser. The two small pictures on its first page save it as a file and open one, which adds what is in it to the book you have.
+- **Your progress, kept safe.** Everything you've earned is kept in your browser, and browsers sometimes clear what they keep: Safari does after about a week without a visit. **Settings → Your progress** has a square to scan with your other device, a link to send yourself, and a file. The link holds your crests, the stages you've cleared, the sights and your totals; the file has every game too. Opening either adds it to what is there and takes nothing away, so you can play on a computer and a phone and carry it back and forth: every game counts once. There is no account, and nothing is kept online: the link itself is the copy.
 - **Online play** with a lobby. The host picks side, board size, swap rule and clock. Dropped connections and reloads pick the game back up, and rematches swap sides.
 - **Invite a friend** to a private match with a link. It shows up in a message as a postcard of the gorge, with your board and the seat that's left for them. They open it, turn up at your table and take their seat; nobody else can see the game or join it. You can close the page or play something else while you wait.
 - **Wave** at the other player: tap your own portrait, and they see your builder do it.
@@ -154,7 +155,7 @@ The rules, the board analysis, the computer player and the online protocol have 
 npm test
 ```
 
-`tests/browser` plays the game itself, in a real browser: whole games with a mouse and by touch, Training, the tutorial, the notebook, two people online, and the menu and the cards on windows and phones of many sizes. These need Node.js 20 or later and, the first time, a browser to play in:
+`tests/browser` plays the game itself, in a real browser: whole games with a mouse and by touch, Training, the tutorial, the notebook, progress going from one device to another, two people online, and the menu and the cards on windows and phones of many sizes. These need Node.js 20 or later and, the first time, a browser to play in:
 
 ```bash
 cd tests/browser
@@ -193,6 +194,7 @@ npm run stamp
 | what the water, the reeds, the trees and the creatures sound like | `js/gorge.js` |
 | what the old man writes in his notebook, and how he hints at a sight you haven't had | `js/notebook-words.js` (only phrases, made to be edited) |
 | the notebook's pages, its desk and the way it opens | `js/book.js`, and `.nb` in `style.css` |
+| the card for your progress, and what it says | `js/progress.js`, and `.pg` in `style.css` |
 | the cabin's windows, and what the old man does at them | `js/window-seat.js`, `js/keeper.js` (`WINDOWS`, `sitDown`) |
 | the postcard an invitation comes on, and the pictures messaging apps show of it | `js/postcard.js`, and `.pc` in `style.css`; `tools/postcards/make.cjs` |
 | the shape of the Woodsman's decks, gangways and plank colours | `js/timber.js` |
@@ -250,6 +252,7 @@ npm run stamp
 - `js/window-seat.js`: the cabin's windows, and the room behind them.
 - `js/notebook.js`: what his notebook remembers, kept in the browser, and how it is saved to a file and read back.
 - `js/book.js`: the notebook itself: the cover, the leaves that turn, its pages and drawings; `js/notebook-words.js` has the words in it, `js/paper.js` its sounds and `js/sketch-set.js` the sketches.
+- `js/progress.js`: the card for the player's progress. `js/carry.js` packs it into a link and unpacks it, and `js/qr.js` makes the square to scan. New sights go at the end of `SIGHT_IDS` in `js/carry.js`: their order is part of every link already sent.
 - `js/taps.js`: what a tap on the scenery does; `js/pebble.js` is the stone that skips over the water and `js/bow.js` the rainbow.
 - `js/gorge.js`: the voices of the scenery and its creatures, made from the same few materials as the music.
 - `js/hurry.js`: when a clock running low is worth a warning: a minute, thirty seconds, then each of the last ten.

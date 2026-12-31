@@ -4,6 +4,10 @@
 //
 // A game is kept as a shared link carries it (record.js): short, and read back through the rules, so it
 // can be opened again and gone over. Only the last MOST_GAMES are kept whole; the totals go on counting.
+//
+// One player may have a notebook on each of several devices, and carry one to another by a file (below) or a
+// link (carry.js), again and again. So that the totals add up however they go to and fro, each notebook has an
+// `id`, and knows what part of its totals (`sum`) was counted in others, by their ids (`tally`).
 
 import { WOOD, STONE } from './hex.js';
 import { toLink, fromLink } from './record.js';
@@ -23,7 +27,12 @@ const isTime = t => Number.isFinite(t) && t > 0 && t < 1e14;
 const count = v => (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
 const within = (v, a, b) => Number.isInteger(v) && v >= a && v <= b;
 
-export const blank = () => ({ v: 1, since: 0, read: 0, sum: Object.fromEntries(SUMS.map(k => [k, 0])), games: [], best: {}, stages: {}, seen: {} });
+const none = () => Object.fromEntries(SUMS.map(k => [k, 0]));
+export const blank = () => ({ v: 1, id: '', since: 0, read: 0, kept: 0, sum: none(), tally: {}, games: [], best: {}, stages: {}, seen: {} });
+
+export const isId = id => typeof id === 'string' && /^[0-9A-Za-z]{4}$/.test(id);
+const newId = () => [...crypto.getRandomValues(new Uint32Array(4))].map(x => '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'[x % 62]).join('');
+const MOST_OTHERS = 24;
 
 // ---- reading ---------------------------------------------------------------------------------------
 // The page may come from an older FarBank, a file, or someone's hand: whatever doesn't make sense is left out.
@@ -43,9 +52,17 @@ export function readBook(d) {
   if (!d || typeof d !== 'object' || d.v !== 1) return b;
   if (isTime(d.since)) b.since = d.since;
   if (isTime(d.read)) b.read = d.read;
+  if (isTime(d.kept)) b.kept = d.kept;
+  if (isId(d.id)) b.id = d.id;
   if (Array.isArray(d.games)) b.games = d.games.map(readGame).filter(Boolean).sort((x, y) => x.t - y.t).slice(-MOST_GAMES);
   for (const k of SUMS) b.sum[k] = count(d.sum?.[k]);
   b.sum.games = Math.max(b.sum.games, b.games.length);
+  if (b.id && d.tally && typeof d.tally === 'object') for (const [id, e] of Object.entries(d.tally).slice(0, MOST_OTHERS)) {
+    if (!isId(id) || id === b.id || !e || typeof e !== 'object') continue;
+    const t = Object.fromEntries(SUMS.map(k => [k, count(e[k])]));
+    if (SUMS.some(k => t[k])) b.tally[id] = t;
+  }
+  for (const k of SUMS) b.sum[k] = Math.max(b.sum[k], Object.values(b.tally).reduce((s, e) => s + e[k], 0));
   for (const n of SIZES) { const e = d.best?.[n]; if (e && within(e.rank, 1, TOP) && isTime(e.t)) b.best[n] = { rank: e.rank, t: e.t }; }
   for (let s = 1; s < GRADES.length; s++) {
     const e = d.stages?.[s];
@@ -57,6 +74,17 @@ export function readBook(d) {
   if (d.seen && typeof d.seen === 'object') for (const [id, t] of Object.entries(d.seen)) if (/^[a-z-]{2,30}$/.test(id) && isTime(t)) b.seen[id] = t;
   return b;
 }
+
+// What each notebook counted, this one's own part among them.
+export function tallies(b) {
+  if (!b.id) return {};
+  const own = none();
+  for (const k of SUMS) own[k] = Math.max(0, b.sum[k] - Object.values(b.tally).reduce((s, e) => s + e[k], 0));
+  return { ...b.tally, [b.id]: own };
+}
+
+// Has it anything in it that would be a pity to lose?
+export const worthKeeping = b => b.sum.games > 0 || b.sum.solved > 0 || Object.keys(b.best).length > 0 || Object.keys(b.stages).length > 0 || Object.keys(b.seen).length > 0;
 
 // The game an entry is about, as a record to open: { game, names }, or null.
 export const gameOf = (e, names) => { const rec = fromLink(`#game=${e.m}`); return rec && { game: rec.game, names: { ...rec.names, ...names } }; };
@@ -80,6 +108,7 @@ export class Notebook {
   write(change) {
     const b = this.read();
     if (!b.since) b.since = this.now();
+    if (!b.id) b.id = newId();
     if (change(b) === false) return false;
     this.last = b;
     for (;;) {
@@ -128,6 +157,9 @@ export class Notebook {
   // The book was opened and looked through.
   opened() { return this.write(b => { b.read = this.now(); }); }
 
+  // A copy of it was put somewhere safe.
+  copied() { return this.write(b => { b.kept = this.now(); }); }
+
   // Is there anything in it since it was last opened? A book never opened has something once anything is.
   get fresh() { return isFresh(this.read()); }
 }
@@ -152,23 +184,38 @@ export function fromFile(text) {
   return { book: readBook(d.book), mark: readMark(d.mark), sights };
 }
 
+// The totals of two books where one is from before they had ids: those of the fuller one, and whatever games of
+// the other it hasn't got.
+function sumOf(a, b, games) {
+  const big = a.sum.games >= b.sum.games ? a : b, had = new Set(big.games.map(e => `${e.t} ${e.m}`)), start = big.games.length ? big.games[0].t : Infinity;
+  const sum = { ...big.sum, solved: Math.max(a.sum.solved, b.sum.solved) };
+  for (const e of games) if (!had.has(`${e.t} ${e.m}`) && (e.t >= start || big.sum.games === big.games.length)) {
+    sum.games++; sum.moves += e.k; sum.ms += Math.min(e.ms, DAY);
+    if (e.me) sum[e.w === e.me ? 'won' : 'lost']++;
+  }
+  return sum;
+}
+
 const earliest = (a, b) => (!a ? b : !b ? a : Math.min(a, b));
 
+// `b` taken into `a`.
 export function together(a, b) {
   const out = blank();
+  out.id = a.id || b.id; out.kept = a.kept;
   out.since = earliest(a.since, b.since);
   out.read = Math.max(a.read, b.read);
   const all = new Map();
   for (const e of [...a.games, ...b.games]) all.set(`${e.t} ${e.m}`, e);
   const games = [...all.values()].sort((x, y) => x.t - y.t);
   out.games = games.slice(-MOST_GAMES);
-  // the totals of one book, and whatever games of the other it hasn't got
-  const big = a.sum.games >= b.sum.games ? a : b, had = new Set(big.games.map(e => `${e.t} ${e.m}`)), start = big.games.length ? big.games[0].t : Infinity;
-  out.sum = { ...big.sum, solved: Math.max(a.sum.solved, b.sum.solved) };
-  for (const e of games) if (!had.has(`${e.t} ${e.m}`) && (e.t >= start || big.sum.games === big.games.length)) {
-    out.sum.games++; out.sum.moves += e.k; out.sum.ms += Math.min(e.ms, DAY);
-    if (e.me) out.sum[e.w === e.me ? 'won' : 'lost']++;
-  }
+  if (a.id && b.id) {
+    // what each device has counted, wherever that was last heard: the later word is the larger
+    const A = tallies(a), B = tallies(b), of = {};
+    for (const id of new Set([...Object.keys(A), ...Object.keys(B)])) of[id] = Object.fromEntries(SUMS.map(k => [k, Math.max(A[id]?.[k] || 0, B[id]?.[k] || 0)]));
+    for (const e of Object.values(of)) for (const k of SUMS) out.sum[k] += e[k];
+    delete of[a.id];
+    out.tally = Object.fromEntries(Object.entries(of).sort((x, y) => y[1].games - x[1].games).slice(0, MOST_OTHERS));
+  } else { out.sum = sumOf(a, b, games); out.tally = { ...(a.id ? a : b).tally }; }
   for (const n of SIZES) { const x = a.best[n], y = b.best[n], e = !x ? y : !y ? x : x.rank !== y.rank ? (x.rank > y.rank ? x : y) : x.t <= y.t ? x : y; if (e) out.best[n] = { ...e }; }
   for (let s = 1; s < GRADES.length; s++) {
     const x = a.stages[s], y = b.stages[s];
