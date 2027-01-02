@@ -108,7 +108,7 @@ export async function until(page, fn, arg, ms = 20000, what = '') {
 }
 // ask(page, ({ app, online, stage }, arg) => …) reads the game's own state
 export const ask = (page, fn, arg = null) => page.evaluate(`(${fn})(window.__farbank, ${JSON.stringify(arg)})`);
-export const shown = (page, id) => until(page, id => { const e = document.getElementById(id); return e.tagName === 'DIALOG' ? e.open : !e.hidden && e.getClientRects().length > 0; }, id, 30000, `#${id} to show`);
+export const shown = (page, id) => until(page, id => { const e = document.getElementById(id); return e.tagName === 'DIALOG' ? e.open && !e.classList.contains('arriving') : !e.hidden && e.getClientRects().length > 0; }, id, 30000, `#${id} to show`);      // and a sheet on ropes to have come down
 export const gone = (page, id) => until(page, id => { const e = document.getElementById(id); return e.tagName === 'DIALOG' ? !e.open : e.hidden || !e.getClientRects().length; }, id, 30000, `#${id} to go`);
 export const textOf = (page, id) => page.evaluate(id => document.getElementById(id).textContent.replace(/\s+/g, ' ').trim(), id);
 export const moves = page => ask(page, ({ app }) => app.game.moves.map(m => (m.kind === 'swap' ? 'swap' : m.cell)));

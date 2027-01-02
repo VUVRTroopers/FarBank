@@ -31,6 +31,7 @@ import { fromProgress, joined } from './carry.js';
 import { Progress } from './progress.js';
 import { NameCard } from './namecard.js';
 import { Pace } from './pace.js';
+import { Hung } from './hung.js';
 import { Book } from './book.js';
 import { safely, stumbled, stumbles } from './safely.js';
 import { Hurry, urgency } from './hurry.js';
@@ -447,7 +448,7 @@ function openMenu() {
 
 // The menu comes down on ropes and is hauled up again, and the sign and toolbar make way for it. It is
 // closed from the moment it starts to leave, so the game never waits for it: the rest is only for show.
-let menuGone = 0;
+let menuGone = 0, menuCame = 0;
 const HAUL = 420;                                       // ms, as in the style sheet's haul-up
 const menuLeaving = () => $('menu').classList.contains('leaving');
 function setHaul() {                                    // how far up it must go to be out of sight
@@ -465,7 +466,9 @@ function letMenuDown(shown = false) {              // `shown`: only to be looked
   const first = !app.menuSeen;
   app.menuSeen = true;
   menuLeft();
-  menu.classList.remove('still');
+  for (const el of [menu, hang]) el.classList.remove('still');
+  clearTimeout(menuCame);                             // once down it is still: turning the motion up in Settings must not let it down again
+  menuCame = setTimeout(() => { for (const el of [menu, hang]) el.classList.add('still'); }, 1000);
   menu.inert = shown;
   if (shown) menu.show(); else menu.showModal();
   menu.scrollTop = 0;
@@ -491,6 +494,9 @@ function closeMenu() {
   hang.classList.remove('down');
   setTimeout(() => { if (!app.starting) hudBack(); }, show ? 160 : 0);   // a new game brings them back itself, once it is ready
 }
+// Settings and the rules hang on ropes of their own, in front of the menu or of the board.
+const hung = Object.fromEntries(['settings', 'rules'].map(id => [id, new Hung($(id), { calm: reducedMotion, play: name => sound.play(name) })]));
+function openSettings(how) { syncSettingsForm(); hung.settings.down(how); }
 function hudBack() { if (!$('menu').open) $('hud').classList.remove('aside'); }
 
 // Anything that takes this player away from an online game they are playing asks first: it costs the game.
@@ -581,11 +587,11 @@ function bindMenu() {
     refreshHover(); updateTools();
   });
   $('menu-tour').addEventListener('click', () => { sound.unlock(); leaveFirst(() => { leaveOnline(true); closeMenu(); tour.start(); }); });
-  $('menu-rules').addEventListener('click', () => $('rules').showModal());
-  $('menu-settings').addEventListener('click', () => { syncSettingsForm(); $('settings').showModal(); });
+  $('menu-rules').addEventListener('click', () => { sound.play('click'); hung.rules.down(); });
+  $('menu-settings').addEventListener('click', () => { sound.play('click'); openSettings(); });
   $('menu-tip').addEventListener('click', () => sound.play('click'));   // a plain link: the browser opens it outside the game
   $('btn-menu').addEventListener('click', () => { sound.play('click'); openMenu(); });
-  $('btn-settings').addEventListener('click', () => { sound.play('click'); syncSettingsForm(); $('settings').showModal(); });
+  $('btn-settings').addEventListener('click', () => { sound.play('click'); openSettings(); });
 }
 
 // ---- the installed app -------------------------------------------------------------------------
@@ -1302,7 +1308,7 @@ function bindKeys() {
     else if (k === '+' || k === '=') zoomStep(ZOOM_STEP);
     else if (k === '-' || k === '_') zoomStep(1 / ZOOM_STEP);
     else if (k === '0' && stage) stage.resetZoom();
-    else if (k === '?') $('rules').showModal();
+    else if (k === '?') hung.rules.down();
     else if (k === 'n') openBook();
   });
   addEventListener('pointerdown', () => sound.unlock(), { capture: true });
@@ -2016,7 +2022,7 @@ const postcard = new Postcard({
   canShare: () => !!navigator.share && !framed() && matchMedia('(pointer: coarse)').matches,
   share: async (url, text) => { sound.play('click'); try { await navigator.share({ title: 'FarBank', text, url }); } catch { /* thought better of it */ } },
   copy: url => { sound.play('click'); return copyText(url); },
-  rules: () => { sound.play('click'); $('rules').showModal(); },
+  rules: () => { sound.play('click'); hung.rules.down(); },
   withdraw: () => ask({ title: 'Withdraw your invitation?', text: 'The link you sent will stop working.', ok: 'Withdraw', no: 'Keep it' }, () => {
     if (!online.outstanding) return;               // they came while you were wondering
     withdraw();
@@ -3410,10 +3416,10 @@ const tour = new Tour({
   // ---- the menu and the settings, to be looked at ----
   scene: (where, s) => {
     const menu = $('menu'), sheet = $('settings'), indoors = where === 'menu' || where === 'settings';
-    if (where !== 'settings' && sheet.inert) { sheet.close(); sheet.inert = false; }
+    if (where !== 'settings' && sheet.inert) hung.settings.up();
     if (indoors) { if (!menu.open) letMenuDown(true); showMode(s.mode || app.setup.mode, s.mode ? {} : null); }
     else if (menu.open) closeMenu();
-    if (where === 'settings' && !sheet.open) { syncSettingsForm(); sheet.inert = true; sheet.show(); sheet.scrollTop = 0; }
+    if (where === 'settings' && !sheet.open) openSettings({ shown: true });
     menu.classList.toggle('behind', where === 'settings');
     $('hud').classList.toggle('tools-out', where === 'tools');
     $('hud').inert = $('view').inert = indoors;
@@ -3426,13 +3432,13 @@ const tour = new Tour({
     const box = sheet.getBoundingClientRect(), r = el.getBoundingClientRect(), foot = sheet.querySelector('.menu-actions');
     const low = box.bottom - 16 - (foot && getComputedStyle(foot).position === 'sticky' && !foot.contains(el) ? foot.offsetHeight : 0), high = box.top + 16;
     const by = r.top < high ? r.top - high : r.bottom > low ? Math.min(r.bottom - low, r.top - high) : 0;
-    if (by) sheet.scrollBy({ top: by, behavior: reducedMotion() ? 'auto' : 'smooth' });
+    if (by) (sheet.classList.contains('hung') ? sheet.querySelector('form') : sheet).scrollBy({ top: by, behavior: reducedMotion() ? 'auto' : 'smooth' });
   },
 
   // It is over. The menu, if he has got as far as that, is handed to the player as it hangs.
   done: to => {
     const menu = $('menu'), sheet = $('settings');
-    if (sheet.inert) { sheet.close(); sheet.inert = false; }
+    if (sheet.inert) hung.settings.up();
     $('hud').inert = $('view').inert = false;
     $('hud').classList.remove('tools-out');
     menu.classList.remove('behind');

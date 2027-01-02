@@ -462,7 +462,7 @@ dialog.sheet[inert] form > *, dialog.sheet[inert] :is(.toggles, .menu-links) > *
 dialog.sheet[inert]:has(.lit-up) form > :not(.lit-up, :has(.lit-up)), dialog.sheet[inert]:has(.lit-up) :is(.toggles, .menu-links):has(.lit-up) > :not(.lit-up) { opacity: 0.35; }
 .hud.tools-out .tools > * { transition: opacity 0.3s; }
 .hud.tools-out .tools:has(.lit-up) > :not(.lit-up) { opacity: 0.45; }
-dialog.menu.still[open] { animation: none; }
+dialog.menu.still[open], .menu-hang.still.down i { animation: none; }
 dialog.menu.behind { filter: brightness(0.5); }
 /* the sheets keep clear of his card */
 :root.touring :is(dialog.menu, .menu-hang) { --menu-top: max(24px + var(--safe-top), (100% - var(--tour-h, 150px) - 30px) / 2 - 330px); }
@@ -672,6 +672,17 @@ dialog.menu.first[open], .menu-hang.first.down i { animation-delay: 0.3s; }   /*
   24% { transform: translateY(9px); animation-timing-function: cubic-bezier(.5, 0, .85, .6); }
   100% { opacity: 0.999; transform: translateY(calc(-1 * var(--haul, 100vh))); }
 }
+/* Settings and the rules hang the same way (hung.js). What scrolls is the page inside, so that the ropes can
+   reach out of the sheet; and they dim what is behind them themselves. */
+dialog.hung { overflow: visible; }
+dialog.hung[open], dialog.hung.leaving { display: flex; flex-direction: column; }
+dialog.hung form { flex: 0 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+dialog.hung::before { content: ''; position: absolute; left: 0; right: 0; bottom: calc(100% + 8px); width: min(420px, 64vw); height: 100vh; margin: 0 auto; pointer-events: none; --rope: repeating-linear-gradient(#d9c08a 0 4px, #9a7f4e 4px 8px); background: var(--rope) 0 0 / 5px 100% no-repeat, var(--rope) 100% 0 / 5px 100% no-repeat; }
+dialog.hung.arriving { animation: let-down 0.62s backwards; }
+dialog.hung.leaving { z-index: 37; pointer-events: none; animation: haul-up 0.42s forwards; }
+dialog.hung.arriving::backdrop { animation: dim 0.36s backwards; }
+dialog.hung.leaving::backdrop { animation: dim 0.36s reverse forwards; }
+@keyframes dim { from { opacity: 0; } }
 dialog.small-sheet { width: min(404px, calc(100vw - 36px - 2 * max(var(--safe-left), var(--safe-right)))); }
 /* playing on from a move: who you are, how strong the computer is, and the coach */
 .fork-at { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--ink-soft); }

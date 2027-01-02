@@ -174,6 +174,7 @@ export class Stage {
     // particles, labels, shake, and how close the view must be before the small details come out.
     // Outlines stay about one CSS pixel wide.
     this.pxScale = this.pxTarget ? 1 : Math.max(1, artPixel(PIXEL_TARGETS.fine) / P);
+    this.world.fine = !this.pxTarget;
     this.fx.scale = Math.round(this.pxScale);
     this.pr.outlineWidth = this.pxTarget ? 1 : Math.max(1, Math.round(dpr / P));
     this.pr.setSize(W, H, dpr, P);

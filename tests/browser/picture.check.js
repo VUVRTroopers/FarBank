@@ -33,6 +33,10 @@ for (const [where, size, options] of [['a computer window', 13, { size: [1365, 7
 check('by night, and at the finest pixels', { size: [900, 600] }, async ({ page }) => {
   await page.evaluate(() => { document.querySelector('#f-light input[value=night]').click(); document.querySelector('#f-pixel input[value=sharp]').click(); });
   await start(page, { mode: 'local', size: 9 }); await page.waitForTimeout(2500);
+  const grain = () => ask(page, ({ stage }) => stage.world.waterMat.uniforms.grain.value);
+  assert.ok(await grain() > 40, 'fine water in the Sharp picture');
   const night = await colours(page);
   assert.ok(night.colours > 120, JSON.stringify(night));
+  await page.evaluate(() => document.querySelector('#f-pixel input[value=fine]').click()); await page.waitForTimeout(500);
+  assert.equal(await grain(), 10, 'and the usual blocks in the others');
 });

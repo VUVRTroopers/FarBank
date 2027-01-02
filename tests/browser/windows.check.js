@@ -1,6 +1,6 @@
 // The menu, its dialogs and the cards, on windows and phones of many sizes.
 import assert from 'node:assert/strict';
-import { check, pick, start, build, shown, gone, until, press, ask, textOf } from './kit.js';
+import { check, pick, start, build, myTurn, shown, gone, until, press, ask, textOf } from './kit.js';
 
 const TABS = ['cpu', 'local', 'online', 'watch', 'puzzle'];
 
@@ -74,4 +74,37 @@ check('without a connection the rest of the game still works', { offline: true }
   await until(page, () => window.__farbank.online.status !== 'starting' && document.getElementById('menu-start').disabled, null, 60000, 'the menu to say that online play is out of reach');
   assert.ok((await textOf(page, 'lobby-note')).length > 10 || (await textOf(page, 'lobby-list')).length > 10);
   await start(page, { mode: 'local', size: 7 }); await build(page, 24);
+});
+
+// What is moving on the page, and which way.
+const moving = page => page.evaluate(() => document.getAnimations().map(a => a.animationName).filter(n => /let-down|haul-up/.test(n || '')));
+const sheet = (page, id) => page.evaluate(id => { const d = document.getElementById(id); return { open: d.open, seen: d.getClientRects().length > 0, at: document.activeElement.id }; }, id);
+
+check('Settings and the rules are let down on ropes and hauled up again, over the menu and over a game', async ({ page }) => {
+  await page.waitForTimeout(1200);
+  for (const id of ['settings', 'rules']) {
+    await press(page, `#menu-${id}`); assert.deepEqual(await moving(page), ['let-down'], `${id} comes down`);
+    await page.waitForTimeout(800); assert.deepEqual(await moving(page), []);
+    await page.keyboard.press('Escape');
+    assert.deepEqual(await moving(page), ['haul-up'], `${id} goes up`);
+    assert.deepEqual(await sheet(page, id), { open: false, seen: true, at: `menu-${id}` }, 'closed at once, and only seen to leave');
+    await page.waitForTimeout(600); assert.equal((await sheet(page, id)).seen, false);
+  }
+  // opened again before it is out of sight, and turning the motion down and up again moves nothing
+  await press(page, '#menu-settings'); await page.waitForTimeout(700);
+  await page.keyboard.press('Escape'); await page.waitForTimeout(100); await press(page, '#menu-settings'); await page.waitForTimeout(900);
+  assert.deepEqual([await sheet(page, 'settings').then(s => s.open), await moving(page)], [true, []]);
+  for (const motion of ['reduced', 'full']) { await page.evaluate(m => document.querySelector(`#f-motion input[value=${m}]`).click(), motion); await page.waitForTimeout(120); }
+  assert.deepEqual(await moving(page), [], 'neither the menu nor Settings comes down again');
+  await press(page, '#settings [value=close]'); await page.waitForTimeout(600);
+  await start(page, { mode: 'local', size: 7, swap: false });
+  await press(page, '#btn-settings'); assert.deepEqual(await moving(page), ['let-down']); await page.waitForTimeout(800);
+  await press(page, '#settings [value=close]'); assert.deepEqual(await moving(page), ['haul-up']);
+  await myTurn(page); await build(page, 24);                          // the game is there at once
+  assert.equal(await ask(page, ({ app }) => app.game.moves.length), 1);
+});
+
+check('with Reduced motion Settings is simply there, and gone', { reduced: true }, async ({ page }) => {
+  await press(page, '#menu-settings'); assert.deepEqual(await moving(page), []); await shown(page, 'settings');
+  await page.keyboard.press('Escape'); assert.deepEqual([await moving(page), (await sheet(page, 'settings')).seen], [[], false]);
 });

@@ -92,6 +92,7 @@ export class World {
     this.cloths = [];         // banner cloths { mesh, base positions, phase }
     this.emitters = [];       // { fn(dt) }
     this.fires = [];          // campfire and brazier: { flame, lamp, boost, target, ... }
+    this.fine = false;        // the water drawn in finer blocks, for the Sharp picture (set by the stage)
     this.mist = 0;            // extra spray at the falls (1 just after a burst, easing back to 0)
     this.tod = { ...TIMES.day };
     this.todTarget = TIMES.day;
@@ -978,8 +979,7 @@ export class World {
     if (this.mist > 0) this.mist = Math.max(0, this.mist - dt * 0.35);
     const t = this.time;
     this.applyTime(dt);
-    if (this.waterMat) this.waterMat.uniforms.time.value = t;
-    if (this.fallMat) this.fallMat.uniforms.time.value = t;
+    for (const m of [this.waterMat, this.fallMat]) if (m) { m.uniforms.time.value = t; m.uniforms.grain.value = this.fine ? WATER_GRAIN.fine : WATER_GRAIN.usual; }
     for (const m of [this.cloudMat, this.wispMat]) if (m) m.uniforms.time.value = t;
     for (const fire of this.fires) if (fire.boost !== fire.target) {
       const d = fire.target - fire.boost, step = dt * 0.5;
@@ -1046,15 +1046,19 @@ const NOISE_GLSL = /* glsl */`
 `;
 
 // The river's look, shared with the falls so that one runs into the other: water in blocks a tenth of a
-// unit wide, deep blue in the middle and paler over the shallows, with soft-toned ripples drawn out
+// unit wide (in the Sharp picture as fine as the grain of the stones, the same ripples with crisper edges), deep blue in the middle and paler over the shallows, with soft-toned ripples drawn out
 // along the current. `ripple` is their height, 0 to 1; the taller it is, the paler the water.
+const WATER_GRAIN = { usual: 10, fine: 54 };
 const RIVER_COLORS = () => ({ deep: { value: new THREE.Color(0x1c4f66) }, shallow: { value: new THREE.Color(0x3a8fa0) }, foam: { value: new THREE.Color(0xeaf7f4) } });
 const RIVER_GLSL = /* glsl */`
   ${NOISE_GLSL}
+  uniform float grain;                       // blocks to a unit
   const vec2 FLOW = vec2(0.866, 0.5);
   vec2 along(vec2 p) { return vec2(dot(p, FLOW), dot(p, vec2(-FLOW.y, FLOW.x))); }
+  // In finer blocks the same shapes show their edges: this frays them a little, as water's are.
+  float fray(vec2 p) { return grain > 11.0 ? (vnoise(p) - 0.5) * 0.11 + (vnoise(p * 2.3 + 4.0) - 0.5) * 0.06 : 0.0; }
   float ripple(vec2 q, float time) {
-    return vnoise(vec2(q.x * 1.3 - time * 0.9, q.y * 4.0)) * 0.6 + vnoise(vec2(q.x * 3.1 - time * 1.7, q.y * 7.0 + 3.0)) * 0.4;
+    return vnoise(vec2(q.x * 1.3 - time * 0.9, q.y * 4.0)) * 0.6 + vnoise(vec2(q.x * 3.1 - time * 1.7, q.y * 7.0 + 3.0)) * 0.4 + fray(vec2(q.x * 5.0 - time * 2.2, q.y * 17.0));
   }
   vec3 riverBed(float depth) { return mix(shallow, deep, clamp(depth / 1.1, 0.0, 1.0)); }
   float ripples(float n) { return step(0.68, n) * 0.09 + step(0.8, n) * 0.08; }
@@ -1065,7 +1069,7 @@ function makeWaterMaterial() {
   return new THREE.ShaderMaterial({
     fog: true,
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
-      time: { value: 0 }, tint: { value: new THREE.Color(0xc8ecf0) }, ...RIVER_COLORS(),
+      time: { value: 0 }, grain: { value: 10 }, tint: { value: new THREE.Color(0xc8ecf0) }, ...RIVER_COLORS(),
       foot: { value: new THREE.Vector3(0, 0, 0) }, away: { value: new THREE.Vector2(1, 0) },   // where the upper falls land (x, z, half their width), and the way they face
     }]),
     vertexShader: /* glsl */`
@@ -1091,7 +1095,7 @@ function makeWaterMaterial() {
       ${RIVER_GLSL}
       #include <fog_pars_fragment>
       void main() {
-        vec2 p = floor(vWorld.xz * 10.0) / 10.0;
+        vec2 p = floor(vWorld.xz * grain) / grain;
         vec2 q = along(p);
         float n = ripple(q, time);
         vec3 col = riverBed(vDepth);
@@ -1102,13 +1106,14 @@ function makeWaterMaterial() {
         float white = ripples(n), froth = 0.0;
         if (churn > 0.02) {
           float boil = vnoise(vec2(q.x * 2.6 - time * 1.2, q.y * 3.4)) * 0.6 + vnoise(q * 6.0 - vec2(time * 2.0, 0.0)) * 0.4;
-          float c = boil * 0.8 + churn * churn * 0.42;
+          float c = boil * 0.8 + churn * churn * 0.42 + fray(q * vec2(9.0, 13.0) - vec2(time * 2.6, 0.0));
           white = max(white, step(0.58, c) * 0.09 + step(0.68, c) * 0.09);
           froth = step(0.77, c) * 0.4 + step(0.87, c) * 0.45;
         }
         col = mix(col + white, foam, froth);
         col = mix(col, foam, shoreFoam(vDepth, q, time) * 0.9);
         float sp = step(0.992, hash(floor(vWorld.xz * 6.0) + floor(time * 4.0)));
+        if (grain > 11.0) { vec2 g = abs(fract((floor(vWorld.xz * grain) + 0.5) / grain * 6.0) - 0.5); sp *= step(g.x + g.y + 2.4 * min(g.x, g.y), 0.5); }   // a four-pointed glint
         col += sp * 0.5;
         col *= tint;
         gl_FragColor = vec4(col, 1.0);
@@ -1124,7 +1129,7 @@ function makeWaterMaterial() {
 function makeFallMaterial() {
   return new THREE.ShaderMaterial({
     side: THREE.DoubleSide,
-    uniforms: { time: { value: 0 }, tint: { value: new THREE.Color(0xc8ecf0) }, ...RIVER_COLORS() },
+    uniforms: { time: { value: 0 }, grain: { value: 10 }, tint: { value: new THREE.Color(0xc8ecf0) }, ...RIVER_COLORS() },
     vertexShader: /* glsl */`
       attribute vec2 fall;
       attribute vec3 lip;
@@ -1141,17 +1146,19 @@ function makeFallMaterial() {
       ${RIVER_GLSL}
       const float PACE = 0.7, PULL = 1.1;                            // the river's pace, and how fast it quickens
       void main() {
-        float span = vFall.x, above = floor(vFall.y * 10.0) / 10.0;
-        float x = (floor(vUv.x * span * 10.0) + 0.5) / 10.0, d = floor(vUv.y * 10.0) / 10.0, drop = max(d, 0.0);
+        float span = vFall.x, above = floor(vFall.y * grain) / grain;
+        float x = (floor(vUv.x * span * grain) + 0.5) / grain, d = floor(vUv.y * grain) / grain, drop = max(d, 0.0);
         float edge = min(x, span - x), k = clamp(span / 4.0, 0.45, 1.0);   // narrow falls, narrower foam
         // how long this water has been falling: patterns laid out in that time stretch as it speeds up
         float since = (sqrt(PACE * PACE + 2.0 * PULL * drop) - PACE) / PULL;
         // the river's own ripples, carried over the lip (in the river's blocks on the flat, then in the
         // sheet's own)...
-        vec2 q = along(vUv.y < 0.0 ? floor(vLip.xy * 10.0) / 10.0 : vLip.xy + vRun * (x - vUv.x * span));
+        vec2 q = along(vUv.y < 0.0 ? floor(vLip.xy * grain) / grain : vLip.xy + vRun * (x - vUv.x * span));
         float n = ripple(vec2(q.x + since * PACE, q.y), time);
         // ...draw together into strands: broad ones, and finer ones between them
         float s = vnoise(vec2(x * 2.4 + 5.0, (since - time) * 1.25)) * 0.58 + vnoise(vec2(x * 5.2, (since - time) * 2.3 + 9.0)) * 0.42;
+        // (and in fine blocks, threads within the strands, or their outlines would look like islands)
+        if (grain > 11.0) s += (vnoise(vec2(x * 13.0, (since - time) * 1.25 + 3.0)) - 0.5) * 0.3 + (vnoise(vec2(x * 29.0, (since - time) * 2.3)) - 0.5) * 0.16;
         n = mix(n, s, smoothstep(0.0, 0.5, drop));
         // the more it has broken up, the paler: lower down, along the sides and at the foot
         float air = 0.07 * smoothstep(0.3, 5.0, drop)
