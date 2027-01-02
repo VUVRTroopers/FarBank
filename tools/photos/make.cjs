@@ -32,7 +32,7 @@ exports.take = async page => {
     for (let r = 0; r < 9; r++) { path.push(r * 9 + c); if (r % 3 === 1 && c > 2) path.push(r * 9 + --c); }
     for (const i of path) cells[i] = 2; for (const i of path) if (i % 9 < 8 && !cells[i + 1]) cells[i + 1] = 1;
     st.board.sync(cells); for (let t = 0; t < 6; t += 0.05) st.frame(0.05, t);
-    const k = Math.floor(path.length / 2), [a, b] = [k, k + 1].map(i => st.board.cellPos(path[i]));
+    const k = Math.floor(path.length / 2) - 3, [a, b] = [k, k + 1].map(i => st.board.cellPos(path[i]));
     for (const i of path) st.board.waveCell(i, { instant: true });
     for (let t = 6; t < 7; t += 0.05) st.frame(0.05, t);
     await take('home', 'golden', { hero: stone, still: { at: [(a[0] + b[0]) / 2, STAND.stone, (a[2] + b[2]) / 2], yaw: Math.atan2(a[0] - b[0], a[2] - b[2]) } });

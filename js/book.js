@@ -71,7 +71,7 @@ function develop(img) {
   const d = g.getImageData(0, 0, PHOTO_W, PHOTO_H), a = d.data, lum = (r, g, b) => 0.299 * r + 0.587 * g + 0.114 * b, count = new Uint32Array(256), all = a.length / 4;
   for (let i = 0; i < a.length; i += 4) count[Math.round(lum(a[i], a[i + 1], a[i + 2]))]++;
   const share = q => { let n = 0, v = 0; while (v < 255 && (n += count[v]) < q * all) v++; return v / 255; };
-  const mid = Math.max(0.02, share(0.5)), gain = 0.9 / Math.max(0.55, share(0.96)) / 255, gamma = mid < 0.34 ? Math.max(0.62, Math.log(0.34) / Math.log(mid)) : 1;
+  const mid = Math.max(0.02, share(0.5)), gain = 0.88 / Math.max(0.64, share(0.97)) / 255, gamma = mid < 0.34 ? Math.max(0.66, Math.log(0.34) / Math.log(mid)) : 1;
   for (let i = 0; i < a.length; i += 4) {
     const v = [0, 1, 2].map(k => Math.min(1, a[i + k] * gain) ** gamma), l = lum(...v), old = [1.08 * l + 0.03, 0.93 * l + 0.015, 0.72 * l], dark = [0.1, 0.076, 0.06];
     for (let k = 0; k < 3; k++) a[i + k] = 255 * (dark[k] + 0.89 * (0.64 * (l + (v[k] - l) * 0.69) + 0.36 * Math.min(1, old[k])));
