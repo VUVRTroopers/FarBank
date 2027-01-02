@@ -241,7 +241,7 @@ npm run stamp
 - `js/analysis.js`: reads the board after each move (neighbour masks, groups, chains, threats) for the scenery. Nothing in it affects the rules.
 - `js/stage.js`: the scene, camera, zoom and pan.
 - `js/pace.js`: how often the picture is redrawn. About 60 times a second while you play and 30 when nobody has touched anything for six seconds (`ALONE`), to spare the battery; any touch, key or move brings it back at once.
-- `js/hung.js`: the sheets that hang on ropes like the home menu (Settings and the rules), let down and hauled up.
+- `js/hung.js`: the sheets that hang on ropes like the home menu (Settings, the rules and Your progress), let down and hauled up.
 - `js/world.js`, `js/props.js`: the gorge, river, falls, cabin, camps and lighting.
 - `js/board.js`, `js/structures.js`, `js/cranes.js`: the board, the pieces, and what grows out of them.
 - `js/raise.js`, `js/orders.js`: one board giving way to another of a different size, and the patterns the tiles fall in.

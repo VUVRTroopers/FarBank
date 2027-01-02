@@ -104,6 +104,32 @@ check('Settings and the rules are let down on ropes and hauled up again, over th
   assert.equal(await ask(page, ({ app }) => app.game.moves.length), 1);
 });
 
+check('Your progress is let down in front of Settings, which stays where it is', async ({ page }) => {
+  await page.waitForTimeout(1200); await press(page, '#menu-settings'); await shown(page, 'settings');
+  const closers = { 'the close button': () => press(page, '#progress [value=close]'), Escape: () => page.keyboard.press('Escape'), 'a click beside it': () => page.mouse.click(30, 400) };
+  for (const [how, close] of Object.entries(closers)) {
+    await press(page, '#set-progress'); assert.deepEqual(await moving(page), ['let-down']); await shown(page, 'progress');
+    await page.fill('#pg-paste', 'abc'); await page.press('#pg-paste', 'Enter'); assert.equal((await sheet(page, 'progress')).open, true, 'Enter in the field leaves it there');
+    await close(); assert.deepEqual(await moving(page), ['haul-up'], how);
+    assert.deepEqual(await sheet(page, 'progress'), { open: false, seen: true, at: 'set-progress' }, how);
+    assert.equal((await sheet(page, 'settings')).open, true);
+    await page.waitForTimeout(600); assert.equal((await sheet(page, 'progress')).seen, false);
+  }
+  // both, one right after the other
+  await press(page, '#set-progress'); await shown(page, 'progress'); await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+  assert.deepEqual(await moving(page), ['haul-up', 'haul-up']); await page.waitForTimeout(600);
+  assert.deepEqual([(await sheet(page, 'settings')).seen, (await sheet(page, 'progress')).seen, (await sheet(page, 'menu')).open], [false, false, true]);
+});
+
+check('on a phone on its side the three of them scroll, and the focus is on the close button', { size: [667, 375], touch: true }, async ({ page }) => {
+  for (const [id, way] of [['rules', '#menu-rules'], ['settings', '#menu-settings'], ['progress', '#set-progress']]) {
+    await press(page, way); await shown(page, id);
+    const it = await page.evaluate(id => { const f = document.querySelector(`#${id} form`), r = document.getElementById(id).getBoundingClientRect(); f.scrollTop = 9999; return [f.scrollTop > 0 || f.scrollHeight <= f.clientHeight, document.activeElement.value === 'close', r.top >= 0 && r.bottom <= innerHeight]; }, id);
+    assert.deepEqual(it, [true, true, true], id);
+    if (id === 'rules') { await page.keyboard.press('Escape'); await gone(page, id); }
+  }
+});
+
 check('with Reduced motion Settings is simply there, and gone', { reduced: true }, async ({ page }) => {
   await press(page, '#menu-settings'); assert.deepEqual(await moving(page), []); await shown(page, 'settings');
   await page.keyboard.press('Escape'); assert.deepEqual([await moving(page), (await sheet(page, 'settings')).seen], [[], false]);

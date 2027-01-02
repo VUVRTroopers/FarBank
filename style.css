@@ -672,7 +672,7 @@ dialog.menu.first[open], .menu-hang.first.down i { animation-delay: 0.3s; }   /*
   24% { transform: translateY(9px); animation-timing-function: cubic-bezier(.5, 0, .85, .6); }
   100% { opacity: 0.999; transform: translateY(calc(-1 * var(--haul, 100vh))); }
 }
-/* Settings and the rules hang the same way (hung.js). What scrolls is the page inside, so that the ropes can
+/* Settings, the rules and a player's progress hang the same way (hung.js). What scrolls is the page inside, so that the ropes can
    reach out of the sheet; and they dim what is behind them themselves. */
 dialog.hung { overflow: visible; }
 dialog.hung[open], dialog.hung.leaving { display: flex; flex-direction: column; }

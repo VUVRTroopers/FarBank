@@ -1,4 +1,4 @@
-// A sheet that hangs on two ropes, as the home menu does: Settings and the rules. It is let down from above
+// A sheet that hangs on two ropes, as the home menu does: Settings, the rules and a player's progress. It is let down from above
 // until the ropes catch it, and hauled up again when it is closed. The ropes are its own (style.css, .hung).
 //
 // It is closed from the moment it starts to leave, so nothing waits for it. What is seen to go is the same
@@ -12,7 +12,7 @@ export class Hung {
     this.el = el; this.calm = calm; this.play = play; this.timer = 0;
     this.page = el.querySelector('form');                // what scrolls: the sheet itself has its ropes outside it
     el.classList.add('hung');
-    el.addEventListener('submit', e => { e.preventDefault(); this.up(); });          // its close button
+    el.addEventListener('submit', e => { e.preventDefault(); if (e.submitter && e.submitter.value === 'close') this.up(); });      // its close button
     el.addEventListener('cancel', e => { if (e.target === el) { e.preventDefault(); this.up(); } });       // the Escape key
     el.addEventListener('close', () => { if (!el.classList.contains('leaving')) this.rest(); });       // closed by something else, at once
   }
@@ -24,6 +24,8 @@ export class Hung {
     this.rest();
     el.inert = shown;
     if (shown) el.show(); else el.showModal();
+    // where the page is long enough to scroll, a browser may take that for the first thing to put the focus on
+    if (document.activeElement === this.page) el.querySelector('[value=close]').focus({ preventScroll: true });
     this.page.scrollTop = 0;
     if (this.calm()) return;
     this.haul();

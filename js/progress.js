@@ -19,13 +19,13 @@ const seen = p => SIGHTS.filter(s => [...s.ids, ...(s.more || [])].some(id => p.
 export const figures = p => ({ games: p.book.sum.games, stages: Object.keys(p.book.stages).length, seen: seen(p) });
 
 export class Progress {
-  // host: mine() gives { book, mark, sights }; take(theirs) adds to them; home(), copy(url), canShare(), share(url),
+  // host: sheet, which lets the card down and hauls it up (hung.js); mine() gives { book, mark, sights }; take(theirs) adds to them; home(), copy(url), canShare(), share(url),
   // save(button), open(), kept(), note(), click(), sounds(name), still()
   constructor(host) { this.host = host; this.due = null; this.theirs = null; }
 
   bind() {
-    this.el = $('progress');
     const { host } = this;
+    this.sheet = host.sheet; this.el = host.sheet.el;
     $('pg-link').addEventListener('click', async e => {
       const b = e.currentTarget, url = toProgress(host.home(), host.mine());
       host.click();
@@ -36,7 +36,7 @@ export class Progress {
     $('pg-file').addEventListener('click', async e => { host.click(); if (await host.save(e.currentTarget) !== false) this.kept(); });
     $('pg-open').addEventListener('click', () => { host.click(); host.open(); });
     $('pg-add').addEventListener('click', () => this.add());
-    $('pg-no').addEventListener('click', () => { host.click(); this.el.close(); });
+    $('pg-no').addEventListener('click', () => { host.click(); this.sheet.up(); });
     const paste = $('pg-paste');
     paste.addEventListener('input', () => {
       const t = paste.value.trim(), got = fromProgress(t);
@@ -44,19 +44,21 @@ export class Progress {
       if (got) { paste.value = ''; paste.blur(); this.bring(got); this.answer(); }
       else if (t.length > 11) { if (host.read(t)) paste.value = ''; else $('pg-wrong').hidden = false; }
     });
-    this.el.addEventListener('submit', e => { if (!e.submitter || e.submitter.value !== 'close') e.preventDefault(); });
+    paste.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); paste.blur(); } });       // done typing: that is not the close button's press
     this.el.addEventListener('close', () => { this.theirs = null; host.away(); });
-    this.el.addEventListener('click', e => { if (e.target === this.el) this.el.close(); });          // beside the card
+    this.el.addEventListener('click', e => { if (e.target === this.el) this.sheet.up(); });          // beside the card
     addEventListener('resize', () => { if (this.open && !this.theirs) this.drawSquare(); });
   }
 
   get open() { return !!this.el && this.el.open; }
 
-  show() {
+  // `wrong`: a link that should have had some in it, and hasn't, brought the player here.
+  show({ wrong = false } = {}) {
     this.theirs = null;
     this.lay();
-    if (!this.el.open) this.el.showModal();
-    this.el.scrollTop = 0;
+    $('pg-wrong').hidden = !wrong;
+    this.sheet.down();
+    this.sheet.page.scrollTop = 0;
     this.drawSquare();
   }
 
@@ -66,14 +68,14 @@ export class Progress {
     if (!this.due) return false;
     this.theirs = this.due; this.due = null; this.done = false;
     this.lay();
-    if (!this.el.open) { this.el.showModal(); this.host.sounds('card'); this.el.focus(); }      // on the card itself, not its first button
-    this.el.scrollTop = 0;
+    if (!this.el.open) { this.sheet.down(); if (this.host.still()) this.host.sounds('card'); this.el.focus(); }      // on the card itself, not its first button
+    this.sheet.page.scrollTop = 0;
     return true;
   }
 
   add() {
     if (!this.theirs) return;
-    if (this.done) { this.host.click(); this.el.close(); return; }
+    if (this.done) { this.host.click(); this.sheet.up(); return; }
     this.host.take(this.theirs);
     this.done = true;
     this.lay();

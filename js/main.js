@@ -494,8 +494,8 @@ function closeMenu() {
   hang.classList.remove('down');
   setTimeout(() => { if (!app.starting) hudBack(); }, show ? 160 : 0);   // a new game brings them back itself, once it is ready
 }
-// Settings and the rules hang on ropes of their own, in front of the menu or of the board.
-const hung = Object.fromEntries(['settings', 'rules'].map(id => [id, new Hung($(id), { calm: reducedMotion, play: name => sound.play(name) })]));
+// Settings, the rules and a player's progress hang on ropes of their own, in front of the menu or of the board.
+const hung = Object.fromEntries(['settings', 'rules', 'progress'].map(id => [id, new Hung($(id), { calm: reducedMotion, play: name => sound.play(name) })]));
 function openSettings(how) { syncSettingsForm(); hung.settings.down(how); }
 function hudBack() { if (!$('menu').open) $('hud').classList.remove('aside'); }
 
@@ -2755,6 +2755,7 @@ function takeIn(got) {
 }
 
 const progress = new Progress({
+  sheet: hung.progress,
   mine: myProgress, take: takeIn, home: homePage, ticked, still: reducedMotion,
   copy: copyText,
   canShare: () => !!navigator.share && !framed() && matchMedia('(pointer: coarse)').matches,
@@ -2817,7 +2818,7 @@ function linkedProgress() {
   if (got) progress.bring(got);
   return got ? 'whole' : 'broken';
 }
-function showLinked() { if (!progress.answer()) { progress.show(); $('pg-wrong').hidden = false; } }
+function showLinked() { if (!progress.answer()) progress.show({ wrong: true }); }
 
 // ---- the old man's notebook ----------------------------------------------------------------------
 // It lies on his table, in the cabin's window: a tap there picks it up (book.js). The view leans in to
@@ -4370,7 +4371,7 @@ async function boot(data) {
     if (fromHot && !linked && resume(stored.current)) return;
   }
   if (linked) { openRecord(linked); return; }
-  if (carried) { save(); openMenu(); setTimeout(showLinked, reducedMotion() ? 0 : 700); return; }
+  if (carried) { save(); openMenu(); setTimeout(showLinked, reducedMotion() ? 0 : 1000); return; }        // once the menu is down
   if (!stored && !current) {                      // never been here before: the old man says hello, once
     save();
     if (loadLocal()) { tour.start({ greeting: true }); return; }
