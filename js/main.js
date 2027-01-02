@@ -30,6 +30,7 @@ import { Notebook, toFile, fromFile, worthKeeping } from './notebook.js';
 import { fromProgress, joined } from './carry.js';
 import { Progress } from './progress.js';
 import { NameCard } from './namecard.js';
+import { Pace } from './pace.js';
 import { Book } from './book.js';
 import { safely, stumbled, stumbles } from './safely.js';
 import { Hurry, urgency } from './hurry.js';
@@ -4344,7 +4345,7 @@ async function boot(data) {
   window.claude?.hot?.snapshot?.(() => snapshot());
   registerOffline();
   setTimeout(askToKeep, 4000);
-  window.__farbank = { app, stage, sound, brain, online, coach, setter, teller, tour, stumbles, notebook, book, progress };   // a handle for debugging from the console
+  window.__farbank = { app, stage, sound, brain, online, coach, setter, teller, tour, stumbles, notebook, book, progress, pace };   // a handle for debugging from the console
 
   // first frame, then lift the curtain
   requestAnimationFrame(frame);
@@ -4372,8 +4373,15 @@ async function boot(data) {
 }
 
 let last = performance.now();
+// How often to draw (pace.js). Anything the player does, and anything that happens on the board, has it lively again.
+const pace = new Pace(last);
+for (const what of ['pointerdown', 'pointermove', 'pointerup', 'wheel', 'keydown', 'focus']) addEventListener(what, () => pace.stir(performance.now()), { capture: true, passive: true });
+const astir = () => app.celebrating || app.starting || stage.raising.busy || stage.turn || stage.baseTween || stage.board.tweens.busy;
+const viewMoved = (v = stage.view) => !!v && (v.x !== lastView.x || v.y !== lastView.y || v.s !== lastView.s);
 function frame(now) {
   requestAnimationFrame(frame);        // asked for first, so that nothing below can stop the picture for good
+  if (astir()) pace.stir(now);
+  if (!pace.due(now, !!stage.zoomGoal || viewMoved())) return;
   // Animation steps are capped so a stall never makes things jump, but the clocks run on real time.
   const real = Math.max(0, (now - last) / 1000), dt = Math.min(0.05, real);
   last = now;
@@ -4383,7 +4391,7 @@ function frame(now) {
   stage.frame(dt, now / 1000, real);
   // the view moved under a still mouse (zooming, sliding): the cell beneath it has changed
   const v = stage.view;
-  if (v && (v.x !== lastView.x || v.y !== lastView.y || v.s !== lastView.s)) {
+  if (viewMoved(v)) {
     lastView = { x: v.x, y: v.y, s: v.s };
     if (tour.on) tour.zoomed((stage.zoomGoal || stage.zoom).z);
     if (lastPointer.type === 'mouse' && lastPointer.x >= 0 && !$('view').classList.contains('panning')) refreshHover();

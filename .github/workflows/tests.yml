@@ -40,7 +40,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [playing, windows, training, online, names, tutorial, keeping, progress, picture]
+        part: [playing, windows, training, online, names, tutorial, keeping, progress, battery, picture]
     defaults:
       run:
         working-directory: tests/browser
