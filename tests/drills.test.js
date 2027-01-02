@@ -86,3 +86,13 @@ test('no ladder comes back, turned about or not, while there are others', async 
   }
   assert.equal(met.size, 4);
 });
+
+test('whichever way it is turned, a ladder is never over sooner than its stage asks', async () => {
+  const P = createPuzzler({ judge: await loadCoachJudge() });
+  let made = 0;
+  for (const text of drillsFor(7, 7)) for (let way = 0; way < WAYS; way++) {
+    const q = await P.drilled(7, 7, setUp(7, text, way));
+    if (q) { made++; assert.ok(q.find >= GRADES[7].deep[0], `${text} turned ${way}: ${q.find}`); }
+  }
+  assert.ok(made >= 30);
+});

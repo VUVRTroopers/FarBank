@@ -446,10 +446,11 @@ export function createPuzzler({ judge = null, slice = 40 } = {}) {
     return measure(m.w, look) === 'weak' || m.reply < 0 ? m : attempt(n, cells, p, move, NOW, SURER);
   }
 
-  // A ladder set up (drills.js) as a puzzle, or null if it won't do.
+  // A ladder set up (drills.js) as a puzzle, or null if it won't do. Turned another way, one may be over sooner than
+  // its stage asks: that one won't.
   async function drilled(n, grade, { cells, moves, toMove }, key = puzzleKey(n, cells)) {
     const seen = await lookAhead(n, cells, toMove, grade, { drill: true });
-    return seen && seen.left > 1 && seen.moves.filter(m => measure(m.w, seen) !== 'weak').length === 1 ? { n, grade, moves, toMove, toEnd: true, find: seen.left, look: seen, key, drill: true } : null;
+    return seen && seen.left >= (GRADES[grade].deep || [2])[0] && seen.moves.filter(m => measure(m.w, seen) !== 'weak').length === 1 ? { n, grade, moves, toMove, toEnd: true, find: seen.left, look: seen, key, drill: true } : null;
   }
 
   // A puzzle about a ladder, or null: one not yet known, and rather one that isn't known turned about either.
