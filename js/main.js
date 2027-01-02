@@ -27,6 +27,7 @@ import { explain, critique, fill, aboutThem, TIPS } from './reasons.js';
 import { SAY } from './coach-words.js';
 import { sightings } from './sightings.js';
 import { Notebook, toFile, fromFile, worthKeeping } from './notebook.js';
+import { Album } from './album.js';
 import { fromProgress, joined } from './carry.js';
 import { Progress } from './progress.js';
 import { NameCard } from './namecard.js';
@@ -2128,6 +2129,9 @@ function waves(p) {
   const frame = $('card-' + p).querySelector('.portrait-frame');
   frame.classList.remove('waves'); void frame.offsetWidth; frame.classList.add('waves');
   announce(app.seats[p] === 'human' ? 'You wave.' : `${onlineGame() ? oppName() : sideName(p)} waves.`);
+  if (app.hellos?.g !== app.game) app.hellos = { g: app.game };
+  app.hellos[p] = true;
+  if (app.hellos[WOOD] && app.hellos[STONE] && onlineGame() && !lookingOn()) stage.moment('two');       // hello, and hello back
 }
 
 // Hosting or joining: the board for the match's size, empty, with a card saying what we wait for.
@@ -2743,12 +2747,14 @@ function myProgress() {
   if (!book.id && worthKeeping(book)) { notebook.write(() => true); book = notebook.read(); }      // from before notebooks had ids: a copy needs one
   return { book, mark: loadMark() || myMark, sights: sightings.all };
 }
-const progressFile = () => { const p = myProgress(); return toFile(p.book, p); };
+const progressFile = () => { const p = myProgress(); return toFile(p.book, { ...p, pics: notebook.pictures }); };
 
 // Someone's progress, added to what is here.
 function takeIn(got) {
+  const had = { ...notebook.read().photos };
   let all;
   notebook.write(b => { all = joined({ book: b, mark: loadMark() || myMark, sights: sightings.all }, got); Object.assign(b, all.book); });      // a book being written in has its id, so whose count is whose stays clear
+  notebook.pasteAll(got.pics, got.book.photos, had);
   sightings.merge(all.sights);
   if (all.mark !== myMark) { myMark = all.mark; saveMark(myMark); online.setMark(myMark); updateCards(); }
   sound.play('quill', { n: 9 });
@@ -3659,9 +3665,12 @@ function celebrate(w, path, youLost) {
     const route = heroRoute(path, w), cells = route.path, len = cells.length;
     stage.resetZoom();                    // the whole run, bank to bank, in view
     board.victoryBegin(w, cells);
+    // a win of one's own is worth a photo: the winner half way home
+    const own = app.seats[w] === 'human' && !puzzling() && !touring() && !app.fork && !lookingOn(), half = Math.ceil(len / 2);
     if (reducedMotion()) {
       cells.forEach(c => board.waveCell(c, { instant: true }));
       hero.goHome(); hero.cheer(); finale();
+      if (own) { const a = route.span[half], b = route.span[half + 1]; stage.moment('home', { hero, still: { at: [(a[0] + b[0]) / 2, a[1] + (w === STONE ? 0.28 : 0), (a[2] + b[2]) / 2], yaw: Math.atan2(b[0] - a[0], b[2] - a[2]) } }); }
       setTimeout(resolve, 500);
       return;
     }
@@ -3701,7 +3710,7 @@ function celebrate(w, path, youLost) {
     const step = clamp(2.4 / len, 0.13, 0.22);
     const across = () => hero.walkPath(route.span, {
       per: step, hop: w === STONE,
-      onStep: k => { if (k >= 1 && k <= len) { const [x, , z] = board.cellPos(cells[k - 1]); board.dust(x, z, 3, w === WOOD ? 0x9a7a5a : 0x9a958c); } },
+      onStep: k => { if (own && k === half) stage.moment('home', { hero }); if (k >= 1 && k <= len) { const [x, , z] = board.cellPos(cells[k - 1]); board.dust(x, z, 3, w === WOOD ? 0x9a7a5a : 0x9a958c); } },
       onDone: () => { if (!live()) return; board.edgeGlow(route.sides[1], w); poof(route.span[route.span.length - 1], w); setTimeout(end, 750); },
     });
     const A = route.approach;
@@ -4252,7 +4261,7 @@ function decorate() {
   for (const p of [WOOD, STONE]) {
     const frame = $('card-' + p).querySelector('.portrait-frame');
     app.faces[p] = new Face(frame.firstElementChild, KIND[p], { still: reducedMotion });
-    frame.addEventListener('click', () => { if (!waveBack(p)) app.faces[p].tapped(); });
+    frame.addEventListener('click', () => { stage.taps.catch(stage.cast.get(KIND[p])); if (!waveBack(p)) app.faces[p].tapped(); });
   }
 }
 
@@ -4300,6 +4309,10 @@ async function boot(data) {
     return;
   }
   window.__farbankStarted = true;
+  stage.album = new Album({
+    stage, has: id => !!notebook.read().photos[id],
+    keep: (id, url) => { if (notebook.photo(id, url)) { sound.play('shutter'); stage.jotted(); } },
+  });
   decorate();
   bindSettings(); bindMenu(); bindTools(); bindBoardInput(); bindKeys(); bindZoomTools(); bindInstall(); bindRecords(); bindFork(); postcard.bind(); progress.bind(); nameCard.bind();
   for (const p of [WOOD, STONE]) {
@@ -4310,6 +4323,7 @@ async function boot(data) {
   tour.bind();
   stage.onZoom = zoomed => updateZoomTools(zoomed);
   stage.onWindow = openBook;
+  stage.onLaugh = kind => faceIt(kind === 'wood' ? WOOD : STONE, 'laugh');
   markUnread();
   await fontsReady();
   const linked = netResume === 'resume' ? null : linkedRecord();

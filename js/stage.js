@@ -42,6 +42,7 @@ export class Stage {
       keeper: new ForShow('The keeper', () => this.keeper.place()),
     };
     this.raising = new Raising(this);              // one board giving way to another of a different size
+    this.album = null;                             // takes the photos for the notebook (main.js gives it)
     this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 170);
     this.camera.layers.enable(1);
     this.world.setCameraDistance(DIST);
@@ -446,6 +447,8 @@ export class Stage {
   // Something was built, or a game is over: worth a look up, or a line in the notebook.
   noticed() { safely('The keeper', () => this.keeper.notice()); }
   jotted() { safely('The keeper', () => this.keeper.jot()); }
+  // Something worth a photo (album.js) has come about.
+  moment(id, about) { if (this.album) safely('A photo', () => this.album.take(id, about)); }
 
   // Screen position (CSS px) of a world point.
   toScreen(x, y, z) {
@@ -534,7 +537,9 @@ export class Stage {
       oy += Math.round((Math.random() - 0.5) * sh * k) / this.pr.artH;
     }
     this.raising.frame();
-    if (!this.unseen) this.pr.render(this.scene, this.camera, { offsetX: ox, offsetY: oy });      // nothing is drawn while a page covers it all
+    if (this.unseen) return;                       // nothing is drawn while a page covers it all
+    this.pr.render(this.scene, this.camera, { offsetX: ox, offsetY: oy });
+    if (this.album) safely('A photo', () => this.album.step(dt));
   }
 }
 

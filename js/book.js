@@ -3,7 +3,7 @@
 // where there isn't; leaves turn on the spine. What it holds comes from notebook.js, and his words from
 // notebook-words.js.
 //
-// The pages, in order: his likeness inside the cover, the title page, the games (oldest first, so a game
+// The pages, in order: the photos inside the cover, the title page, the games (oldest first, so a game
 // just finished is the last thing written), the crests, the trail of Training's stages, and his sketches of
 // what has been seen from the cabin. What has been added since the book was last open is written in as you
 // come to it.
@@ -13,13 +13,13 @@
 
 import { WOOD } from './hex.js';
 import { markArt, paintArt, icon, mug, mugArt, mark } from './sprites.js';
-import { faceArt } from './coach-face.js';
 import { SIZES, rankOf } from './marks.js';
 import { levelName } from './levels.js';
 import { GRADES } from './puzzles.js';
 import { SKETCH, SHEET } from './sketch-set.js';
-import { gameOf } from './notebook.js';
-import { PAGES, SIGHTS, heading, remark } from './notebook-words.js';
+import { gameOf, PHOTO_IDS } from './notebook.js';
+import { PHOTO_W, PHOTO_H } from './album.js';
+import { PAGES, PHOTOS, SIGHTS, heading, remark } from './notebook-words.js';
 
 const PAPER = '#f1e3c4', INK = '#4a2e18', SOFT = '#8a6a48', FAINT = '#c9b083';
 const RED = '#b04a30', RED_THIN = '#d9a184', BLUE = '#4a6c8c', BLUE_THIN = '#a3b3b8';
@@ -62,11 +62,30 @@ function byLamplight(c) {
   return c;
 }
 
+const TILT = [-2.5, 1.6, 1.8, -1.4, -1, 2];                                  // how straight each photo was put in, in degrees
+// A photo as it comes out on paper: a little faded and warm, and bright enough to see by lamplight.
+function develop(img) {
+  const c = el('canvas'), g = c.getContext('2d');
+  c.width = PHOTO_W; c.height = PHOTO_H;
+  g.drawImage(img, 0, 0, PHOTO_W, PHOTO_H);
+  const d = g.getImageData(0, 0, PHOTO_W, PHOTO_H), a = d.data, lum = (r, g, b) => 0.299 * r + 0.587 * g + 0.114 * b, count = new Uint32Array(256), all = a.length / 4;
+  for (let i = 0; i < a.length; i += 4) count[Math.round(lum(a[i], a[i + 1], a[i + 2]))]++;
+  const share = q => { let n = 0, v = 0; while (v < 255 && (n += count[v]) < q * all) v++; return v / 255; };
+  const mid = Math.max(0.02, share(0.5)), gain = 0.9 / Math.max(0.55, share(0.96)) / 255, gamma = mid < 0.34 ? Math.max(0.62, Math.log(0.34) / Math.log(mid)) : 1;
+  for (let i = 0; i < a.length; i += 4) {
+    const v = [0, 1, 2].map(k => Math.min(1, a[i + k] * gain) ** gamma), l = lum(...v), old = [1.08 * l + 0.03, 0.93 * l + 0.015, 0.72 * l], dark = [0.1, 0.076, 0.06];
+    for (let k = 0; k < 3; k++) a[i + k] = 255 * (dark[k] + 0.89 * (0.64 * (l + (v[k] - l) * 0.69) + 0.36 * Math.min(1, old[k])));
+  }
+  g.putImageData(d, 0, 0);
+  return c;
+}
+
 const GEMS = ['#ef9a35', '#12834a', '#6cc4f0', '#a05fdc'];                   // the boards, as on a crest
 const CHAPTERS = [['title', 'book', 'The first page'], ['games', 'ledger', PAGES.games], ['crests', 'crest', PAGES.crests], ['trail', 'trail', PAGES.trail], ['sketches', 'paw', PAGES.sketches]];
 
 const el = (tag, cls = '', html = '') => { const e = document.createElement(tag); if (cls) e.className = cls; if (html) e.innerHTML = html; return e; };
 const text = (tag, cls, words) => { const e = el(tag, cls); e.textContent = words; return e; };
+const fullDay = t => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 const day = t => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', ...(Date.now() - t > 3e10 && { year: 'numeric' }) });
 const span = ms => { const s = Math.round(ms / 1000); return s < 3600 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min`; };
 const board = n => `${n} × ${n}`;
@@ -83,8 +102,9 @@ export class Book {
     Object.assign(this, { dialog, notebook, sightings, sound, still, marks, play, keep, bring, from, opening, covers, closed });
     this.at = 0;                        // the page on the right, or the only one
     this.busy = null; this.moving = new Set(); this.written = new Set();
+    this.photos = new Map(); this.held = null;
     this.up = false;
-    dialog.addEventListener('cancel', e => { e.preventDefault(); this.shut(); });
+    dialog.addEventListener('cancel', e => { e.preventDefault(); if (this.held) this.putBack(); else this.shut(); });
     dialog.addEventListener('close', () => this.away());
     dialog.addEventListener('keydown', e => this.key(e));
     addEventListener('resize', () => { if (this.up) { clearTimeout(this.resizing); this.resizing = setTimeout(() => this.relay(), 120); } });
@@ -113,7 +133,7 @@ export class Book {
     this.back.addEventListener('click', () => this.turn(-1));
     this.on.addEventListener('click', () => this.turn(1));
     for (const b of d.querySelectorAll('.nb-tab')) b.addEventListener('click', () => this.go(b.dataset.ch));
-    d.addEventListener('click', e => { if (this.up && !e.target.closest('.nb-book, .nb-close')) this.shut(); });
+    d.addEventListener('click', e => { if (this.up && !e.target.closest('.nb-book, .nb-close, .nb-held')) this.shut(); });
     // a finger drawn across turns the page
     let down = null;
     this.table.addEventListener('pointerdown', e => { down = e.isPrimary && e.button === 0 ? { x: e.clientX, y: e.clientY, t: performance.now() } : null; });
@@ -155,7 +175,7 @@ export class Book {
     this.crests = SIZES.map((n, size) => { const rank = rankOf(mk, n), e = b.best[n]; return { n, size, rank, t: e && e.rank === rank ? e.t : 0 }; });
     const pages = [], add = (ch, make) => pages.push({ ch, make });
     const fits = Math.max(2, Math.floor((this.ph - (this.low ? 44 : 82)) / (this.low ? 92 : this.wide ? 104 : this.slim ? 124 : 116))), draws = this.low ? 4 : 6;
-    add('cover', () => this.likeness());
+    add('cover', () => this.photosPage());
     add('title', () => this.title());
     // the newest games fill the last pages, so what is short is the beginning
     const open = this.wide ? 2 * fits : fits, N = b.games.length;
@@ -168,7 +188,7 @@ export class Book {
     add('trail', () => this.trailPage());
     for (let i = 0; i < SIGHTS.length; i += draws) { const list = this.sights.slice(i, i + draws); add('sketches', () => this.sketchPage(list, !this.wide || (i / draws) % 2 === 0, draws)); }
     if (this.wide && pages.length % 2) add('sketches', () => this.empty(PAGES.more));
-    this.pages = this.wide ? pages : pages.slice(1);
+    this.pages = pages;
   }
 
   // The first page of a chapter; the games open at the last thing written.
@@ -177,16 +197,18 @@ export class Book {
     return this.wide ? i - (i % 2) : i;
   }
 
-  // Where to open it: at whatever is new, the last game written first; else at the beginning.
+  // Where to open it: at whatever is new, a photo before anything, then the last game written; else at the beginning,
+  // which is the title: on a tall screen the inside of the cover is a page back from it.
   placeToOpen() {
-    const b = this.data, after = t => t > this.readAt;
-    if (!this.readAt) return 0;
+    const b = this.data, after = t => t > this.readAt, title = this.placeOf('title');
+    if (Object.values(b.photos).some(t => t > (this.readAt || 0))) return 0;
+    if (!this.readAt) return title;
     if (b.games.some(e => after(e.t))) return this.placeOf('games');
     if (this.crests.some(c => after(c.t))) return this.placeOf('crests');
     if (Object.values(b.stages).some(e => after(e.t))) return this.placeOf('trail');
     const k = this.sights.findIndex(s => after(s.t));
     if (k >= 0) { const i = this.pages.findIndex(p => p.ch === 'sketches') + Math.floor(k / (this.low ? 4 : 6)); return this.wide ? i - (i % 2) : i; }
-    return 0;
+    return title;
   }
 
   page(i) {
@@ -194,25 +216,92 @@ export class Book {
     if (!p) return el('div', 'nb-page none');
     const e = p.make(), side = this.wide ? (i % 2 ? 'right' : 'left') : 'right';
     e.classList.add('nb-page', side, `of-${p.ch}`);
-    if (p.ch !== 'cover' && p.ch !== 'title') e.append(text('span', 'nb-no', String(this.wide ? i : i + 1)));
+    if (p.ch !== 'cover' && p.ch !== 'title') e.append(text('span', 'nb-no', String(i)));
     return e;
   }
 
   // Something not seen before in this book: it is written in when its page is first open.
-  fresh(e, id, t) { if (t > this.readAt && !this.written.has(id) && !this.still()) { e.classList.add('wet'); e.dataset.ink = id; } return e; }
+  fresh(e, id, t, since = this.readAt) { if (t > since && !this.written.has(id) && !this.still()) { e.classList.add('wet'); e.dataset.ink = id; } return e; }
 
   ruled() { return el('section', 'ruled'); }
   empty(words = '') { const p = el('section'); if (words) p.append(text('p', 'nb-more', words)); return p; }
 
-  likeness() {
-    const p = el('section'), card = el('div', 'nb-photo'), c = el('canvas');
-    const art = faceArt('plain', { smoke: 1 });
-    paintArt(c, { ...art, px: art.px.map(v => v || '#d9c79f') }, 5);
-    card.append(c, text('p', '', PAGES.portrait));
-    const inside = endpaper(this.pw, this.ph);
-    p.append(this.dim ? byLamplight(inside) : inside, card);
+  // The inside of the cover: the board's own pattern.
+  lining() { const p = el('section'), c = endpaper(this.pw, this.ph); p.append(this.dim ? byLamplight(c) : c); return p; }
+
+  // And six places on it for photos (album.js). One that isn't there yet says nothing of what it may be.
+  photosPage() {
+    const p = this.lining(), b = this.data, words = this.low ? 30 : 56;
+    const size = across => { const W = this.pw / across, H = (this.ph - 14) * across / PHOTO_IDS.length; return { across, W, H, w: Math.round(Math.min(W * 0.82, (H - words) * PHOTO_W / PHOTO_H)) }; };
+    const { across, W, H, w } = [size(2), size(3)].sort((x, y) => y.w - x.w)[0], h = Math.round(w * PHOTO_H / PHOTO_W);
+    p.setAttribute('aria-label', 'Photos');
+    PHOTO_IDS.forEach((id, i) => {
+      const spot = el('div', 'nb-spot', '<i class="nb-mount"></i>'), t = b.photos[id];
+      spot.style.left = `${W * (i % across + 0.5)}px`; spot.style.top = `${7 + H * (Math.floor(i / across) + 0.5)}px`;
+      spot.firstChild.style.width = `${w}px`; spot.firstChild.style.height = `${h}px`;
+      if (t) {
+        const card = el('button', 'nb-print'), c = el('canvas');
+        card.type = 'button'; card.style.transform = `rotate(${TILT[i]}deg)`; card.setAttribute('aria-label', `${PHOTOS[id]}, ${fullDay(t)}. Look closer.`);
+        this.print(c, id, w);
+        card.append(c, text('b', '', PHOTOS[id]));
+        if (!this.low) card.append(text('small', '', fullDay(t)));
+        card.addEventListener('click', () => this.lift(card, id, t));
+        this.fresh(card, `p-${id}`, t, this.readAt || 0);
+        spot.append(card);
+      }
+      p.append(spot);
+    });
     return p;
   }
+
+  // Photo `id`, `w` css pixels wide. One whose picture isn't here (it was brought by a link, which has no room for
+  // pictures, or the browser had none) shows another of the same scene.
+  print(c, id, w) {
+    const k = Math.max(1, Math.ceil(w * (devicePixelRatio || 1) / PHOTO_W - 0.01));
+    c.width = PHOTO_W * k; c.height = PHOTO_H * k; c.style.width = `${w}px`; c.style.height = `${w * PHOTO_H / PHOTO_W}px`;
+    this.photo(id).then(pic => { if (!pic) return; const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(pic, 0, 0, c.width, c.height); });
+  }
+  photo(id) {
+    const url = this.notebook.picture(id), was = this.photos.get(id);
+    if (was && was.url === url) return was.pic;
+    const load = src => new Promise(done => { const i = new Image(); i.onload = () => done(develop(i)); i.onerror = () => done(null); i.src = src; });
+    const pic = (url ? load(url) : import('./photo-set.js').then(m => load(m.STOCK[id]))).catch(() => null);
+    this.photos.set(id, { url, pic });
+    return pic;
+  }
+
+  // Taken off the page and held up to look at, until the next tap or key.
+  async lift(card, id, t) {
+    if (this.held || !this.up || this.busy) return;
+    const dpr = devicePixelRatio || 1, room = Math.min(innerWidth * 0.9 - 26, (innerHeight * 0.9 - 84) * PHOTO_W / PHOTO_H, 900), k = Math.max(1, Math.floor(room * dpr / PHOTO_W));
+    const box = el('div', 'nb-held'), big = el('div', 'nb-print'), c = el('canvas'), tilt = card.style.transform, a = card.getBoundingClientRect();
+    const exact = PHOTO_W * k / dpr > room * 0.78;              // whole pixels, unless that leaves it small
+    c.style.imageRendering = exact ? 'pixelated' : 'auto';
+    this.print(c, id, exact ? PHOTO_W * k / dpr : Math.floor(room));
+    big.append(c, text('b', '', PHOTOS[id]), text('small', '', fullDay(t)));
+    box.append(el('i'), big); box.tabIndex = -1; box.setAttribute('role', 'img'); box.setAttribute('aria-label', `${PHOTOS[id]}, ${fullDay(t)}`);
+    box.addEventListener('click', () => this.putBack());
+    this.dialog.append(box);
+    const from = `translate(${a.left + a.width / 2 - innerWidth / 2}px, ${a.top + a.height / 2 - innerHeight / 2}px) ${tilt} scale(${(card.offsetWidth / big.offsetWidth).toFixed(4)})`;
+    this.held = { box, big, card, from };
+    card.style.visibility = 'hidden';
+    box.focus({ preventScroll: true });
+    this.sound.play('page', { quick: true });
+    this.run(box.firstChild, [{ opacity: 0 }, { opacity: 1 }], { duration: 260 });
+    await this.run(big, [{ transform: from }, { transform: 'translate(0px, 0px) rotate(0deg) scale(1)' }], { duration: 320, easing: 'cubic-bezier(.3,.8,.3,1)' });
+  }
+  async putBack() {
+    const h = this.held;
+    if (!h || h.going) return;
+    h.going = true;
+    this.run(h.box.firstChild, [{ opacity: 1 }, { opacity: 0 }], { duration: 240 });
+    await this.run(h.big, [{ transform: 'translate(0px, 0px) rotate(0deg) scale(1)' }, { transform: h.from }], { duration: 260, easing: 'cubic-bezier(.5,0,.5,1)' });
+    if (this.held !== h) return;
+    this.sound.play('page', { quick: true });
+    this.letGo();
+    if (this.up && h.card.isConnected) h.card.focus({ preventScroll: true });
+  }
+  letGo() { if (!this.held) return; this.held.box.remove(); this.held.card.style.visibility = ''; this.held = null; }
 
   title() {
     const b = this.data, p = el('section'), S = b.sum, saw = this.sights.filter(s => s.count).length;
@@ -347,9 +436,9 @@ export class Book {
     this.written.clear(); this.readAt = undefined;
     this.measure(); this.load();
     const start = this.placeToOpen();
-    this.at = 0;
+    const first = this.placeOf('title');
     this.dialog.classList.add('closed'); this.dialog.classList.remove('leaving');
-    this.lay(0);
+    this.lay(first);
     this.dialog.showModal();
     this.book.focus({ preventScroll: true });
     this.opening();
@@ -374,7 +463,7 @@ export class Book {
       cover.remove();
       this.dialog.classList.remove('closed');
       if (!this.up) return;
-      if (start) await this.flip(start);
+      if (start !== first) await this.flip(start);
       this.inkIn();
     };
     await (this.busy = turnOn());
@@ -386,6 +475,7 @@ export class Book {
     if (!this.up) { if (then) then(); return; }
     this.up = false;
     this.then = then;
+    this.letGo();
     this.hurry();
     if (this.busy) { try { await this.busy; } catch { /* it was on its way open */ } }
     this.dialog.classList.add('leaving');
@@ -411,6 +501,7 @@ export class Book {
   // Closed, however it came about (another dialog's doing, or its own).
   away() {
     if (this.up) { this.up = false; this.hurry(); this.covers(false); this.closed(false); }
+    this.letGo();
     this.dialog.classList.remove('leaving', 'closed');
     for (const c of this.dialog.querySelectorAll('.nb-cover, .nb-leaf')) c.remove();
     for (const s of [this.left, this.right]) if (s) s.replaceChildren();
@@ -422,7 +513,7 @@ export class Book {
   cover(open = false) {
     const c = el('div', 'nb-cover', '<div class="nb-face out"><canvas></canvas></div><div class="nb-face in"></div>');
     leather(c.querySelector('canvas'), this.pw + 16, this.ph + 16);
-    const inside = c.querySelector('.in'), lies = this.wide ? (open && this.left.firstChild) || this.page(0) : this.likeness();
+    const inside = c.querySelector('.in'), lies = this.wide ? (open && this.left.firstChild) || this.page(0) : this.lining();
     lies.classList.add('nb-page', 'left', 'of-cover');
     inside.append(lies);
     if (open) c.style.transform = 'rotateY(-180deg)';
@@ -440,6 +531,7 @@ export class Book {
   // The ribbons, corners and thickness of paper on each side, for the pages open now.
   told() {
     const i = this.at, step = this.wide ? 2 : 1, n = this.pages.length, here = new Set([this.pages[i]?.ch, this.wide && this.pages[i + 1]?.ch]);
+    if (here.has('cover')) here.add('title');
     for (const b of this.dialog.querySelectorAll('.nb-tab')) { const is = here.has(b.dataset.ch); b.classList.toggle('here', is); if (is) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); }
     this.back.hidden = i - step < 0; this.on.hidden = i + step >= n;
     this.dialog.style.setProperty('--done', (n > step ? i / (n - step) : 0).toFixed(3));
@@ -511,6 +603,11 @@ export class Book {
       } else if (w.classList.contains('seal')) {
         w.classList.remove('wet'); setTimeout(() => { if (this.up) this.sound.play('seal'); }, 170);
         await this.run(w, [{ transform: 'scale(1.7)', opacity: 0 }, { transform: 'scale(0.96)', opacity: 1, offset: 0.55 }, { transform: 'scale(1)', opacity: 1 }], { duration: 380, easing: 'ease-in' });
+      } else if (w.classList.contains('nb-print')) {                    // a photo, dropped into its place
+        const tilt = w.style.transform;
+        w.classList.remove('wet'); setTimeout(() => { if (this.up) this.sound.play('page', { quick: true }); }, 190);
+        await this.run(w, [{ transform: `translate(6px, -40px) rotate(7deg) scale(1.16)`, opacity: 0 }, { opacity: 1, offset: 0.4 }, { transform: `translate(0px, 0px) ${tilt} scale(1)`, opacity: 1 }], { duration: 460, easing: 'cubic-bezier(.4,0,.5,1)' });
+        w.style.transform = tilt;
       } else {
         this.sound.play('quill', { n: 7 });
         const quill = this.quill(w);
@@ -549,8 +646,11 @@ export class Book {
   // The window changed shape, or something was added: the same chapter, laid out afresh.
   relay() {
     if (!this.up || this.busy) return;
-    const ch = this.pages[this.at]?.ch, k = this.at - this.pages.findIndex(p => p.ch === ch);
+    this.letGo();
+    const was = this.wide;
+    let ch = this.pages[this.at]?.ch; const k = this.at - this.pages.findIndex(p => p.ch === ch);
     this.dry(); this.measure(); this.load();
+    if (was && !this.wide && ch === 'cover') ch = 'title';                // of the two that were open
     let i = Math.max(0, this.pages.findIndex(p => p.ch === ch));
     if (ch === 'games') i = this.placeOf('games'); else i = Math.min(this.pages.length - 1, i + k);
     this.lay(this.wide ? i - (i % 2) : i);
@@ -559,9 +659,10 @@ export class Book {
   key(e) {
     const k = e.key;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (this.held) { if (k === 'Enter' || k === ' ') this.putBack(); if (k !== 'Escape' && k !== 'Tab') e.preventDefault(); return; }
     if (k === 'ArrowRight' || k === 'PageDown') this.turn(1);
     else if (k === 'ArrowLeft' || k === 'PageUp') this.turn(-1);
-    else if (k === 'Home') this.go(0);
+    else if (k === 'Home') this.go('title');
     else if (k === 'End') this.go(this.wide ? this.pages.length - 2 : this.pages.length - 1);
     else return;
     e.preventDefault();

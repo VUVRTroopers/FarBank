@@ -44,7 +44,7 @@ const WORDS = new Set(`await async break case catch class const continue debugge
   while yield as arguments`.split(/\s+/));
 const BROWSER = new Set(`window document navigator location history screen localStorage sessionStorage self caches addEventListener
   removeEventListener matchMedia requestAnimationFrame cancelAnimationFrame getComputedStyle devicePixelRatio innerWidth innerHeight
-  isSecureContext Image Worker Element HTMLElement ResizeObserver MutationObserver IntersectionObserver AudioContext OfflineAudioContext
+  isSecureContext Image ImageData Worker Element HTMLElement ResizeObserver MutationObserver IntersectionObserver AudioContext OfflineAudioContext
   FileReader File Blob URL postMessage onmessage importScripts CSS PointerEvent KeyboardEvent CustomEvent DOMParser Path2D OffscreenCanvas
   open close confirm scrollX scrollY scrollTo`.split(/\s+/));
 const ID = /[A-Za-z_$][\w$]*/y;

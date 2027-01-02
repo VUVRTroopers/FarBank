@@ -464,6 +464,12 @@ export class Sound {
       case 'deny':
         this.tone(t, { freq: 180, to: 140, type: 'square', gain: 0.05, decay: 0.12 });
         break;
+      case 'shutter':   // a photo taken somewhere near: the shutter of an old wooden box opens, and closes
+        this.hit(t, { freq: 2600, q: 2.2, gain: 0.07, decay: 0.014 });
+        this.tone(t, { freq: 980, to: 620, type: 'triangle', gain: 0.045, decay: 0.03 });
+        this.hit(t + 0.085, { freq: 1700, q: 1.8, gain: 0.085, decay: 0.022 });
+        this.tone(t + 0.085, { freq: 610, to: 360, type: 'triangle', gain: 0.07, decay: 0.045 });
+        break;
       case 'turn':   // your move: two soft woodblock taps
         this.tone(t, { freq: 760, to: 700, type: 'triangle', gain: 0.1, decay: 0.06 });
         this.tone(t + 0.11, { freq: 1010, to: 950, type: 'triangle', gain: 0.08, decay: 0.06 });

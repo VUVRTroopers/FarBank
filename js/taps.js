@@ -110,13 +110,19 @@ export class Taps {
       const p = c.root.position, q = st.toScreen(p.x, p.y + 0.4, p.z);
       if (Math.hypot(q.x - px, q.y - py) >= Math.max(18, 0.42 / st.view.s)) continue;
       if (st.reduced) return true;
-      if (c.mode !== 'act') st.fauna.surprise({ x: p.x, y: p.y + 0.86, z: p.z }, 0.14);
+      if (c.mode !== 'act' || this.laughing(c)) st.fauna.surprise({ x: p.x, y: p.y + 0.86, z: p.z }, 0.14);
+      this.catch(c);
       const did = c.react({ night: (st.world.nightness || 0) > 0.5 });
-      if (did === 'huff' && c.other) c.other.glance(c.root.position);
+      if (did === 'huff' && c.other && c.other.glance(c.root.position) && st.onLaugh) st.onLaugh(c.other.kind);      // his portrait laughs as well
+      if (did === 'rest' && c.kind === 'wood') st.moment('woodsman');
       return true;
     }
     return false;
   }
+
+  // Tapped while he is having his laugh at the other one, in person or on his card (his camp may be out of sight).
+  laughing(c) { return c.mode === 'act' && c.act.name === 'glance'; }
+  catch(c) { if (c && c.kind === 'stone' && this.laughing(c)) this.stage.moment('mason'); }
 
   // The reeds are thin things to hit: a tap anywhere in the bed is a hand through it, from the side it came.
   pokeReeds(px, py) {

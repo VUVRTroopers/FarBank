@@ -1179,7 +1179,9 @@ dialog.progress:focus { outline: none; }
 /* where the browser darkens every page by itself, it is read by lamplight (book.js sets the paper) */
 .nb.dim { --head: #f0a27f; --body: #f0dcbc; --soft: #cbad86; --small: #bba279; --faint: #a8926a; --hot: #ffb694; --rule: #4c4023; --dash: #7d6843; }
 .nb.dim .nb-edge, .nb.dim .nb-corner::after { filter: brightness(0.5); }
-.nb.dim .nb-photo { background: #4b3f28; }
+.nb.dim .nb-print { background: #4b3f28; color: #f0dcbc; box-shadow: 0 0 0 1px #6b5836, 3px 5px 0 rgba(0, 0, 0, 0.35); }
+.nb.dim .nb-print small { color: #cbad86; }
+.nb.dim .nb-mount { --c: #1f140b; background-color: rgba(255, 236, 196, 0.1); outline-color: rgba(0, 0, 0, 0.4); }
 .nb::backdrop { background: none; }
 .nb canvas { image-rendering: pixelated; }
 .nb-desk { position: absolute; inset: 0; background: #553620; overflow: hidden; }
@@ -1243,10 +1245,29 @@ dialog.progress:focus { outline: none; }
 
 /* inside the cover */
 .nb-endpaper { position: absolute; inset: 0; width: 100%; height: 100%; }
-.nb-photo { position: absolute; left: 50%; top: 46%; width: max-content; padding: 10px 10px 8px; background: #f7edd5; transform: translate(-50%, -50%) rotate(-3deg); text-align: center; box-shadow: 0 0 0 2px #cdb383, 4px 5px 0 rgba(60, 34, 10, 0.3); }
-.nb-photo::before { content: ''; position: absolute; left: 50%; top: -11px; width: 62px; height: 20px; margin-left: -31px; background: rgba(232, 208, 150, 0.86); rotate: 2deg; box-shadow: 0 1px 0 rgba(120, 82, 36, 0.4); }
-.nb-photo canvas { display: block; margin: 0 auto; }
-.nb-photo p { margin-top: 7px; font-size: 15px; line-height: 1.2; white-space: pre-line; color: var(--body); }
+/* a place for a photo, with the corners that will hold it; the photo itself lies over it */
+.nb-spot { position: absolute; width: max-content; display: grid; place-items: center; transform: translate(-50%, -50%); }
+.nb-spot > * { grid-area: 1 / 1; }
+.nb-mount { --c: #6b4a2c; display: block; outline: 1px solid rgba(96, 64, 30, 0.3);
+  background:
+    linear-gradient(135deg, var(--c) 50%, transparent 50%) 0 0 / 16px 16px no-repeat, linear-gradient(225deg, var(--c) 50%, transparent 50%) 100% 0 / 16px 16px no-repeat,
+    linear-gradient(45deg, var(--c) 50%, transparent 50%) 0 100% / 16px 16px no-repeat, linear-gradient(315deg, var(--c) 50%, transparent 50%) 100% 100% / 16px 16px no-repeat,
+    rgba(247, 237, 213, 0.42); }
+.nb-print { display: grid; justify-items: center; padding: 7px 7px 6px; border: 0; background: #f7edd5; color: #4a2e18; font: inherit; text-align: center; box-shadow: 0 0 0 1px #cdb98c, 3px 5px 0 rgba(60, 35, 15, 0.28); }
+button.nb-print { cursor: pointer; }
+.nb .nb-print canvas { display: block; background: #b9a888; image-rendering: auto; }
+.nb-print b { font-size: 15px; font-weight: 500; line-height: 1.15; margin-top: 6px; }
+.nb-print small { font-size: 13px; line-height: 1.15; color: #927247; }
+.nb.low .nb-print { padding: 5px 5px 4px; }
+.nb.low .nb-print b { font-size: 13px; margin-top: 4px; }
+.nb.low .nb-mount { background-size: 11px 11px, 11px 11px, 11px 11px, 11px 11px, auto; }
+@media (hover: hover) { button.nb-print:hover { filter: brightness(1.05); box-shadow: 0 0 0 1px #cdb98c, 5px 8px 0 rgba(60, 35, 15, 0.3); } }
+/* one held up to look at */
+.nb-held { position: absolute; inset: 0; z-index: 50; display: grid; place-items: center; outline: 0; cursor: pointer; }
+.nb-held > i { position: absolute; inset: 0; background: rgba(22, 11, 4, 0.6); }
+.nb-held .nb-print { position: relative; padding: 13px 13px 11px; box-shadow: 0 0 0 1px #cdb98c, 10px 14px 0 rgba(12, 6, 2, 0.4); }
+.nb-held b { font-size: 20px; margin-top: 11px; }
+.nb-held small { font-size: 15px; margin-top: 2px; }
 
 /* the title page */
 .nb-page.of-title { display: flex; flex-direction: column; align-items: center; text-align: center; padding-top: 30px; }
@@ -1326,7 +1347,7 @@ dialog.progress:focus { outline: none; }
 .nb.wide .nb-tab { flex: none; width: 50px; height: 46px; padding: 0 9px 0 0; clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 50%, 100% 100%, 0 100%); box-shadow: inset 7px 0 0 rgba(20, 8, 2, 0.34); transition: width 0.15s; }
 .nb.wide :is(.nb-tab:hover, .nb-tab.here) { width: 62px; height: 46px; }
 .nb.wide.low .nb-tabs { top: 58px; gap: 5px; }
-.nb :is(.nb-tab, .nb-glyph, .nb-game, .nb-corner):focus-visible { outline: 3px solid var(--red); outline-offset: -3px; }
+.nb :is(.nb-tab, .nb-glyph, .nb-game, .nb-corner, .nb-print):focus-visible { outline: 3px solid var(--red); outline-offset: -3px; }
 .nb-close { position: absolute; right: calc(12px + var(--safe-right)); top: calc(12px + var(--safe-top)); z-index: 5; }
 
 /* the cover and the leaves, turning on the spine */
@@ -1338,6 +1359,7 @@ dialog.progress:focus { outline: none; }
 .nb-cover .out canvas { width: 100%; height: 100%; display: block; }
 .nb-cover .in { background: var(--leather); box-shadow: inset 0 0 0 3px #24140a, inset 0 0 0 6px #5b2f1a; }
 .nb-cover .in .nb-page { left: 8px; top: 8px; right: auto; bottom: auto; }
+.nb-leaf { pointer-events: none; }                     /* it swings over the ribbons, and a tap is meant for those */
 .nb-leaf > i { position: absolute; inset: 0; background: #1a0d04; opacity: 0; pointer-events: none; }
 
 .nb.low { --row: 92px; }

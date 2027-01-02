@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { pack, unpack, toProgress, fromProgress, joined, brings, SIGHT_IDS } from '../js/carry.js';
-import { Notebook, blank, tallies, toFile, fromFile, together, worthKeeping } from '../js/notebook.js';
+import { Notebook, blank, tallies, toFile, fromFile, together, worthKeeping, PHOTO_IDS } from '../js/notebook.js';
 import { SIGHTS } from '../js/notebook-words.js';
 import { SIZES, award } from '../js/marks.js';
 import { HexGame, WOOD } from '../js/hex.js';
@@ -25,6 +25,7 @@ function wellPlayed() {
   SIGHT_IDS.forEach((id, i) => { b.seen[id] = T - i * DAY; sights[id] = 1 + i * 7; });
   b.tally = { Ab12: { games: 40, won: 21, lost: 19, moves: 1800, ms: 3600000, solved: 12 }, '00z9': { games: 3, won: 0, lost: 3, moves: 90, ms: 120000, solved: 400 } };
   b.sum = { games: 543, won: 301, lost: 222, moves: 23890, ms: 200 * 3600000, solved: 912 };
+  PHOTO_IDS.forEach((id, i) => { if (id !== 'mason') b.photos[id] = T - i * 3 * DAY; });
   return { book: b, mark, sights };
 }
 const dayOf = t => new Date(t).toDateString();
@@ -41,6 +42,8 @@ test('everything but the games comes through the link, each date on its own day'
   for (const n of SIZES) { assert.equal(q.book.best[n].rank, p.book.best[n].rank); assert.equal(dayOf(q.book.best[n].t), dayOf(p.book.best[n].t)); }
   for (let s = 1; s <= 10; s++) { assert.deepEqual(q.book.stages[s].by, p.book.stages[s].by); assert.equal(dayOf(q.book.stages[s].t), dayOf(p.book.stages[s].t)); }
   for (const id of SIGHT_IDS) assert.equal(dayOf(q.book.seen[id]), dayOf(p.book.seen[id]));
+  assert.deepEqual(Object.keys(q.book.photos), Object.keys(p.book.photos));
+  for (const id of Object.keys(p.book.photos)) assert.equal(dayOf(q.book.photos[id]), dayOf(p.book.photos[id]));
   assert.ok(link.length < 700, `${link.length} letters`);
 });
 
@@ -55,6 +58,16 @@ test('every sight in the notebook has a number of its own in the link', () => {
   assert.equal(new Set(SIGHT_IDS).size, SIGHT_IDS.length);
   // the order is part of every link that was ever sent
   assert.equal(SIGHT_IDS.slice(0, 35).join(), 'deer,fawn,rabbit,rabbit-pair,fox,squirrel,squirrel-chase,squirrel-lamp,squirrel-scold,marmot,marmot-bask,heron,ducks,ducklings,frog,vole,otter,owl,owl-flushed,woodpecker,magpie,chicks,salmon-run,white-stag,daisies,dandelion,dandelion-blown,foxfire,lichen,stonecrop,houseleek,sapling,snail,rainbow,moonbow');
+});
+
+test('photos are in the link only when there are any, and links from before them still open', () => {
+  const p = wellPlayed(), all = toProgress(HOME, p); p.book.photos = {};
+  const none = toProgress(HOME, p);
+  assert.ok(none.length < all.length && all.length - none.length < 30, `${none.length} and ${all.length} letters`);
+  assert.deepEqual(fromProgress(none).book.photos, {});
+  assert.equal(PHOTO_IDS.slice(0, 6).join(), 'home,knock,woodsman,mason,dark,two');          // part of every link too
+  p.book.photos = { two: T }; assert.deepEqual(Object.keys(fromProgress(toProgress(HOME, p)).book.photos), ['two']);
+  assert.ok(brings({ ...p, book: { ...p.book, photos: {} } }, p));
 });
 
 test('a link that is cut short or altered is no link', () => {

@@ -75,13 +75,22 @@ export const PAGES = {
   title: 'Notebook',
   place: 'The cabin, far bank',
   since: 'Kept since {date}',
-  portrait: 'The Mason drew this.\nThe nose is wrong.',
   games: 'Games',
   noGames: ['Nothing down here yet.', 'I\'ve ruled the page. It wants a game.'],
   crests: 'Crests',
   trail: 'The trail',
   sketches: 'Seen from here',
   more: 'Room for whatever turns up next.',
+};
+
+// What is written under the photos inside the cover (album.js takes them).
+export const PHOTOS = {
+  home: 'Home across it',
+  knock: 'Somebody knocked',
+  woodsman: 'The Woodsman',
+  mason: 'The Mason',
+  dark: 'After dark',
+  two: 'The two of us',
 };
 
 // What he draws, in the order he draws them. `ids` are the sightings (sightings.js) that count; `not` is what

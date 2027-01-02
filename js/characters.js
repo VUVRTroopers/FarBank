@@ -177,6 +177,15 @@ export class Character {
     onStep && onStep(0);
   }
 
+  // In the middle of a stride, a hop, or one of his ways (ACTS), for a picture (album.js). It lasts until the next frame.
+  strike(name, t = 0.6) {
+    const { legL, legR, armL, armR, body } = this;
+    this.pose();
+    if (name === 'walk') { legL.rotation.x = 0.65; legR.rotation.x = -0.65; armL.rotation.x = -0.55; armR.rotation.x = 0.2; body.position.y = 0.022; }
+    else if (name === 'hop') { legL.rotation.x = -0.5; legR.rotation.x = 0.4; armL.rotation.z = -1.1; armR.rotation.z = 1.1; this.tool.visible = false; }
+    else ACTS[name].pose(this, t, 1, t);
+  }
+
   cheer() { this.mode = 'cheer'; this.t = 0; this.walk = null; }
   // Tapped while at work: down tools a moment, turn and wave to whoever it was, then back to it.
   wave() { return this.start('wave'); }
@@ -188,11 +197,11 @@ export class Character {
   react({ night = false } = {}) {
     if (this.mode === 'act') return 'busy';
     if (this.mode !== 'idle' && this.mode !== 'watch') return null;
-    if (this.mode === 'watch') return this.start('moment') && 'moment';
     this.streak = this.clock - this.calm < 9 ? this.streak + 1 : 1;
     let name;
     if (this.streak >= 4) { name = 'rest'; this.streak = 0; }
     else if (this.streak === 3) name = 'huff';
+    else if (this.mode === 'watch') name = 'moment';                    // thinking, if you please
     else {
       const pool = this.kind === 'wood' ? ['wave', 'tip', 'showoff', 'wipe'] : ['wave', 'tip', 'show', 'dust'];
       if (night) pool.push('stretch', 'stretch');
@@ -205,7 +214,7 @@ export class Character {
 
   // The other one, looking over to see what the fuss is, and having a quiet laugh at it.
   glance(at) {
-    if (this.mode !== 'idle') return false;
+    if (this.mode !== 'idle' && this.mode !== 'watch') return false;
     this.glanceAt = Math.atan2(at.x - this.root.position.x, at.z - this.root.position.z);
     return this.start('glance');
   }
@@ -466,10 +475,10 @@ const ACTS = {
   },
   // the other one, looking over at the fuss with a quiet laugh
   glance: {
-    T: 2, face: 'glance',
+    T: 3.2, face: 'glance',
     pose(c, t, k) {
       c.armR.rotation.x = -0.25 * k;
-      c.body.position.y = Math.abs(Math.sin(t * 14)) * 0.006 * bump(0.4, 0.5, 1.4, 1.6, t);
+      c.body.position.y = Math.abs(Math.sin(t * 14)) * 0.006 * bump(0.4, 0.5, 2.6, 2.8, t);
       c.head.rotation.x = -0.12 * k; c.head.rotation.z = 0.08 * k;
     },
   },

@@ -92,6 +92,8 @@ export const MOMENTS = {
   // that wasn't it
   oops: () => [[320, { eyes: 'wide', brows: 'up', mouth: 'oh' }], [520, { eyes: 'hurt', mouth: 'flat', head: [0, 1] }], [700, { brows: 'sad', eyes: 'down', mouth: 'flat' }]],
   found: () => [[110, { head: [0, -1], mouth: 'smile', eyes: 'glad', tool: -1 }], [800, { mouth: 'smile', eyes: 'glad' }], [140, { mouth: 'smile', eyes: 'shut' }], [400, { mouth: 'smile' }]],
+  // the other one has lost his temper with being tapped, over at his camp
+  laugh: who => [[420, { eyes: TOWARDS[who], brows: 'up' }], ...[0, 1, 2].flatMap(() => chuckle).map(([ms, look]) => [ms, { ...look, eyes: 'glad', flush: true }]), [900, { mouth: 'grin', eyes: 'glad', flush: true }], [300, { mouth: 'smile', eyes: TOWARDS[who] }]],
   // asked to play
   picked: () => [[180, { eyes: 'wide', brows: 'up', head: [0, -1] }], [90, { eyes: 'shut' }], [900, { eyes: 'glad', mouth: 'smile' }], [120, { eyes: 'shut', mouth: 'smile' }], [600, { mouth: 'smile' }]],
   // tapped

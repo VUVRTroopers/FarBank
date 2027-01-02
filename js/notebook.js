@@ -1,6 +1,7 @@
 // What the old man's notebook remembers: the games this player has finished, the crests won and when, the stages
-// of the training trail cleared, and when each of the gorge's rarer sights first turned up. It is kept in this
-// browser and nowhere else. book.js draws it; notebook-words.js has what he writes about a game.
+// of the training trail cleared, when each of the gorge's rarer sights first turned up, and the photos inside the
+// cover (album.js). It is kept in this browser and nowhere else. book.js draws it; notebook-words.js has what he
+// writes about a game.
 //
 // A game is kept as a shared link carries it (record.js): short, and read back through the rules, so it
 // can be opened again and gone over. Only the last MOST_GAMES are kept whole; the totals go on counting.
@@ -18,6 +19,8 @@ import { SIZES, readMark, rankOf, award } from './marks.js';
 
 export const KEY = 'farbank.notebook.v1';
 export const MOST_GAMES = 240;
+// The photos, in the order they are in on the page. New ones go at the end: a progress link goes by their places.
+export const PHOTO_IDS = ['home', 'knock', 'woodsman', 'mason', 'dark', 'two'];
 const HOW = ['cpu', 'two', 'net'];                 // against the computer, two at one board, online
 const WHY = ['connect', 'resign', 'time', 'left'];
 const SUMS = ['games', 'won', 'lost', 'moves', 'ms', 'solved'];
@@ -28,7 +31,7 @@ const count = v => (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
 const within = (v, a, b) => Number.isInteger(v) && v >= a && v <= b;
 
 const none = () => Object.fromEntries(SUMS.map(k => [k, 0]));
-export const blank = () => ({ v: 1, id: '', since: 0, read: 0, kept: 0, sum: none(), tally: {}, games: [], best: {}, stages: {}, seen: {} });
+export const blank = () => ({ v: 1, id: '', since: 0, read: 0, kept: 0, sum: none(), tally: {}, games: [], best: {}, stages: {}, seen: {}, photos: {} });
 
 export const isId = id => typeof id === 'string' && /^[0-9A-Za-z]{4}$/.test(id);
 const newId = () => [...crypto.getRandomValues(new Uint32Array(4))].map(x => '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'[x % 62]).join('');
@@ -71,7 +74,7 @@ export function readBook(d) {
     for (const n of SIZES) if (count(e.by?.[n])) by[n] = count(e.by[n]);
     if (Object.keys(by).length) b.stages[s] = { t: e.t, by };
   }
-  if (d.seen && typeof d.seen === 'object') for (const [id, t] of Object.entries(d.seen)) if (/^[a-z-]{2,30}$/.test(id) && isTime(t)) b.seen[id] = t;
+  for (const k of ['seen', 'photos']) if (d[k] && typeof d[k] === 'object') for (const [id, t] of Object.entries(d[k])) if (/^[a-z-]{2,30}$/.test(id) && isTime(t)) b[k][id] = t;
   return b;
 }
 
@@ -84,7 +87,13 @@ export function tallies(b) {
 }
 
 // Has it anything in it that would be a pity to lose?
-export const worthKeeping = b => b.sum.games > 0 || b.sum.solved > 0 || Object.keys(b.best).length > 0 || Object.keys(b.stages).length > 0 || Object.keys(b.seen).length > 0;
+export const worthKeeping = b => b.sum.games > 0 || b.sum.solved > 0 || Object.keys(b.best).length > 0 || Object.keys(b.stages).length > 0 || Object.keys(b.seen).length > 0 || Object.keys(b.photos).length > 0;
+
+// A photo's picture is a small PNG, as the browser makes one. Each is kept beside the book, not in it, so that
+// writing in the book stays a small matter. One that couldn't be kept, or is known only from a link, is missing;
+// book.js has another of the same scene for it.
+const PICTURE = 'farbank.photo.';
+export const isPicture = url => typeof url === 'string' && url.length < 3e5 && /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(url);
 
 // The game an entry is about, as a record to open: { game, names }, or null.
 export const gameOf = (e, names) => { const rec = fromLink(`#game=${e.m}`); return rec && { game: rec.game, names: { ...rec.names, ...names } }; };
@@ -154,6 +163,22 @@ export class Notebook {
   // One of the gorge's rarer sights, for the first time.
   saw(id) { return this.write(b => { if (b.seen[id]) return false; b.seen[id] = this.now(); return true; }); }
 
+  // A photo for the inside of the cover: each is taken once.
+  photo(id, url) {
+    return this.write(b => {
+      if (b.photos[id] || !PHOTO_IDS.includes(id)) return false;
+      b.photos[id] = this.now();
+      this.paste(id, url);
+      return true;
+    });
+  }
+  paste(id, url) { if (isPicture(url)) try { this.store.setItem(PICTURE + id, url); } catch { /* no room for it */ } }
+  picture(id) { try { const url = this.store.getItem(PICTURE + id); return isPicture(url) ? url : null; } catch { return null; } }
+  // All there are, for a copy; and those of another book taken into this one, which had the days `had` before: the
+  // picture goes with the day that is kept.
+  get pictures() { const out = {}; for (const id of PHOTO_IDS) { const url = this.picture(id); if (url) out[id] = url; } return out; }
+  pasteAll(pics, theirs, had) { for (const [id, url] of Object.entries(pics || {})) if (theirs[id] && (!had[id] || theirs[id] < had[id] || !this.picture(id))) this.paste(id, url); }
+
   // The book was opened and looked through.
   opened() { return this.write(b => { b.read = this.now(); }); }
 
@@ -166,14 +191,14 @@ export class Notebook {
 
 export function isFresh(b) {
   const after = t => t > b.read;
-  return b.games.some(e => after(e.t)) || Object.values(b.best).some(e => after(e.t)) || Object.values(b.stages).some(e => after(e.t)) || Object.values(b.seen).some(after);
+  return b.games.some(e => after(e.t)) || Object.values(b.best).some(e => after(e.t)) || Object.values(b.stages).some(e => after(e.t)) || Object.values(b.seen).some(after) || Object.values(b.photos).some(after);
 }
 
 // ---- keeping a copy --------------------------------------------------------------------------------
-// The whole book as a file, with the crests and the tally of sights, and one taken into the other: nothing
-// already in this browser is lost by opening an older copy.
+// The whole book as a file, with the photos, the crests and the tally of sights, and one taken into the other:
+// nothing already in this browser is lost by opening an older copy.
 
-export const toFile = (book, { mark = '', sights = {} } = {}) => JSON.stringify({ farbank: 'notebook', book, mark: readMark(mark), sights });
+export const toFile = (book, { mark = '', sights = {}, pics = {} } = {}) => JSON.stringify({ farbank: 'notebook', book, mark: readMark(mark), sights, pics });
 
 export function fromFile(text) {
   let d = null;
@@ -181,7 +206,9 @@ export function fromFile(text) {
   if (!d || d.farbank !== 'notebook' || !d.book || d.book.v !== 1) return null;
   const sights = {};
   if (d.sights && typeof d.sights === 'object') for (const [id, v] of Object.entries(d.sights)) if (/^[a-z-]{2,30}$/.test(id) && count(v)) sights[id] = Math.min(count(v), 1e6);
-  return { book: readBook(d.book), mark: readMark(d.mark), sights };
+  const pics = {};
+  for (const id of PHOTO_IDS) if (isPicture(d.pics?.[id])) pics[id] = d.pics[id];
+  return { book: readBook(d.book), mark: readMark(d.mark), sights, pics };
 }
 
 // The totals of two books where one is from before they had ids: those of the fuller one, and whatever games of
@@ -224,7 +251,7 @@ export function together(a, b) {
     for (const n of SIZES) { const c = Math.max(x?.by[n] || 0, y?.by[n] || 0); if (c) by[n] = c; }
     out.stages[s] = { t: earliest(x?.t, y?.t), by };
   }
-  for (const id of new Set([...Object.keys(a.seen), ...Object.keys(b.seen)])) out.seen[id] = earliest(a.seen[id], b.seen[id]);
+  for (const k of ['seen', 'photos']) for (const id of new Set([...Object.keys(a[k]), ...Object.keys(b[k])])) out[k][id] = earliest(a[k][id], b[k][id]);
   return out;
 }
 

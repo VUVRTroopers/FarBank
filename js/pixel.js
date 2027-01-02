@@ -146,6 +146,17 @@ const BLIT_FRAG = /* glsl */`
   }
 `;
 
+// The same, for a picture that is to leave the graphics card (snap): the bytes are made here as a screen would show
+// them, so that nothing hangs on what a card does with colours it keeps in its own way.
+const PRINT_FRAG = /* glsl */`
+  uniform sampler2D tPost;
+  varying vec2 vUv;
+  void main() {
+    vec3 c = clamp(texture2D(tPost, vUv).rgb, 0.0, 1.0);
+    gl_FragColor = vec4(mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)), 1.0);
+  }
+`;
+
 export class PixelRenderer {
   constructor(canvas) {
     this.canvas = canvas;
@@ -232,6 +243,49 @@ export class PixelRenderer {
 
   render(scene, camera, opts = {}) {
     const r = this.renderer;
+    this.draw(scene, camera);
+    // scale to the canvas
+    this.blit.uniforms.offset.value.set(opts.offsetX || 0, opts.offsetY || 0);
+    this.quad.material = this.blit;
+    r.setRenderTarget(null);
+    r.render(this.quadScene, this.quadCam);
+  }
+
+  // A small picture of the scene through another camera, taken out of sight: the canvas goes on showing what it
+  // showed. Gives its pixels (RGBA, from the top left) once the graphics card hands them over.
+  async snap(scene, camera, w, h) {
+    const r = this.renderer, u = this.post.uniforms, nearest = { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false };
+    const own = { rtColor: this.rtColor, rtNormal: this.rtNormal, rtPost: this.rtPost, depthTex: this.depthTex }, texel = u.texel.value.clone(), laid = u.laid.value;
+    const depth = new THREE.DepthTexture(w, h);
+    depth.type = THREE.UnsignedIntType;
+    const film = {
+      rtColor: new THREE.WebGLRenderTarget(w, h, { ...nearest, colorSpace: THREE.SRGBColorSpace, depthTexture: depth, depthBuffer: true }),
+      rtNormal: new THREE.WebGLRenderTarget(w, h, { ...nearest, depthBuffer: true }),
+      rtPost: new THREE.WebGLRenderTarget(w, h, { ...nearest, colorSpace: THREE.SRGBColorSpace, depthBuffer: false }), depthTex: depth,
+    };
+    const paper = new THREE.WebGLRenderTarget(w, h, { ...nearest, depthBuffer: false });
+    this.print ||= new THREE.ShaderMaterial({ vertexShader: FULLSCREEN_VERT, fragmentShader: PRINT_FRAG, depthTest: false, depthWrite: false, toneMapped: false, uniforms: { tPost: { value: null } } });
+    const load = plate => { Object.assign(this, plate); u.tColor.value = plate.rtColor.texture; u.tDepth.value = plate.depthTex; u.tNormal.value = plate.rtNormal.texture; };
+    try {
+      try {
+        load(film); u.texel.value.set(1 / w, 1 / h); u.laid.value = 1;
+        this.draw(scene, camera);
+        this.print.uniforms.tPost.value = film.rtPost.texture;
+        this.quad.material = this.print;
+        r.setRenderTarget(paper);
+        r.render(this.quadScene, this.quadCam);
+      }
+      finally { load(own); u.texel.value.copy(texel); u.laid.value = laid; r.setRenderTarget(null); }
+      const up = new Uint8Array(w * h * 4), px = new Uint8ClampedArray(w * h * 4);
+      await r.readRenderTargetPixelsAsync(paper, 0, 0, w, h, up);
+      for (let y = 0; y < h; y++) px.set(up.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4);      // the card counts its rows from the bottom
+      return px;
+    } finally { film.rtColor.dispose(); film.rtNormal.dispose(); film.rtPost.dispose(); paper.dispose(); depth.dispose(); }
+  }
+
+  // The scene at art resolution, outlined and graded, into rtPost.
+  draw(scene, camera) {
+    const r = this.renderer;
     // 1. colour + depth
     r.setRenderTarget(this.rtColor);
     r.render(scene, camera);
@@ -262,11 +316,6 @@ export class PixelRenderer {
     this.post.uniforms.far.value = camera.far;
     this.quad.material = this.post;
     r.setRenderTarget(this.rtPost);
-    r.render(this.quadScene, this.quadCam);
-    // 4. scale to the canvas
-    this.blit.uniforms.offset.value.set(opts.offsetX || 0, opts.offsetY || 0);
-    this.quad.material = this.blit;
-    r.setRenderTarget(null);
     r.render(this.quadScene, this.quadCam);
   }
 }

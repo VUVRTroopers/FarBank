@@ -2,9 +2,9 @@
 //
 //   https://…/FarBank/#progress=1kLm90…
 //
-// It carries the crests, the stages of the trail, the sights and the totals, each with its date, packed small:
-// a couple of hundred letters, so that it can also be shown as a square to scan (qr.js). The games themselves
-// don't fit; those go in the file (notebook.js). What follows a # stays in the browser: no web server is told
+// It carries the crests, the stages of the trail, the sights, which photos there are and the totals, each with its
+// date, packed small: a couple of hundred letters, so that it can also be shown as a square to scan (qr.js). The
+// games themselves and the photos' pictures don't fit; those go in the file (notebook.js). What follows a # stays in the browser: no web server is told
 // it, and nothing is kept online. The link is the copy.
 //
 // Taking one in only ever adds: the better of each crest, the earlier of each date, and every device's own
@@ -13,7 +13,7 @@
 import { SIZES, readMark, rankOf } from './marks.js';
 import { GRADES } from './puzzles.js';
 import { sha256 } from './invite.js';
-import { blank, readBook, tallies, together, bothMarks, isId } from './notebook.js';
+import { blank, readBook, tallies, together, bothMarks, isId, PHOTO_IDS } from './notebook.js';
 
 const VERSION = 1;
 // The sights by number. New ones go at the end; none is ever moved or taken out, or older links would tell of
@@ -76,6 +76,10 @@ export function pack({ book, mark = '', sights = {} }) {
   const all = Object.entries(tallies(book)).filter(([, e]) => Object.values(e).some(Boolean)).slice(0, 25);
   byte(all.length);
   for (const [id, e] of all) { idBytes(id).forEach(byte); for (const k of SUMS) num(k === 'min' ? e.ms / 60000 : e[k]); }
+  // the photos: which of them, and the day of each. Last, and only if there are any: a FarBank from before there
+  // were photos reads the rest and leaves this be
+  const shot = PHOTO_IDS.map(id => !!book.photos[id]), upTo = shot.lastIndexOf(true) + 1;
+  if (upTo) { byte(upTo); flags(shot.slice(0, upTo)); for (const id of PHOTO_IDS) if (book.photos[id]) num(toDay(book.photos[id])); }
   return toLetters([...out, ...seal(out)]);
 }
 
@@ -108,6 +112,7 @@ export function unpack(s) {
       if (!book.id) book.id = id; else book.tally[id] = e;             // one of them has to be its own
       for (const k of Object.keys(book.sum)) book.sum[k] += e[k];
     }
+    if (i < end) { const n = byte(), shot = flags(n); for (let k = 0; k < n; k++) if (shot[k]) { const t = fromDay(num()); if (PHOTO_IDS[k] && t) book.photos[PHOTO_IDS[k]] = t; } }
     return { book: readBook(book), mark: readMark(mark), sights };
   } catch { return null; }
 }
@@ -131,5 +136,5 @@ export function brings(mine, theirs) {
   const all = joined(mine, theirs), sum = x => Object.values(x).reduce((a, b) => a + b, 0), a = all.book, b = mine.book;
   const boards = x => Object.values(x.stages).reduce((n, e) => n + Object.keys(e.by).length, 0);
   return all.mark !== readMark(mine.mark) || a.games.length > b.games.length || a.sum.games > b.sum.games || a.sum.solved > b.sum.solved
-    || Object.keys(a.best).length > Object.keys(b.best).length || boards(a) > boards(b) || Object.keys(a.seen).length > Object.keys(b.seen).length || sum(all.sights) > sum(mine.sights);
+    || Object.keys(a.best).length > Object.keys(b.best).length || boards(a) > boards(b) || Object.keys(a.seen).length > Object.keys(b.seen).length || Object.keys(a.photos).length > Object.keys(b.photos).length || sum(all.sights) > sum(mine.sights);
 }

@@ -482,6 +482,18 @@ export class Board3D {
     }
   }
 
+  // For a photo (album.js): the board as it stands, without the marks on it or a flagpole in front of whoever is
+  // at `who`, and with its textures as fine as `px` pixels to a unit asks for. Returns a way to put it all back.
+  plain(camera, who, px) {
+    const marks = [this.hoverRing, this.hintRing, this.lastRing, this.heat, ...Object.values(this.ghost), ...this.named, ...this.labels, ...(this.trail ? [this.trail.ring, this.trail.cross, ...Object.values(this.trail.pegs)] : [])];
+    const e = camera.matrixWorldInverse.elements, across = p => e[0] * (p.x - who.x) + e[8] * (p.z - who.z), nearer = p => e[2] * (p.x - who.x) + e[10] * (p.z - who.z) > 0;
+    const near = (this.banners || []).map(b => b.pole).filter(p => nearer(p.position) && Math.abs(across(p.position)) < 0.7);
+    const gone = [...marks, ...near].filter(m => m && m.visible), fine = Object.entries(this.detail).map(([k, v]) => [k, v.value]), close = [this.closeness, this.artCloseness];
+    for (const m of gone) m.visible = false;
+    this.setDetail(px);
+    return () => { for (const m of gone) m.visible = true; for (const [k, v] of fine) this.detail[k].value = v; [this.closeness, this.artCloseness] = close; };
+  }
+
   buildLabels() {
     for (const s of this.labels) this.root.remove(s);
     this.labels = [];

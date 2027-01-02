@@ -169,6 +169,7 @@ export class Keeper {
     this.next = rand(150, 300);
     // indoors: whether they sit in the window, at what and for how long, and what they mean to do after that
     this.home = { at: false, doing: 'pipe', t: 0, time: 6, plan: [], say: null, a: {} };
+    this.answering = false;            // out there because somebody knocked
     this.toNote = false;               // something to be put down in the notebook
     this.unread = false;               // something in it that the player hasn't read
     this.lent = false;                 // the player has the notebook
@@ -356,7 +357,7 @@ export class Keeper {
   visit(things, { lantern = this.night(), quick = false, firm = false } = {}) {
     const s = this.spots;
     const up = this.leave();
-    this.indoor = false;
+    this.indoor = this.answering = false;
     this.queue = [
       { do: 'wait', time: up.length ? rand(0.25, 0.45) : quick ? rand(0.4, 0.7) : rand(0.9, 1.5) },
       ...up,
@@ -393,6 +394,7 @@ export class Keeper {
     }
     if (this.stage.reduced) return true;
     if (this.out) {                                         // already out: they turn and look your way
+      this.answering = true;
       if (this.step && this.step.do !== 'walk') this.queue.unshift({ do: 'face', yaw: this.cameraYaw() }, { do: 'pose', pose: 'look', time: 1.4 }), this.step = null;
       return true;
     }
@@ -401,8 +403,10 @@ export class Keeper {
     const cam = () => ({ do: 'face', yaw: this.cameraYaw() });
     if (this.knocks === 1) {
       this.visit([{ do: 'pose', pose: 'look', time: 2.6 }, cam(), { do: 'pose', pose: 'shrug', time: 1.5 }, { do: 'pose', pose: 'idle', time: 0.5 }]);
+      this.answering = true;
     } else if (this.knocks === 2) {
       this.visit([cam(), { do: 'pose', pose: 'hips', time: 1.8 }, { do: 'pose', pose: 'shake', time: 1.4 }], { quick: true, firm: true });
+      this.answering = true;
     } else if (this.knocks === 3) {
       const up = this.leave();
       this.indoor = false;
@@ -506,7 +510,7 @@ export class Keeper {
     const s = this.spots, night = this.night();
     const options = [];
     if (night) {
-      if (s.front) options.push({ w: 3, go: () => this.visit([{ do: 'walk', path: [s.front], speed: 0.33 }, { do: 'face', yaw: this.outYaw() + rand(-0.8, 0.8) }, { do: 'pose', pose: 'stars', time: rand(7, 11) }, { do: 'pose', pose: 'idle', time: 0.8 }, { do: 'walk', path: [s.step], speed: 0.36 }], { lantern: true }) });
+      if (s.front) options.push({ w: 3, go: () => this.visit([{ do: 'walk', path: [s.front], speed: 0.33 }, { do: 'face', yaw: this.outYaw() + rand(-0.8, 0.8) }, { do: 'pose', pose: 'stars', time: rand(12, 18) }, { do: 'pose', pose: 'idle', time: 0.8 }, { do: 'walk', path: [s.step], speed: 0.36 }], { lantern: true }) });
       options.push({ w: 2, go: () => this.sitOut(true) });
     } else {
       options.push({ w: 3, go: () => this.visit([{ do: 'item', item: 'broom' }, { do: 'face', yaw: this.outYaw() + 0.9 }, { do: 'pose', pose: 'sweep', time: rand(6, 9) }, { do: 'item', item: null }]) });
@@ -530,6 +534,14 @@ export class Keeper {
     this.visit([{ do: 'face', at: this.boardMid }, { do: 'pose', pose: 'fold', time: rand(12, 18) }, { do: 'pose', pose: 'idle', time: 0.5 }], { lantern: false });
   }
 
+  // For a picture (album.js): in a pose of theirs at `t` seconds into it, until the next frame.
+  strike(name, t) { const was = this.t; this.t = t; this.pose(name, 0, { do: 'pose', pose: name, time: 2 * t }); this.t = was; }
+  // And where two people would stand for one in front of the cabin, either side of the door.
+  together() {
+    const c = this.cabin, yaw = c.rot, v = new THREE.Vector3();
+    return [-0.3, 0.3].map(x => { v.set(-0.1 + x, 0, 1.85).applyAxisAngle(Y, yaw); const p = { x: c.x + v.x, z: c.z + v.z }; return { ...p, y: this.world.heightAt(p.x, p.z), yaw: yaw - x * 0.5 }; });
+  }
+
   // A tap on screen: if it lands on them while they are out, they wave.
   pokeAt(px, py) {
     if (!this.root.visible || !this.out) return false;
@@ -538,6 +550,7 @@ export class Keeper {
     if (Math.hypot(q.x - px, q.y - py) > r) return false;
     if (!this.stage.reduced) this.stage.fauna.surprise({ x: this.x, y: this.y + 0.78, z: this.z }, 0.12);
     if (this.step && (this.step.do === 'walk' || this.step.pose === 'wave')) return true;
+    if (this.step && this.step.pose === 'stars') this.stage.moment('dark'); else if (this.answering) this.stage.moment('knock');
     this.queue.unshift({ do: 'face', yaw: this.cameraYaw() }, { do: 'pose', pose: 'wave', time: 1.8 });
     if (this.step && this.step.do === 'pose' && this.step.time - this.t > 0.6) this.queue.splice(2, 0, { ...this.step, time: this.step.time - this.t });
     this.step = null;

@@ -98,9 +98,10 @@ The depth is in shapes like the one Hex players call a *bridge*: two pieces that
   - **your crests**, with the day you won each.
   - **the trail**, a map of Training from the Riverbank to the Summit, with a flag at every stage you've cleared and a stone for each size of board.
   - **what he has seen from the window**, in 28 sketches. The ones still to come are only hinted at.
+  - **six photos**, inside the cover. They are really taken, in your game and at that hour of the day, when you bring something about. Of what, and how, is yours to find. Tap one to look at it closely.
 
   It is kept in your browser. The two small pictures on its first page save it as a file and open one, which adds what is in it to the book you have.
-- **Your progress, kept safe.** Everything you've earned is kept in your browser, and browsers sometimes clear what they keep: Safari does after about a week without a visit. **Settings → Your progress** has a square to scan with your other device, a link to send yourself, and a file. The link holds your crests, the stages you've cleared, the sights and your totals; the file has every game too. Opening either adds it to what is there and takes nothing away, so you can play on a computer and a phone and carry it back and forth: every game counts once. There is no account, and nothing is kept online: the link itself is the copy.
+- **Your progress, kept safe.** Everything you've earned is kept in your browser, and browsers sometimes clear what they keep: Safari does after about a week without a visit. **Settings → Your progress** has a square to scan with your other device, a link to send yourself, and a file. The link holds your crests, the stages you've cleared, the sights, which photos you have and your totals; the file has every game and the photos themselves too. Opening either adds it to what is there and takes nothing away, so you can play on a computer and a phone and carry it back and forth: every game counts once. There is no account, and nothing is kept online: the link itself is the copy.
 - **Online play** with a lobby. The host picks side, board size, swap rule and clock. Dropped connections and reloads pick the game back up, and rematches swap sides.
 - **Names** are up to each player. A rude one isn't shown to others: its owner goes by the Woodsman or the Mason. Tap any name, in the lobby or at the board, to see that player's crest and to hide the name, or show it again. Private matches are left alone: how friends talk is up to them.
 - **Invite a friend** to a private match with a link. It shows up in a message as a postcard of the gorge, with your board and the seat that's left for them. They open it, turn up at your table and take their seat; nobody else can see the game or join it. You can close the page or play something else while you wait.
@@ -261,6 +262,7 @@ npm run stamp
 - `js/gorge.js`: the voices of the scenery and its creatures, made from the same few materials as the music.
 - `js/hurry.js`: when a clock running low is worth a warning: a minute, thirty seconds, then each of the last ten.
 - `js/safely.js`: the guard round everything that is only for show, so a slip in a bird, a flower or a sound can never hold up a move or stop the picture. What it caught is listed in `__farbank.stumbles` in the console.
+- `js/album.js`: takes the photos inside the notebook's cover: when, of whom, and from where (`SHOTS`); `js/photo-set.js` has the ones that stand in for a photo whose picture isn't there.
 - `js/sightings.js`: a private tally of what the player has seen over all their games, which keeps the rare sights rare. The notebook counts from it.
 - `js/fx.js`: particles (dust, spray, smoke, sparks).
 - `js/pixel.js`: the pixel-art pipeline (low-resolution render, outlines, colour grade, hard-edged upscale).
@@ -287,6 +289,7 @@ npm run stamp
 - `tools/positions/`: how the 11×11 and 13×13 stock is made and checked (`compose.mjs`).
 - `tools/postcards/`: makes the pages and pictures in `join/` from the game itself (`make.cjs`).
 - `tools/sketches/`: draws the notebook's sketches from the game's own models (`make.cjs`).
+- `tools/photos/`: takes the notebook's stand-in photos in the game itself (`make.cjs`).
 - `tools/stamp.mjs`: stamps `index.html` and `sw.js` with a version code, so browsers never mix old and new files (`npm run stamp`).
 
 </details>

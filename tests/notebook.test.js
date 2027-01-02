@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { HexGame, WOOD, STONE } from '../js/hex.js';
-import { Notebook, readBook, gameOf, toFile, fromFile, together, bothMarks, isFresh, blank, KEY, MOST_GAMES } from '../js/notebook.js';
+import { Notebook, readBook, gameOf, toFile, fromFile, together, bothMarks, isFresh, isPicture, worthKeeping, blank, KEY, MOST_GAMES, PHOTO_IDS } from '../js/notebook.js';
 
 const shelf = (start = {}) => { const m = new Map(Object.entries(start)); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), m }; };
 const bookOn = store => { let t = 1.7e12; const b = new Notebook({ store, now: () => (t += 60000) }); return b; };
@@ -153,10 +153,46 @@ test('a copy in a file, and one book taken into another', () => {
   assert.equal(bothMarks('', '0100'), '0100');
 });
 
+const PIC = (x = 'A') => `data:image/png;base64,${x.repeat(400)}==`;
+
+test('a photo is kept once, beside the book and not in it', () => {
+  const s = shelf(), B = bookOn(s);
+  assert.equal(worthKeeping(B.read()), false);
+  assert.equal(B.photo('home', PIC()), true);
+  assert.equal(B.photo('home', PIC('B')), false, 'the first one stays');
+  assert.equal(B.photo('elsewhere', PIC()), false);
+  assert.deepEqual(Object.keys(B.read().photos), ['home']);
+  assert.equal(B.picture('home'), PIC());
+  assert.ok(!s.m.get(KEY).includes('base64'));
+  assert.ok(B.fresh && worthKeeping(B.read()));
+  B.opened(); assert.equal(B.fresh, false);
+  // no room for the picture, or something else in its place: the photo is still down as taken
+  const full = shelf(), set = full.setItem; full.setItem = (k, v) => { if (v.includes('base64')) throw new Error('quota'); set(k, v); };
+  const C = bookOn(full); assert.equal(C.photo('two', PIC()), true); assert.ok(C.read().photos.two); assert.equal(C.picture('two'), null);
+  for (const bad of ['https://example.com/x.png', 'data:image/svg+xml;base64,AAAA', 'data:image/png;base64,"><b>', `data:image/png;base64,${'A'.repeat(4e5)}`, null, 7]) assert.equal(isPicture(bad), false);
+});
+
+test('photos go along in the file, and the earlier of two is kept', () => {
+  const A = bookOn(shelf()), B = bookOn(shelf());
+  A.photo('home', PIC('A')); A.photo('dark', PIC('A')); A.photo('two', PIC('A'));
+  const before = A.read().photos.home; B.now = () => before - 9e5; B.photo('home', PIC('B')); B.now = () => 1.8e12; B.photo('dark', PIC('B')); B.photo('knock', PIC('B'));
+  const file = fromFile(toFile(A.read(), { pics: { ...A.pictures, mason: 'javascript:alert(1)', x: PIC() } }));
+  assert.deepEqual(Object.keys(file.pics), ['home', 'dark', 'two']);
+  assert.deepEqual(fromFile(toFile(A.read())).pics, {});
+  const had = { ...B.read().photos }, all = together(B.read(), file.book);
+  B.write(b => { Object.assign(b, all); });
+  B.pasteAll(file.pics, file.book.photos, had);
+  assert.deepEqual(Object.keys(all.photos).sort(), ['dark', 'home', 'knock', 'two']);
+  assert.deepEqual(PHOTO_IDS.map(id => B.picture(id)?.at(-3) ?? '-').join(''), 'BB--AA');
+});
+
 // ---- his words -------------------------------------------------------------------------------------
 
 test('every line he can write comes out whole, and every sight has its picture', async () => {
-  const { DIARY, SIGHTS, heading, remark, linesFor } = await import('../js/notebook-words.js');
+  const { DIARY, SIGHTS, PHOTOS, heading, remark, linesFor } = await import('../js/notebook-words.js');
+  const { STOCK } = await import('../js/photo-set.js');
+  assert.deepEqual([Object.keys(PHOTOS), Object.keys(STOCK)], [PHOTO_IDS, PHOTO_IDS]);
+  for (const id of PHOTO_IDS) assert.match(STOCK[id], /^data:image\/webp;base64,[A-Za-z0-9+/=]{4000,40000}$/);
   const { SKETCH } = await import('../js/sketch-set.js');
   const { levelName } = await import('../js/levels.js');
   const said = new Set();
