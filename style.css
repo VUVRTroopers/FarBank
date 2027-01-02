@@ -515,7 +515,26 @@ dialog.menu[inert] { z-index: 36; }
 .lobby-game b i { font-style: normal; color: var(--ink-soft); }
 .lobby-game span span { display: inline; }
 .lobby-list .wbtn.sq { padding: 0; }
-.lobby-game b { display: block; font-size: 16px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lobby-game b { display: flex; align-items: center; gap: 0 5px; font-size: 16px; font-weight: 600; white-space: nowrap; }
+.lobby-game b > * { flex: none; }
+.lobby-game b > .crest-mini { margin-left: 2px; }
+.lobby-game :is(.named, em) { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-style: normal; }
+.lobby-game .brief { flex: none; }
+.lobby-game:has(.named:only-of-type) { cursor: pointer; }
+/* a name to tap, for that player's card (namecard.js) */
+button.named { margin: -10px -3px -3px; padding: 10px 3px 3px; border: 0; font: inherit; line-height: 1.3; color: inherit; background: none; cursor: pointer; }
+.named { text-decoration: underline dotted 2px; text-decoration-color: color-mix(in srgb, currentColor 38%, transparent); text-underline-offset: 3px; }
+.named:hover { text-decoration-color: currentColor; }
+.named:focus-visible { outline: 3px solid var(--red); outline-offset: -1px; }
+.who:has(> .named) { cursor: pointer; }
+.nc-crest { display: flex; align-items: center; gap: 14px; }
+.nc-crest canvas { flex: none; image-rendering: pixelated; }
+.nc-crest ul { margin: 0; padding: 0; list-style: none; font-size: 16px; line-height: 1.35; color: var(--ink-soft); }
+.namecard .sheet-head { align-items: flex-start; }
+.namecard h2 { min-width: 0; overflow-wrap: anywhere; line-height: 1.15; }
+.namecard #nc-says { margin: 12px 0 0; }
+dialog.namecard:focus { outline: none; }
+.lobby-note.name-says { margin: -4px 0 10px; }
 .lobby-game span { display: block; font-size: 14px; color: var(--ink-soft); }
 .lobby-list .wbtn { flex: none; min-height: 44px; padding: 6px 18px; }
 .lobby-note { margin: 8px 0 0; font-size: 14px; color: var(--ink-soft); }

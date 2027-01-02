@@ -102,6 +102,7 @@ The depth is in shapes like the one Hex players call a *bridge*: two pieces that
   It is kept in your browser. The two small pictures on its first page save it as a file and open one, which adds what is in it to the book you have.
 - **Your progress, kept safe.** Everything you've earned is kept in your browser, and browsers sometimes clear what they keep: Safari does after about a week without a visit. **Settings → Your progress** has a square to scan with your other device, a link to send yourself, and a file. The link holds your crests, the stages you've cleared, the sights and your totals; the file has every game too. Opening either adds it to what is there and takes nothing away, so you can play on a computer and a phone and carry it back and forth: every game counts once. There is no account, and nothing is kept online: the link itself is the copy.
 - **Online play** with a lobby. The host picks side, board size, swap rule and clock. Dropped connections and reloads pick the game back up, and rematches swap sides.
+- **Names** are up to each player. A rude one isn't shown to others: its owner goes by the Woodsman or the Mason. Tap any name, in the lobby or at the board, to see that player's crest and to hide the name, or show it again. Private matches are left alone: how friends talk is up to them.
 - **Invite a friend** to a private match with a link. It shows up in a message as a postcard of the gorge, with your board and the seat that's left for them. They open it, turn up at your table and take their seat; nobody else can see the game or join it. You can close the page or play something else while you wait.
 - **Wave** at the other player: tap your own portrait, and they see your builder do it.
 - **Look on** at any online game in progress: tap the eye beside it, the pieces fly up to where the game has got to, and you follow it live. The players aren't told.
@@ -210,6 +211,7 @@ npm run stamp
 | the rules, board sizes and swap rule | `js/hex.js` |
 | the menu's rails, seats and pictures | `js/controls.js` |
 | the ten levels' names | `js/levels.js` |
+| which names are too rude for the lobby | `js/manners.js` (its words are turned by thirteen letters, so nobody has to read them: `node tools/manners.mjs "Some Name"` says whether a name would be hidden, and `--turn word` turns one for the list) |
 | what earns a crest, and how it is drawn | `js/marks.js`, `js/sprites.js` (`markArt`) |
 
 <details>
@@ -267,6 +269,7 @@ npm run stamp
 - `js/score.js`: the music as it is written: eight parts of eight bars, their chords, and which notes are played at each heat, from a quiet opening to the end of a close game.
 - `js/music.js`: plays it, a bar at a time, about a second ahead. It asks `gameHeat` in `js/main.js` how near the end the game is, and fits the opening, swap and closing tunes onto its beat (`ready`, `lead` and `cue`).
 - `js/strings.js`: the plucked string that the tunes and the music are both played on.
+- `js/manners.js`, `js/namecard.js`: which names aren't shown, and the card that opens when you tap one.
 - `js/online.js`, `js/netplay.js`: online play (the lobby, the match, looking on at other people's, and the protocol under them).
 - `js/invite.js`: an invitation as a link: the key in it, and how the two players prove they both have it. `js/postcard.js` is the card it is sent and opened on.
 - `join/`: the pages those links open, one for each board and seat. Each is only there for the title and picture a messaging app shows, and goes straight on to the game.

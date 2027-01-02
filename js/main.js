@@ -29,6 +29,7 @@ import { sightings } from './sightings.js';
 import { Notebook, toFile, fromFile, worthKeeping } from './notebook.js';
 import { fromProgress, joined } from './carry.js';
 import { Progress } from './progress.js';
+import { NameCard } from './namecard.js';
 import { Book } from './book.js';
 import { safely, stumbled, stumbles } from './safely.js';
 import { Hurry, urgency } from './hurry.js';
@@ -375,16 +376,16 @@ function renderLobby() {
     html = !lobbyShown.length && !tablesShown.length
       ? '<li class="lobby-empty">No open games right now. Host one, and anyone who opens FarBank will see it here.</li>'
       : lobbyShown.map((e, k) => {
-        const s = e.settings, yours = other(s.hs), name = online.nameOf(e.by);
+        const s = e.settings, yours = other(s.hs), name = online.nameOf(e.by) || (online.hides(e.by) ? NAME[s.hs] : '');
         const title = e.mine ? 'Your game, in another tab' : name ? `${name}'s game` : `Game ${e.code}`;
         const meta = `${s.n}×${s.n} · ${s.clock ? `${s.clock} min` : 'no clock'} · ${s.swap ? 'swap rule' : 'no swap'} · you play the ${NAME[yours]}`;
-        return `<li><span class="lobby-mark" aria-hidden="true">${mark(KIND[yours])}</span><div class="lobby-game"><b>${esc(title)}${crestTag(e.mark)}</b><span>${esc(meta)}</span></div>` +
+        return `<li><span class="lobby-mark" aria-hidden="true">${mark(KIND[yours])}</span><div class="lobby-game"><b>${e.mine ? `<em>${esc(title)}</em>` : nameTag(e.by, s.hs, title)}${crestTag(e.mark)}</b><span>${esc(meta)}</span></div>` +
           `<button type="button" class="wbtn primary" data-join="${k}" aria-label="Join ${esc(title)}">Join</button></li>`;
       }).join('');
     // the games already being played, to look on at; how far they have got is filled in below, so a move
     // never redraws a row that is about to be tapped
     html += tablesShown.map(t => {
-      const who = [WOOD, STONE].map(p => `${esc(online.nameOf(t.by[p]) || NAME[p])}${crestTag(t.marks[p])}`);
+      const who = [WOOD, STONE].map(p => `${nameTag(t.by[p], p, online.nameOf(t.by[p]) || NAME[p])}${crestTag(t.marks[p])}`);
       const plain = [WOOD, STONE].map(p => online.nameOf(t.by[p]) || `the ${NAME[p]}`);
       return `<li class="table"><span class="lobby-mark pair" aria-hidden="true">${mark('wood')}${mark('stone')}</span><div class="lobby-game"><b>${who.join(' <i>·</i> ')}</b><span>${t.settings.n}×${t.settings.n} · <span data-ply></span></span></div>` +
         `<button type="button" class="wbtn sq" data-watch="${esc(t.code)}" title="Watch" aria-label="Watch ${esc(plain[0])} play ${esc(plain[1])}">${icon('eye')}</button></li>`;
@@ -400,7 +401,14 @@ function renderLobby() {
   const nameRow = $('lobby-name-row');
   nameRow.hidden = !(st === 'ready' && online.choosesNames);
   if (!nameRow.hidden && document.activeElement !== $('lobby-name')) $('lobby-name').value = online.myName;
+  $('lobby-name-says').hidden = nameRow.hidden || !online.nameIsHidden;
 }
+
+// A name in the lobby, to tap for that player's card; one who gave none is only text.
+const nameTag = (by, p, words) => (online.goesBy(by) && online.canHide(by) ? `<button type="button" class="named${brief(words)}" data-by="${esc(by)}" data-p="${p}">${esc(words)}</button>` : `<em class="${brief(words)}">${esc(words)}</em>`);
+const brief = words => (words.length < 10 ? ' brief' : '');          // where two don't fit, the long one gives way
+const nameCard = new NameCard({ online, stands: p => NAME[p], click: () => sound.play('click') });
+function showNameCard(by, p) { sound.unlock(); sound.play('click'); nameCard.show(by, p, online.markBy(by)); }
 
 // The menu's envelope: ask a friend, or the postcard again while one is out, or on to the friend who has come.
 function showInvite(net) {
@@ -510,6 +518,9 @@ function bindMenu() {
   });
   $('lobby-list').addEventListener('click', e => {
     if (e.target.closest('button[data-retry]')) { online.retry(); renderLobby(); return; }
+    const there = e.target.closest('.lobby-game'), names = there ? there.querySelectorAll('.named') : [];
+    const named = e.target.closest('.named') || (names.length === 1 && names[0]);      // anywhere on the words, where there is only one player
+    if (named) { showNameCard(named.dataset.by, Number(named.dataset.p)); return; }
     const b = e.target.closest('button[data-join], button[data-watch]');
     if (!b || !online.usable) return;
     const table = b.dataset.watch !== undefined && tablesShown.find(t => t.code === b.dataset.watch);
@@ -526,7 +537,7 @@ function bindMenu() {
   });
   // where players choose their own names (Firebase): kept as typed, sent once typing pauses
   let nameTimer = 0;
-  const sendName = () => { clearTimeout(nameTimer); online.setMyName(cleanName($('lobby-name').value)); };
+  const sendName = () => { clearTimeout(nameTimer); online.setMyName(cleanName($('lobby-name').value)); renderLobby(); };
   $('lobby-name').addEventListener('input', () => { clearTimeout(nameTimer); nameTimer = setTimeout(sendName, 600); });
   $('lobby-name').addEventListener('change', sendName);
   $('lobby-name').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); sendName(); $('lobby-name').blur(); } });
@@ -2395,6 +2406,7 @@ function onNet(type, d) {
     case 'lobby':
     case 'names':
       renderLobby();
+      if (nameCard.open) nameCard.lay();
       if (postcard.open) postcard.refresh();
       if (type !== 'lobby' && spectating()) { updateCards(); if (app.phase === 'play' && app.review < 0) turnSign(); }
       if (type !== 'lobby' && onlineGame()) { updateCards(); if (app.phase === 'play') turnSign(); if (app.phase === 'over' && !$('result').hidden && !app.celebrating) showResult(); }
@@ -4044,6 +4056,10 @@ function updateCards() {
     const net = onlineGame() && !(online.phase === 'calling' && online.local.lots), remote = net && seat === 'remote', away = gone(p);      // sides not drawn yet: nobody's
     const there = lookingOn() ? nameThere(p) : '';
     card.querySelector('.name').textContent = ((vsCpu() || net || app.puzzle) && seat === 'human') || (touring() && tour.builder && p === WOOD) ? 'You' : remote ? oppName() : there || NAME[p];
+    const tag = card.querySelector('.name'), by = remote ? online.local.oppBy : spectating() && online.look && online.look.now ? online.look.now.by[p] : '';
+    const named = !!by && online.canHide(by) && !!online.goesBy(by);          // to tap for that player's card
+    tag.classList.toggle('named', named); tag.dataset.by = named ? by : '';
+    if (named) { tag.setAttribute('role', 'button'); tag.tabIndex = 0; } else { tag.removeAttribute('role'); tag.removeAttribute('tabindex'); }
     card.querySelector('.role').textContent = spectating() ? `${NAME[p]}${away ? ' · away' : ''}` : there ? `${NAME[p]} · ${p === WOOD ? 'bank to bank' : 'falls to falls'}` : cpuSeat ? `Computer · ${levelName(levelOf(p)).replace(' ', '\u00a0')}` : remote ? (online.phase !== 'playing' ? `${NAME[p]} · waiting for a player` : away ? `${NAME[p]} · away` : `${NAME[p]} · online`) : vsCpu() || net ? `${NAME[p]} · ${GOAL[p].toLowerCase()}` : GOAL[p];
     card.setAttribute('aria-label', `${NAME[p]}${there ? `, ${there}${away ? ', away' : ''}` : cpuSeat ? `, computer, ${levelName(levelOf(p))}` : remote ? `, ${oppName()}, online${away ? ', away' : ''}` : vsCpu() || net ? ', you' : ''}`);
     card.classList.toggle('away', away);
@@ -4277,7 +4293,13 @@ async function boot(data) {
   }
   window.__farbankStarted = true;
   decorate();
-  bindSettings(); bindMenu(); bindTools(); bindBoardInput(); bindKeys(); bindZoomTools(); bindInstall(); bindRecords(); bindFork(); postcard.bind(); progress.bind(); tour.bind();
+  bindSettings(); bindMenu(); bindTools(); bindBoardInput(); bindKeys(); bindZoomTools(); bindInstall(); bindRecords(); bindFork(); postcard.bind(); progress.bind(); nameCard.bind();
+  for (const p of [WOOD, STONE]) {
+    const tag = $('card-' + p).querySelector('.name'), go = () => { if (tag.dataset.by) showNameCard(tag.dataset.by, p); };
+    tag.parentNode.addEventListener('click', go);          // the words and the space around them
+    tag.addEventListener('keydown', e => { if (tag.dataset.by && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.stopPropagation(); go(); } });
+  }
+  tour.bind();
   stage.onZoom = zoomed => updateZoomTools(zoomed);
   stage.onWindow = openBook;
   markUnread();

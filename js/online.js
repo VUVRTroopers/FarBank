@@ -23,6 +23,7 @@
 // friend needs to know is in the link itself: they can sit down while the host is away, and the match begins
 // when both are here. The host's invitation stands until it is withdrawn, whatever else they do meanwhile.
 
+import { rude } from './manners.js';
 import { PROTOCOL, makeCode, makeId, isId, readMatch, readSettings, reconcile, takebackLength, seatOf, buildGame, encodeMoves, lookOn, cleanName } from './netplay.js';
 import { WOOD, STONE, other } from './hex.js';
 import { readMark, markOf, toFour } from './marks.js';
@@ -32,6 +33,7 @@ const STORE = 'farbank.online.v1';
 const SPENT_KEY = 'farbank.online.spent';
 const TAB_KEY = 'farbank.online.tab';
 const NAME_KEY = 'farbank.online.name';
+const HIDE_KEY = 'farbank.online.names';      // which other players' names this one chose to hide, or to see after all
 const BLIP = 2500;          // ms: a player missing for less than this is the platform reconnecting, not away
 const JOIN_WAIT = 9000;     // ms: how long a guest waits for the host to answer
 const KEEP_DAYS = 3;        // saved matches older than this are dropped…
@@ -313,8 +315,31 @@ export class Online {
 
   // A display name for a player id. On Claude it comes from the platform, looked up once, never from
   // what another page sends; on Firebase players choose their own, so it is always the latest.
-  // '' while unknown.
-  nameOf(by) {
+  // '' while unknown, and for one that is hidden.
+  nameOf(by) { const name = this.goesBy(by); return name && !this.hides(by, name) ? name : ''; }
+
+  // Is that player's name kept off this screen? 'you' when this player hid it, 'rude' when it looks it
+  // (manners.js), otherwise ''. Who you play in private is your own affair, and on Claude names are people's own.
+  hides(by, name = this.goesBy(by)) {
+    if (!name || !this.canHide(by)) return '';
+    const said = (store.get(HIDE_KEY) || {})[by];
+    return said === 0 ? 'you' : said !== name && this.choosesNames && rude(name) ? 'rude' : '';
+  }
+  canHide(by) { return !!by && !(this.local && this.local.key && by === this.local.oppBy); }
+  // Kept by player, the latest 200: 0 for one to hide, whatever they call themselves next; or the very name to show.
+  setHidden(by, hide) {
+    const all = store.get(HIDE_KEY) || {}, name = this.goesBy(by);
+    delete all[by];
+    if (this.choosesNames && rude(name)) { if (!hide) all[by] = name; } else if (hide) all[by] = 0;
+    store.set(HIDE_KEY, Object.fromEntries(Object.entries(all).slice(-200)));
+    this.emit('names');
+  }
+  // The crest a player who is here shows.
+  markBy(by) { const p = this.peers.filter(x => x.by === by).sort((a, b) => (Number(b.presence.t0) || 0) - (Number(a.presence.t0) || 0))[0]; return p ? markOf(p.presence) : ''; }
+  // Would others be shown another name than this player's own?
+  get nameIsHidden() { return this.choosesNames && rude(this.myName); }
+
+  goesBy(by) {
     if (by && this.room && typeof this.room.nameOf === 'function') return this.room.nameOf(by);
     if (!by || !this.user || typeof this.user.profiles !== 'function') return '';
     if (this.names.has(by)) return this.names.get(by);

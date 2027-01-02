@@ -1,9 +1,7 @@
 // Two people, two browsers. The service between them is a stand-in: see room.js.
 import assert from 'node:assert/strict';
-import { check, pick, press, shown, gone, until, build, ask, moves, playing, myTurn, textOf } from './kit.js';
+import { check, pick, press, shown, gone, until, build, ask, moves, myTurn, textOf, together, hasMoves } from './kit.js';
 
-const together = async (...pages) => { for (const p of pages) { await until(p, () => window.__farbank?.online?.phase === 'playing', null, 30000, 'the match to begin'); await playing(p); } };
-const hasMoves = (page, n) => until(page, n => window.__farbank?.app.game?.moves.length === n, n, 20000, `move ${n} to come over`);
 const inStep = async (a, b) => assert.deepEqual(await moves(a), await moves(b));
 
 check('a game from the lobby: host, join, play, resign, and again with sides changed', async ({ page: a, open }) => {

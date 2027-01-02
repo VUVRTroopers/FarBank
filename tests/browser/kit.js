@@ -154,3 +154,7 @@ export const think = (page, level = 7) => page.evaluate(async level => {
   const r = await brain.think({ n: g.n, cells: g.cells, toMove: g.toMove, level, swapAllowed: false, swapRule: false });
   return r.move ?? r.cell ?? r;
 }, level);
+
+// Two people at one match, and a move of one come over to the other.
+export const together = async (...pages) => { for (const p of pages) { await until(p, () => window.__farbank?.online?.phase === 'playing', null, 30000, 'the match to begin'); await playing(p); } };
+export const hasMoves = (page, n) => until(page, n => window.__farbank?.app.game?.moves.length === n, n, 20000, `move ${n} to come over`);
